@@ -845,9 +845,19 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   display: block;
 }
 
-/* 3-Tab Segmented Bar */
+/* 3-Tab & 4-Tab Segmented Bar */
 .scheme-a-menu .menu-tabs.menu-tabs-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 2.5px;
+  margin: 0 0 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+}
+
+.scheme-a-menu .menu-tabs.menu-tabs-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 2.5px;
   margin: 0 0 6px;
@@ -2277,3 +2287,273 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 html.win7-ulw-mode .scheme-a-menu #render-mode-row {
   display: none !important;
 }
+
+/* ============================================================
+   Tier-2 Paid Slacking ("摸鱼") Tab & Offline Footer Pill
+   ============================================================ */
+
+.moyu-status-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(200, 245, 56, 0.14);
+  color: #c8f538;
+  border: 1px solid rgba(200, 245, 56, 0.35);
+  white-space: nowrap;
+}
+
+.moyu-status-pill.is-fishing {
+  background: rgba(245, 196, 81, 0.18);
+  color: #ffe08a;
+  border-color: rgba(245, 196, 81, 0.45);
+}
+
+.moyu-status-pill.is-boss,
+.moyu-status-pill.is-muted {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.moyu-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 4px 0 6px;
+}
+
+.moyu-stat-cell {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moyu-stat-label {
+  font-size: 9.5px;
+  color: rgba(226, 232, 240, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moyu-stat-val {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f4f6fa;
+  font-variant-numeric: tabular-nums;
+}
+
+.moyu-stat-val.gold {
+  color: #ffdc7c;
+}
+
+.moyu-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  display: flex;
+  margin-bottom: 7px;
+}
+
+.moyu-progress-work {
+  height: 100%;
+  background: #a5e637;
+  transition: width 0.25s linear;
+}
+
+.moyu-progress-fish {
+  height: 100%;
+  background: #f5c451;
+  transition: width 0.25s linear;
+}
+
+.moyu-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.moyu-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 7px;
+  padding: 5px 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.moyu-action-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.moyu-action-btn.primary {
+  background: rgba(245, 196, 81, 0.2);
+  border-color: rgba(245, 196, 81, 0.45);
+  color: #ffe28f;
+}
+
+.moyu-action-btn.primary.is-fishing {
+  background: rgba(200, 245, 56, 0.18);
+  border-color: rgba(200, 245, 56, 0.45);
+  color: #d9f968;
+}
+
+.moyu-inline-input,
+.moyu-time-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.moyu-input {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(12, 14, 19, 0.55);
+  color: #f4f6fa;
+  font-size: 11px;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  min-width: 0;
+}
+
+.moyu-input:focus {
+  border-color: rgba(200, 245, 56, 0.6);
+}
+
+.moyu-input-num {
+  width: 92px;
+  text-align: right;
+}
+
+.moyu-time {
+  width: 76px;
+  text-align: center;
+}
+
+.moyu-unit,
+.moyu-sep-dash {
+  font-size: 10.5px;
+  color: rgba(226, 232, 240, 0.64);
+}
+
+.moyu-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.moyu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.moyu-field .moyu-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.moyu-rate-preview {
+  margin-top: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 10px;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  text-align: center;
+}
+
+.moyu-hint-warn {
+  margin-top: 4px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.3);
+  color: #fde68a;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.moyu-hint-warn.hidden {
+  display: none;
+}
+
+.moyu-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 5px;
+  font-size: 10.5px;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.moyu-checkbox-row input {
+  accent-color: #c8f538;
+}
+
+.moyu-save-btn {
+  width: 100%;
+  height: 27px;
+  border: 0;
+  border-radius: 7px;
+  background: #c8f538;
+  color: #111214;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.moyu-save-btn:hover {
+  filter: brightness(1.06);
+}
+
+.moyu-reset-btn {
+  margin-top: 6px;
+  width: 100%;
+  justify-content: center;
+  color: #fca5a5 !important;
+  border-color: rgba(248, 113, 113, 0.25) !important;
+}
+
+.moyu-reset-btn.armed {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(248, 113, 113, 0.55) !important;
+}
+
+.footer-offline-pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.72);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+

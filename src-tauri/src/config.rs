@@ -13,7 +13,7 @@ fn default_lao_wu_handover() -> bool {
 }
 
 fn default_mcp_enabled() -> bool {
-    true
+    false
 }
 
 fn default_privacy_password_guard() -> bool {
@@ -786,6 +786,8 @@ pub fn load_settings() -> AppSettings {
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
+            parsed.mcp_enabled = false;
+            parsed.obs_enabled = false;
             return parsed;
         }
     }

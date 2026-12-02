@@ -82,13 +82,20 @@
         </div>
       </div>
 
-      <!-- 3-Tab Segmented Bar -->
-      <div class="menu-tabs menu-tabs-3" role="tablist" aria-label="Settings">
+      <!-- 4-Tab Segmented Bar -->
+      <div class="menu-tabs menu-tabs-4" role="tablist" aria-label="Settings">
         <button class="menu-tab-btn active" data-tab="appearance" type="button" role="tab" aria-selected="true">
           <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l1.9 4.6L19 9.5l-4.2 3.1L16 17.8 12 15l-4 2.8 1.2-5.2L5 9.5l5.1-1.9L12 3z"></path>
           </svg>
           <span data-i18n="menu.tab_looks">外观</span>
+        </button>
+        <button class="menu-tab-btn" data-tab="moyu" type="button" role="tab" aria-selected="false">
+          <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 12c2.8-4.5 8.5-5.6 13.5-2.1l3.5-2.6v9.4L17 14.1c-5 3.5-10.7 2.4-13.5-2.1z"></path>
+            <circle cx="8.5" cy="11" r="1" fill="currentColor"></circle>
+          </svg>
+          <span data-i18n="menu.tab_moyu">摸鱼</span>
         </button>
         <button class="menu-tab-btn" data-tab="interact" type="button" role="tab" aria-selected="false">
           <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -357,7 +364,197 @@
           </section>
         </div>
 
-        <!-- Tab 2: Interaction (Zero-scroll collapsible cards) -->
+        <!-- Tab 2: Paid Slacking ("摸鱼") Ledger, Schedule & Props -->
+        <div class="tab-panel hidden" data-tab-panel="moyu">
+          <!-- Card 1: Live Dashboard -->
+          <section class="menu-card" id="moyu-live-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="moyu.section_live">今日实况</span>
+              <span class="moyu-status-pill" id="moyu-menu-status-pill">搬砖专注中</span>
+            </div>
+            <div class="moyu-stat-grid">
+              <div class="moyu-stat-cell">
+                <span class="moyu-stat-label" data-i18n="moyu.report_earned_total">今日累计到账</span>
+                <span class="moyu-stat-val" id="moyu-menu-earned">¥0.00</span>
+              </div>
+              <div class="moyu-stat-cell">
+                <span class="moyu-stat-label" data-i18n="moyu.report_fish_part">带薪摸鱼</span>
+                <span class="moyu-stat-val gold" id="moyu-menu-fish-earned">¥0.00</span>
+              </div>
+              <div class="moyu-stat-cell">
+                <span class="moyu-stat-label" data-i18n="moyu.report_fish_ratio">摸鱼占比</span>
+                <span class="moyu-stat-val" id="moyu-menu-fish-ratio">0.0%</span>
+              </div>
+            </div>
+            <div class="moyu-progress-track" aria-hidden="true">
+              <span class="moyu-progress-work" id="moyu-menu-bar-work"></span>
+              <span class="moyu-progress-fish" id="moyu-menu-bar-fish"></span>
+            </div>
+            <div class="moyu-quick-actions">
+              <button class="moyu-action-btn primary" id="btn-moyu-menu-toggle" type="button" data-i18n="moyu.btn_start_fish">开始摸鱼</button>
+              <button class="moyu-action-btn" id="btn-moyu-menu-boss" type="button" data-i18n="moyu.btn_boss_hide">老板键隐蔽</button>
+              <button class="moyu-action-btn" id="btn-moyu-menu-report" type="button" data-i18n="moyu.btn_open_report">今日战报</button>
+            </div>
+          </section>
+
+          <!-- Card 2: Salary & Custom Shift Schedule -->
+          <section class="menu-card" id="moyu-schedule-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="moyu.section_salary_schedule">薪资与班次设置</span>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="moyu-annual-salary" data-i18n="moyu.label_annual_salary">税前/税后年薪</label>
+              <div class="moyu-inline-input">
+                <input
+                  class="moyu-input moyu-input-num"
+                  id="moyu-annual-salary"
+                  type="number"
+                  min="0"
+                  max="1000000000"
+                  step="1000"
+                  placeholder="240000"
+                />
+                <span class="moyu-unit" data-i18n="moyu.label_salary_unit">元/年</span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="moyu.label_salary_basis">口径标签</span>
+              <div class="seg-control seg-2">
+                <button class="seg-btn active" data-moyubasis="pre_tax" data-i18n="moyu.basis_pre_tax" type="button">税前</button>
+                <button class="seg-btn" data-moyubasis="post_tax" data-i18n="moyu.basis_post_tax" type="button">税后</button>
+              </div>
+            </div>
+
+            <div class="moyu-two-col">
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_monthly_days">月计薪天数</span>
+                <input class="moyu-input" id="moyu-monthly-days" type="number" min="1" max="31" step="0.25" value="21.75" />
+              </label>
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_daily_hours">日标准工时</span>
+                <input class="moyu-input" id="moyu-daily-hours" type="number" min="0.5" max="24" step="0.5" value="8" />
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="moyu.label_work_window">上下班时间</span>
+              <div class="moyu-time-pair">
+                <input class="moyu-input moyu-time" id="moyu-work-start" type="time" value="09:00" />
+                <span class="moyu-sep-dash">~</span>
+                <input class="moyu-input moyu-time" id="moyu-work-end" type="time" value="18:00" />
+              </div>
+            </div>
+
+            <button class="toggle-row" id="sw-moyu-lunch" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_lunch_break">午休扣减时段</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <div class="setting-row" id="moyu-lunch-window-row">
+              <span class="setting-label" data-i18n="moyu.label_lunch_window">午休时间</span>
+              <div class="moyu-time-pair">
+                <input class="moyu-input moyu-time" id="moyu-lunch-start" type="time" value="12:00" />
+                <span class="moyu-sep-dash">~</span>
+                <input class="moyu-input moyu-time" id="moyu-lunch-end" type="time" value="13:00" />
+              </div>
+            </div>
+
+            <div class="moyu-rate-preview" id="moyu-rate-preview">¥0.00/日</div>
+            <div class="moyu-hint-warn hidden" id="moyu-mismatch-hint"></div>
+            <div class="moyu-hint-warn hidden" id="moyu-pending-hint" data-i18n="moyu.rate_pending_hint">新薪资将于明日生效（勾选「立即应用到今日」可重算今日）</div>
+
+            <label class="moyu-checkbox-row">
+              <input id="chk-moyu-apply-today" type="checkbox" />
+              <span data-i18n="moyu.label_apply_today">立即重算今日已累计金额</span>
+            </label>
+
+            <button class="moyu-save-btn" id="btn-moyu-save-schedule" type="button" data-i18n="moyu.btn_save_settings">保存配置</button>
+          </section>
+
+          <!-- Card 3: Props, Auto-Idle, Hotkeys & Reset -->
+          <section class="menu-card" id="moyu-props-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="moyu.section_props_hotkeys">道具、音效与快捷键</span>
+            </div>
+
+            <button class="toggle-row" id="sw-moyu-hud" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_hud_visible">显示桌面摸鱼胶囊 HUD</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-mask" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_prop_mask">摸鱼眼罩道具</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-coffee" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_prop_coffee">桌面热咖啡杯</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-collar" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_prop_collar">金鱼牌同步显示「摸鱼中」</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-tray-fish" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_tray_fish">托盘图标随摸鱼切换小鱼</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-sfx" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_sfx">摸鱼模式切换音效</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <button class="toggle-row" id="sw-moyu-sfx-milestone" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_sfx_milestone">每满里程碑金币叮当声</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <div class="card-divider"></div>
+
+            <button class="toggle-row" id="sw-moyu-auto-idle" type="button" role="switch" aria-checked="false">
+              <span class="toggle-label" data-i18n="moyu.label_auto_idle">无操作自动切换摸鱼</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <div class="moyu-two-col">
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_auto_idle_mins">闲置判定（分钟）</span>
+                <input class="moyu-input" id="moyu-auto-idle-mins" type="number" min="1" max="60" step="1" value="5" />
+              </label>
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_milestone_yuan">金币提示间隔（元）</span>
+                <input class="moyu-input" id="moyu-milestone-yuan" type="number" min="1" max="1000" step="1" value="10" />
+              </label>
+            </div>
+
+            <div class="setting-row hotkey-row">
+              <span class="setting-label" data-i18n="moyu.label_toggle_hotkey">摸鱼切换快捷键</span>
+              <div class="hotkey-controls">
+                <button class="hotkey-record-btn" id="btn-moyu-toggle-hotkey" type="button">Alt+Shift+M</button>
+                <button class="hotkey-clear-btn" id="btn-moyu-toggle-hotkey-clear" type="button">✕</button>
+              </div>
+            </div>
+            <div class="hotkey-status-hint hidden" id="moyu-toggle-hotkey-hint"></div>
+
+            <div class="setting-row hotkey-row">
+              <span class="setting-label" data-i18n="moyu.label_boss_hotkey">老板键（瞬间隐蔽）</span>
+              <div class="hotkey-controls">
+                <button class="hotkey-record-btn" id="btn-moyu-boss-hotkey" type="button">Alt+Shift+B</button>
+                <button class="hotkey-clear-btn" id="btn-moyu-boss-hotkey-clear" type="button">✕</button>
+              </div>
+            </div>
+            <div class="hotkey-status-hint hidden" id="moyu-boss-hotkey-hint"></div>
+
+            <button class="sub-action-btn moyu-reset-btn" id="btn-moyu-reset-today" type="button" data-i18n="moyu.btn_reset_today">重置今日记录</button>
+          </section>
+        </div>
+
+        <!-- Tab 3: Interaction (Zero-scroll collapsible cards) -->
         <div class="tab-panel hidden" data-tab-panel="interact">
           <!-- Card 1: Keyboard Layout & Orientation (Collapsible, default collapsed for zero-scroll Tab 2) -->
           <section class="menu-card collapsible-section is-collapsed" id="keyboard-card" data-collapse-card="keyboard">
@@ -853,8 +1050,8 @@
             </button>
           </section>
 
-          <!-- Card 2: AI & MCP Integration (Auto-expands when enabled) -->
-          <section class="menu-card collapsible-card" id="mcp-card">
+          <!-- Card 2: AI & MCP Integration (Hidden in Pure Offline Edition) -->
+          <section class="menu-card collapsible-card hidden" id="mcp-card">
             <button class="toggle-row card-toggle-head" data-action="toggle-mcp" type="button" role="switch" aria-checked="true" id="sw-mcp">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -876,8 +1073,8 @@
             </div>
           </section>
 
-          <!-- Card 3: OBS Transparent Source (Collapsed when off, expands when enabled) -->
-          <section class="menu-card collapsible-card" id="obs-card">
+          <!-- Card 3: OBS Transparent Source (Hidden in Pure Offline Edition) -->
+          <section class="menu-card collapsible-card hidden" id="obs-card">
             <button class="toggle-row card-toggle-head" data-action="toggle-obs" type="button" role="switch" aria-checked="false" id="sw-obs">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -902,8 +1099,8 @@
             </div>
           </section>
 
-          <!-- Card 4: Live Companion Chroma Capture Window (Douyin / Huya / Bilibili / Kuaishou) -->
-          <section class="menu-card collapsible-card" id="live-card">
+          <!-- Card 4: Live Companion Chroma Capture Window (Hidden in Pure Offline Edition) -->
+          <section class="menu-card collapsible-card hidden" id="live-card">
             <button class="toggle-row card-toggle-head" data-action="toggle-live-capture" type="button" role="switch" aria-checked="false" id="sw-live">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -944,9 +1141,7 @@
 
       <!-- Fixed Bottom Footer -->
       <div class="tab-footer">
-        <button class="footer-btn" data-action="check-update" id="btn-check-update" type="button">
-          <span id="update-hint">检查更新 v5.1.7</span>
-        </button>
+        <div class="footer-offline-pill" id="offline-version-pill">纯离线版 v5.1.8</div>
         <button class="footer-btn danger" data-action="quit" data-i18n="menu.quit" type="button">退出</button>
       </div>
     </div>

@@ -36,6 +36,7 @@ import {
 } from './keyboard3d';
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
+import type { MoyuVisualOptions } from './moyuVisualTypes';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
 
@@ -84,6 +85,20 @@ interface Fx3D {
   dur: number;
   size: number;
   baseX: number;
+}
+
+type MoyuFxKind3D = 'coin' | 'fish' | 'steam' | 'confetti';
+
+interface MoyuFx3D {
+  sprite: THREE.Sprite;
+  kind: MoyuFxKind3D;
+  vel: THREE.Vector3;
+  t0: number;
+  dur: number;
+  size: number;
+  baseX: number;
+  phase: number;
+  spin: number;
 }
 
 interface IdleAct3D {
@@ -257,6 +272,111 @@ function getPopupTexture(text: string): { tex: THREE.CanvasTexture; aspect: numb
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const entry = { tex, aspect: w / h };
+  spriteTexCache.set(key, entry);
+  return entry;
+}
+
+function getMoyuFxTexture(kind: MoyuFxKind3D): { tex: THREE.CanvasTexture; aspect: number } {
+  const key = `mfx:${kind}`;
+  const hit = spriteTexCache.get(key);
+  if (hit) return hit;
+
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const g = c.getContext('2d')!;
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+
+  if (kind === 'coin') {
+    const grad = g.createRadialGradient(cx - 14, cy - 16, 6, cx, cy, 48);
+    grad.addColorStop(0, '#fff4b8');
+    grad.addColorStop(0.55, '#f5c451');
+    grad.addColorStop(1, '#c88b1b');
+    g.fillStyle = grad;
+    g.strokeStyle = '#24262e';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(cx, cy, 44, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    g.strokeStyle = '#9a650d';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(cx, cy, 34, 0, Math.PI * 2);
+    g.stroke();
+
+    g.fillStyle = '#734406';
+    g.font = '800 44px "Segoe UI", system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('¥', cx, cy + 3);
+  } else if (kind === 'fish') {
+    g.save();
+    g.translate(cx, cy);
+    const bodyGrad = g.createLinearGradient(-34, -18, 28, 22);
+    bodyGrad.addColorStop(0, '#ffd97d');
+    bodyGrad.addColorStop(0.55, '#f5a642');
+    bodyGrad.addColorStop(1, '#e06d3b');
+    g.fillStyle = bodyGrad;
+    g.strokeStyle = '#24262e';
+    g.lineWidth = 6;
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(-40, 0);
+    g.quadraticCurveTo(-8, -32, 24, -4);
+    g.lineTo(44, -22);
+    g.lineTo(36, 0);
+    g.lineTo(44, 22);
+    g.lineTo(24, 4);
+    g.quadraticCurveTo(-8, 32, -40, 0);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    g.fillStyle = '#24262e';
+    g.beginPath();
+    g.arc(-20, -4, 4.8, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(-21.5, -5.5, 1.7, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  } else if (kind === 'steam') {
+    const steamGrad = g.createRadialGradient(cx, cy, 4, cx, cy, 48);
+    steamGrad.addColorStop(0, 'rgba(255, 252, 244, 0.92)');
+    steamGrad.addColorStop(0.55, 'rgba(244, 241, 234, 0.56)');
+    steamGrad.addColorStop(1, 'rgba(244, 241, 234, 0)');
+    g.strokeStyle = steamGrad;
+    g.lineCap = 'round';
+    g.lineWidth = 18;
+    g.beginPath();
+    g.moveTo(cx - 10, 102);
+    g.bezierCurveTo(cx + 22, 74, cx - 22, 48, cx + 8, 22);
+    g.stroke();
+  } else {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(-0.28);
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#24262e';
+    g.lineWidth = 4.5;
+    g.beginPath();
+    g.roundRect(-24, -14, 48, 28, 7);
+    g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    g.fillRect(-18, -9, 36, 6);
+    g.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const entry = { tex, aspect: 1 };
   spriteTexCache.set(key, entry);
   return entry;
 }
@@ -1157,6 +1277,18 @@ export class KuroCatEngine3D {
   private readonly headsetMicLedMat = new THREE.MeshBasicMaterial({ color: '#52f7d4' });
   private readonly sHeadset = new Spring1D(0, 5.4, 0.70);
   private headsetOn = false;
+  private readonly sleepMaskGroup = new THREE.Group();
+  private sleepMaskAmt = 0;
+  private coffeeCupAmt = 0;
+  private moyuWantSleepMask = false;
+  private moyuWantCoffeeCup = false;
+  private moyuWantCollarOverride = false;
+  private moyuCollarText = '摸鱼中';
+  private moyuForcedIdle = false;
+  private nextMoyuSteamAt = 0;
+  private readonly tmpCoffeeTop = new THREE.Vector3();
+  private readonly moyuFxList: MoyuFx3D[] = [];
+  private userNameTagConfig: CatNameTagConfig;
   private readonly collarGroup = new THREE.Group();
   private readonly collarMat: THREE.MeshBasicMaterial;
   private readonly bellGroup = new THREE.Group();
@@ -1741,6 +1873,7 @@ export class KuroCatEngine3D {
 
     // 3b) Optional Customizable 3D Cat Collar Name Tag
     this.nameTag3d = new CatNameTag3D(this.collarR);
+    this.userNameTagConfig = this.nameTag3d.getConfig();
     this.catRoot.add(this.nameTag3d.collarTagRoot);
 
     // 4) Head Mount (tracks exact head center y=HEAD_CY inside continuous body mesh!)
@@ -1961,6 +2094,9 @@ export class KuroCatEngine3D {
 
     // 8b) Sculpted 3D Gaming Headset (auto-equipped on PC game detection or manual toggle!)
     this.buildGamingHeadset();
+
+    // 8c) Plush Velvet 3D Moyu Sleep Mask (mounted onto headMount contour!)
+    this.buildMoyuSleepMask();
 
     // 9) Graceful Tapered 3D KuroCat Tail (ZERO white border!)
     this.tailCurve = new THREE.CatmullRomCurve3(
@@ -2999,9 +3135,118 @@ export class KuroCatEngine3D {
     }
   }
 
+  private buildMoyuSleepMask(): void {
+    const velvetMat = createHeadsetMaterial('#242038', 0.08, 0.24, '#7d6ea8');
+    const goldMat = createHeadsetMaterial('#e8be63', 0.48, 0.28, '#f9e4a6');
+    const strapMat = createHeadsetMaterial('#1a1828', 0.08, 0.14, '#504770');
+    this.headsetShaderMats.push(velvetMat, goldMat, strapMat);
+
+    const cols = 30;
+    const rows = 10;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    const maskYCenter = (u: number): number => 0.114 + 0.01 * Math.cos(u * Math.PI * 0.5);
+    const maskHalfH = (u: number): number => {
+      const pinch = 0.095 - 0.033 * Math.exp(-u * u * 18.0);
+      return pinch * Math.pow(Math.max(0.0001, 1 - u * u), 0.36);
+    };
+
+    for (let r = 0; r <= rows; r++) {
+      const v = (r / rows) * 2 - 1;
+      for (let c = 0; c <= cols; c++) {
+        const u = (c / cols) * 2 - 1;
+        const x = u * 0.415;
+        const y = maskYCenter(u) + v * maskHalfH(u);
+        const cushion = 0.011 * (1 - u * u * 0.45) * (1 - v * v);
+        const z = this.surfaceZ(x, y) + 0.036 + cushion;
+        positions.push(x, y, z);
+        uvs.push(c / cols, r / rows);
+      }
+    }
+    const stride = cols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i0 = r * stride + c;
+        const i1 = i0 + 1;
+        const i2 = i0 + stride;
+        const i3 = i2 + 1;
+        indices.push(i0, i1, i2, i1, i3, i2);
+      }
+    }
+
+    const maskGeo = new THREE.BufferGeometry();
+    maskGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    maskGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    maskGeo.setIndex(indices);
+    maskGeo.computeVertexNormals();
+
+    const maskMesh = new THREE.Mesh(maskGeo, velvetMat);
+    maskMesh.renderOrder = 22;
+    this.sleepMaskGroup.add(maskMesh);
+
+    // Top & bottom brushed-gold contour piping
+    for (const vSign of [-1, 1] as const) {
+      const rim = new TaperTube3D(30, 6, goldMat, 23);
+      rim.update(
+        (t, out) => {
+          const u = t * 2 - 1;
+          const x = u * 0.415;
+          const y = maskYCenter(u) + vSign * maskHalfH(u);
+          out.set(x, y, this.surfaceZ(x, y) + 0.037);
+        },
+        (t) => 0.0085 + 0.002 * Math.sin(t * Math.PI),
+      );
+      this.sleepMaskGroup.add(rim.mesh);
+    }
+
+    // Embroidered golden closed happy eyelashes on mask front
+    for (const side of [-1, 1] as const) {
+      const lash = new TaperTube3D(14, 6, goldMat, 24);
+      lash.update(
+        (t, out) => {
+          const x = side * 0.21 + mix(-0.088, 0.088, t);
+          const y = 0.11 - 0.026 * Math.sin(t * Math.PI);
+          out.set(x, y, this.surfaceZ(x, y) + 0.049);
+        },
+        (t) => 0.0065 + 0.0025 * Math.sin(t * Math.PI),
+      );
+      this.sleepMaskGroup.add(lash.mesh);
+    }
+
+    // Elastic straps wrapping past temples around head sides
+    for (const side of [-1, 1] as const) {
+      const strap = new TaperTube3D(12, 6, strapMat, 21);
+      strap.update(
+        (t, out) => {
+          const ang = mix(0.95, 2.35, t);
+          const x = side * (0.405 + 0.115 * Math.sin(t * Math.PI * 0.72));
+          const y = 0.112 - 0.012 * t;
+          const z = mix(this.surfaceZ(side * 0.405, 0.112) + 0.03, -0.22, t * 0.92 + Math.cos(ang) * 0.04);
+          out.set(x, y, z);
+        },
+        () => 0.015,
+      );
+      this.sleepMaskGroup.add(strap.mesh);
+    }
+
+    this.sleepMaskGroup.visible = false;
+    this.headMount.add(this.sleepMaskGroup);
+  }
+
+  private clearMoyuFxSprites(): void {
+    for (const fx of this.moyuFxList) {
+      this.scene.remove(fx.sprite);
+      (fx.sprite.material as THREE.SpriteMaterial).dispose();
+    }
+    this.moyuFxList.length = 0;
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearMoyuFxSprites();
     this.cancelHandover();
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.stop();
@@ -3073,7 +3318,12 @@ export class KuroCatEngine3D {
 
     if (this.rafId !== frameId) return;
 
+    const moyuPropSettling =
+      (this.sleepMaskAmt > 0.005 && this.sleepMaskAmt < 0.995) ||
+      (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
+      this.moyuFxList.length > 0;
     const headsetSettling =
+      moyuPropSettling ||
       Math.abs(this.sHeadset.v) > 0.02 ||
       Math.abs(this.sHeadset.x - (this.headsetOn ? 1 : 0)) > 0.01;
 
@@ -3236,6 +3486,7 @@ export class KuroCatEngine3D {
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
+    this.applyEffectiveNameTag3D();
     this.wakeRendering();
   }
 
@@ -3584,7 +3835,23 @@ export class KuroCatEngine3D {
   }
 
   public setNameTag(config: Partial<CatNameTagConfig>): void {
-    this.nameTag3d.setConfig(config);
+    this.userNameTagConfig = { ...this.userNameTagConfig, ...config };
+    this.applyEffectiveNameTag3D();
+  }
+
+  private applyEffectiveNameTag3D(): void {
+    const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
+    if (this.moyuWantCollarOverride && !isDaFeiYu) {
+      this.nameTag3d.setConfig({
+        ...this.userNameTagConfig,
+        enabled: true,
+        collarEnabled: true,
+        name: this.moyuCollarText || '摸鱼中',
+        material: 'gold',
+      });
+    } else {
+      this.nameTag3d.setConfig(this.userNameTagConfig);
+    }
     if (this.nameTag3d.isCollarTagActive()) {
       this.collarGroup.visible = false;
     } else {
@@ -3598,8 +3865,231 @@ export class KuroCatEngine3D {
     this.wakeRendering();
   }
 
+  public setMoyuVisualState(opts: MoyuVisualOptions): void {
+    const active = Boolean(opts.active);
+    const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
+    this.moyuWantSleepMask = active ? opts.sleepMask ?? true : (opts.sleepMask ?? false);
+    this.moyuWantCoffeeCup = active ? opts.coffeeCup ?? true : (opts.coffeeCup ?? false);
+    this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
+    if (opts.collarText !== undefined && opts.collarText.trim()) {
+      this.moyuCollarText = opts.collarText.trim();
+    } else if (!this.moyuWantCollarOverride) {
+      this.moyuCollarText = '摸鱼中';
+    }
+    if (opts.forcedIdle !== undefined) {
+      this.setMoyuForcedIdle(opts.forcedIdle);
+    }
+
+    if (opts.instant && !active) {
+      this.sleepMaskAmt = 0;
+      this.coffeeCupAmt = 0;
+      this.sleepAmt = 0;
+      this.asleep = false;
+      this.sleepMaskGroup.visible = false;
+      this.desk.setCoffeeCupScale(0);
+      this.clearMoyuFxSprites();
+    } else if (isDaFeiYu) {
+      this.sleepMaskAmt = 0;
+      this.sleepMaskGroup.visible = false;
+    }
+
+    this.applyEffectiveNameTag3D();
+    this.wakeRendering();
+  }
+
+  public setMoyuForcedIdle(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.moyuForcedIdle === next) return;
+    this.moyuForcedIdle = next;
+    if (next) {
+      this.asleep = true;
+      this.idleAct = null;
+      this.isCross = false;
+      this.annoy = 0;
+    } else {
+      this.wake('gentle');
+    }
+    this.wakeRendering();
+  }
+
+  private spawnMoyuFx(
+    kind: MoyuFxKind3D,
+    pos: THREE.Vector3,
+    vel: THREE.Vector3,
+    dur: number,
+    size: number,
+    tint?: string,
+  ): void {
+    const entry = getMoyuFxTexture(kind);
+    const mat = new THREE.SpriteMaterial({
+      map: entry.tex,
+      color: tint ? new THREE.Color(tint) : 0xffffff,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos);
+    sprite.scale.set(size * entry.aspect, size, 1);
+    sprite.renderOrder = 30;
+    this.scene.add(sprite);
+    this.moyuFxList.push({
+      sprite,
+      kind,
+      vel,
+      t0: this.elapsed,
+      dur,
+      size,
+      baseX: pos.x,
+      phase: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 9,
+    });
+    this.wakeRendering();
+  }
+
+  public triggerMoyuCoinFx(count = 2): void {
+    if (this.privacyMode) return;
+    const hx = this.catRoot.position.x + this.headMount.position.x;
+    const hy = this.catRoot.position.y + this.headMount.position.y + 0.44;
+    const hz = this.catRoot.position.z + this.headMount.position.z + 0.36;
+    const n = clamp(Math.round(count), 1, 6);
+    for (let i = 0; i < n; i++) {
+      const spread = n === 1 ? 0 : ((i / (n - 1)) - 0.5) * 0.55;
+      this.spawnMoyuFx(
+        'coin',
+        new THREE.Vector3(hx + spread * 0.35, hy + Math.random() * 0.08, hz),
+        new THREE.Vector3(spread * 0.48 + (Math.random() - 0.5) * 0.16, 1.32 + Math.random() * 0.25, 0.05),
+        1.15,
+        0.28,
+      );
+    }
+    this.sSquash.kick(0.22);
+  }
+
+  public triggerMoyuFishFx(): void {
+    if (this.privacyMode) return;
+    const hx = this.catRoot.position.x + this.headMount.position.x;
+    const hy = this.catRoot.position.y + this.headMount.position.y + 0.38;
+    const hz = this.catRoot.position.z + this.headMount.position.z + 0.38;
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      this.spawnMoyuFx(
+        'fish',
+        new THREE.Vector3(hx + side * 0.22, hy, hz),
+        new THREE.Vector3(side * 0.34, 1.02 + Math.random() * 0.2, 0.04),
+        1.35,
+        0.34,
+      );
+    }
+    this.sSquash.kick(0.18);
+  }
+
+  public triggerMoyuCelebrateFx(): void {
+    if (this.privacyMode) return;
+    const hx = this.catRoot.position.x + this.headMount.position.x;
+    const hy = this.catRoot.position.y + this.headMount.position.y + 0.46;
+    const hz = this.catRoot.position.z + this.headMount.position.z + 0.42;
+    const palette = ['#f5c451', '#64e6c1', '#ff7eb6', '#7cc6fe', '#a78bfa'];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+      const spd = 0.85 + Math.random() * 0.85;
+      this.spawnMoyuFx(
+        'confetti',
+        new THREE.Vector3(hx + (Math.random() - 0.5) * 0.16, hy, hz),
+        new THREE.Vector3(Math.cos(ang) * spd * 0.85, 1.15 + Math.sin(ang) * 0.45 + Math.random() * 0.5, 0.08),
+        1.55 + Math.random() * 0.35,
+        0.16 + Math.random() * 0.06,
+        palette[i % palette.length],
+      );
+    }
+    this.triggerMoyuCoinFx(2);
+  }
+
+  private updateMoyuFrame(dt: number, t: number): void {
+    const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
+    const wantMask = this.moyuWantSleepMask && !isDaFeiYu && !this.privacyMode && !this.isDragging ? 1 : 0;
+    this.sleepMaskAmt += (wantMask - this.sleepMaskAmt) * approach(wantMask ? 6.5 : 8.5, dt);
+    if (this.sleepMaskAmt < 0.003 && !wantMask) this.sleepMaskAmt = 0;
+    if (this.sleepMaskAmt > 0.003 && !isDaFeiYu) {
+      this.sleepMaskGroup.visible = true;
+      const p = smoothstep(0, 1, clamp(this.sleepMaskAmt, 0, 1));
+      this.sleepMaskGroup.position.set(0, (1 - p) * 0.12, (1 - p) * 0.055);
+      const sc = mix(0.86, 1.0, p);
+      this.sleepMaskGroup.scale.set(sc, sc, 1);
+    } else {
+      this.sleepMaskGroup.visible = false;
+    }
+
+    const wantCoffee = this.moyuWantCoffeeCup && !this.privacyMode ? 1 : 0;
+    this.coffeeCupAmt += (wantCoffee - this.coffeeCupAmt) * approach(wantCoffee ? 6.0 : 8.0, dt);
+    if (this.coffeeCupAmt < 0.003 && !wantCoffee) this.coffeeCupAmt = 0;
+    this.desk.setCoffeeCupScale(this.coffeeCupAmt);
+
+    if (this.coffeeCupAmt > 0.72 && t >= this.nextMoyuSteamAt) {
+      this.nextMoyuSteamAt = t + 0.85 + Math.random() * 0.55;
+      this.desk.getCoffeeCupTopWorld(this.tmpCoffeeTop);
+      this.spawnMoyuFx(
+        'steam',
+        this.tmpCoffeeTop.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.02, 0.02)),
+        new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.42 + Math.random() * 0.12, 0),
+        1.55,
+        0.22 + Math.random() * 0.06,
+      );
+    }
+
+    this.updateMoyuFx(dt, t);
+  }
+
+  private updateMoyuFx(dt: number, t: number): void {
+    for (let i = this.moyuFxList.length - 1; i >= 0; i--) {
+      const fx = this.moyuFxList[i];
+      const age = t - fx.t0;
+      if (age >= fx.dur) {
+        this.scene.remove(fx.sprite);
+        (fx.sprite.material as THREE.SpriteMaterial).dispose();
+        this.moyuFxList.splice(i, 1);
+        continue;
+      }
+      const p = clamp(age / fx.dur, 0, 1);
+      const mat = fx.sprite.material as THREE.SpriteMaterial;
+      if (fx.kind === 'coin') {
+        fx.vel.y -= 1.85 * dt;
+        fx.sprite.position.addScaledVector(fx.vel, dt);
+        const flip = Math.max(0.24, Math.abs(Math.cos(age * 11 + fx.phase)));
+        const fade = p > 0.7 ? (1 - p) / 0.3 : 1;
+        const pop = Math.min(1, p * 7.5);
+        fx.sprite.scale.set(fx.size * pop * flip, fx.size * pop, 1);
+        mat.opacity = fade;
+      } else if (fx.kind === 'fish') {
+        fx.vel.y -= 0.65 * dt;
+        fx.sprite.position.addScaledVector(fx.vel, dt);
+        fx.sprite.position.x += Math.sin(age * 10 + fx.phase) * 0.16 * dt;
+        mat.rotation = Math.sin(age * 11 + fx.phase) * 0.24;
+        const fade = p > 0.68 ? (1 - p) / 0.32 : 1;
+        fx.sprite.scale.setScalar(fx.size * mix(0.75, 1.05, Math.min(1, p * 4)));
+        mat.opacity = fade;
+      } else if (fx.kind === 'steam') {
+        fx.sprite.position.y += fx.vel.y * dt;
+        fx.sprite.position.x = fx.baseX + Math.sin(age * 3.4 + fx.phase) * 0.048;
+        const sc = fx.size * mix(0.65, 1.48, p);
+        fx.sprite.scale.setScalar(sc);
+        const fadeIn = smoothstep(0, 0.22, p);
+        const fadeOut = 1 - smoothstep(0.45, 1, p);
+        mat.opacity = 0.72 * fadeIn * fadeOut;
+      } else {
+        fx.vel.y -= 1.95 * dt;
+        fx.vel.x *= Math.max(0, 1 - 1.2 * dt);
+        fx.sprite.position.addScaledVector(fx.vel, dt);
+        mat.rotation += fx.spin * dt;
+        const flutter = 0.35 + 0.65 * Math.abs(Math.sin(age * 12 + fx.phase));
+        fx.sprite.scale.set(fx.size, fx.size * flutter, 1);
+        mat.opacity = p > 0.72 ? (1 - p) / 0.28 : 1;
+      }
+    }
+  }
+
   public getNameTagConfig(): Readonly<CatNameTagConfig> {
-    return this.nameTag3d.getConfig();
+    return { ...this.userNameTagConfig };
   }
 
   public hitTestNameTagAtClientPoint(clientX: number, clientY: number): boolean {
@@ -5394,6 +5884,7 @@ export class KuroCatEngine3D {
   }
 
   private wake(mode: 'gentle' | 'abrupt' = 'gentle'): void {
+    if (this.moyuForcedIdle) return;
     const t = this.elapsed;
     const wasAsleep = this.asleep;
     const recentlyWoken = wasAsleep || this.sleepAmt >= 0.45 || t - this.wakeAt < 1.2;
@@ -5606,6 +6097,7 @@ export class KuroCatEngine3D {
         this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, this.sDeskHop.step(0, dt), 0, false);
         this.catShadow.visible = false;
         this.updateTransientFx(dt, t);
+        this.updateMoyuFrame(dt, t);
         catAudio.setPurrIntensity(0);
         // A contact frame must already have reached the renderer before the call starts.
         if (!film.yowled && previousFilmTime >= castContact && filmTime >= siameseYowl.cueSeconds) {
@@ -5737,7 +6229,7 @@ export class KuroCatEngine3D {
       this.idleAct = null;
       this.nextZ = t + 0.9;
     }
-    const wantSleep = this.asleep && !this.privacyMode && !scruffWanted && !dizzyActive ? 1 : 0;
+    const wantSleep = (this.moyuForcedIdle || this.asleep) && !this.privacyMode && !scruffWanted && !dizzyActive ? 1 : 0;
     this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep ? 1.5 : 6.5, dt);
     if (this.sleepAmt < 0.002 && !wantSleep) this.sleepAmt = 0;
 
@@ -6309,6 +6801,7 @@ export class KuroCatEngine3D {
     } else {
       this.headsetGroup.visible = false;
     }
+    this.updateMoyuFrame(dt, t);
 
     const gazeX = this.sGazeX.step(targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);

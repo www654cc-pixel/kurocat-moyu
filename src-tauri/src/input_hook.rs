@@ -75,6 +75,15 @@ enum RawHookMsg {
     PauseHotkeyStatus(&'static str),
     #[cfg(windows)]
     TogglePauseHotkey,
+    #[cfg(windows)]
+    MoyuHotkeyStatus {
+        toggle: &'static str,
+        boss: &'static str,
+    },
+    #[cfg(windows)]
+    ToggleMoyuHotkey,
+    #[cfg(windows)]
+    BossMoyuHotkey,
 }
 
 static HOOK_TX: OnceLock<mpsc::SyncSender<RawHookMsg>> = OnceLock::new();
@@ -86,6 +95,10 @@ static EXPRESSION_HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSE_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
 /// 0 = disabled, 1 = active/registered, 2 = conflict/unavailable
 static PAUSE_HOTKEY_STATE: AtomicU32 = AtomicU32::new(0);
+static MOYU_TOGGLE_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+static MOYU_BOSS_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+static MOYU_TOGGLE_HOTKEY_STATE: AtomicU32 = AtomicU32::new(0);
+static MOYU_BOSS_HOTKEY_STATE: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
 const PAUSE_HOTKEY_UNSET: u32 = u32::MAX;
 /// Lock-free packed Windows pause hotkey (`0` = disabled, `PAUSE_HOTKEY_UNSET` = fall back to
@@ -93,6 +106,10 @@ const PAUSE_HOTKEY_UNSET: u32 = u32::MAX;
 /// so the `WH_KEYBOARD_LL` thread NEVER blocks on a mutex when applying hotkeys.
 #[cfg(windows)]
 static WIN_PAUSE_HOTKEY_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
+#[cfg(windows)]
+static WIN_MOYU_TOGGLE_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
+#[cfg(windows)]
+static WIN_MOYU_BOSS_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
 #[cfg(windows)]
 static PASSIVE_RAW_INPUT_REQUESTED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
@@ -152,9 +169,12 @@ fn pack_win_pause_hotkey(spec: &str) -> u32 {
 }
 
 #[cfg(windows)]
-fn unpack_win_pause_hotkey(packed: u32) -> Option<(bool, bool, bool, u32)> {
+fn unpack_win_hotkey_with_default(
+    packed: u32,
+    default_fn: fn() -> String,
+) -> Option<(bool, bool, bool, u32)> {
     let effective = if packed == PAUSE_HOTKEY_UNSET {
-        let def = crate::config::default_pause_hotkey();
+        let def = default_fn();
         pack_win_pause_hotkey(&def)
     } else {
         packed
@@ -170,6 +190,11 @@ fn unpack_win_pause_hotkey(packed: u32) -> Option<(bool, bool, bool, u32)> {
     let alt = (effective & (1 << 17)) != 0;
     let shift = (effective & (1 << 18)) != 0;
     Some((ctrl, alt, shift, vk))
+}
+
+#[cfg(windows)]
+fn unpack_win_pause_hotkey(packed: u32) -> Option<(bool, bool, bool, u32)> {
+    unpack_win_hotkey_with_default(packed, crate::config::default_pause_hotkey)
 }
 
 /// Switches Windows global mouse capture between normal `WH_MOUSE_LL` and zero-blocking passive
@@ -220,11 +245,75 @@ fn pause_hotkey_store() -> &'static std::sync::Mutex<String> {
     PAUSE_HOTKEY_SPEC.get_or_init(|| std::sync::Mutex::new(crate::config::default_pause_hotkey()))
 }
 
-pub fn pause_hotkey_status() -> &'static str {
-    match PAUSE_HOTKEY_STATE.load(Ordering::SeqCst) {
+fn moyu_toggle_hotkey_store() -> &'static std::sync::Mutex<String> {
+    MOYU_TOGGLE_HOTKEY_SPEC
+        .get_or_init(|| std::sync::Mutex::new(crate::moyu::default_toggle_hotkey()))
+}
+
+fn moyu_boss_hotkey_store() -> &'static std::sync::Mutex<String> {
+    MOYU_BOSS_HOTKEY_SPEC
+        .get_or_init(|| std::sync::Mutex::new(crate::moyu::default_boss_hotkey()))
+}
+
+fn format_hotkey_status(code: u32) -> &'static str {
+    match code {
         1 => "active",
         2 => "conflict",
         _ => "disabled",
+    }
+}
+
+pub fn pause_hotkey_status() -> &'static str {
+    format_hotkey_status(PAUSE_HOTKEY_STATE.load(Ordering::SeqCst))
+}
+
+pub fn moyu_toggle_hotkey_status() -> &'static str {
+    format_hotkey_status(MOYU_TOGGLE_HOTKEY_STATE.load(Ordering::SeqCst))
+}
+
+pub fn moyu_boss_hotkey_status() -> &'static str {
+    format_hotkey_status(MOYU_BOSS_HOTKEY_STATE.load(Ordering::SeqCst))
+}
+
+pub fn set_moyu_hotkeys(toggle_spec: &str, boss_spec: &str) {
+    let toggle_norm = crate::config::normalize_pause_hotkey(toggle_spec);
+    let boss_norm = crate::config::normalize_pause_hotkey(boss_spec);
+    if let Ok(mut guard) = moyu_toggle_hotkey_store().lock() {
+        *guard = toggle_norm.clone();
+    }
+    if let Ok(mut guard) = moyu_boss_hotkey_store().lock() {
+        *guard = boss_norm.clone();
+    }
+    #[cfg(windows)]
+    {
+        WIN_MOYU_TOGGLE_PACKED.store(pack_win_pause_hotkey(&toggle_norm), Ordering::SeqCst);
+        WIN_MOYU_BOSS_PACKED.store(pack_win_pause_hotkey(&boss_norm), Ordering::SeqCst);
+        let tid = WIN_HOOK_TID.load(Ordering::SeqCst);
+        if tid != 0 {
+            post_windows_thread_msg(&WIN_HOOK_TID, WM_KURO_SET_MOYU_HOTKEYS, 0, 0);
+        } else {
+            if toggle_norm.is_empty() {
+                MOYU_TOGGLE_HOTKEY_STATE.store(0, Ordering::SeqCst);
+            }
+            if boss_norm.is_empty() {
+                MOYU_BOSS_HOTKEY_STATE.store(0, Ordering::SeqCst);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let toggle_state = if crate::config::parse_pause_hotkey_vk(&toggle_norm).is_some() {
+            1
+        } else {
+            0
+        };
+        let boss_state = if crate::config::parse_pause_hotkey_vk(&boss_norm).is_some() {
+            1
+        } else {
+            0
+        };
+        MOYU_TOGGLE_HOTKEY_STATE.store(toggle_state, Ordering::SeqCst);
+        MOYU_BOSS_HOTKEY_STATE.store(boss_state, Ordering::SeqCst);
     }
 }
 
@@ -394,6 +483,12 @@ const WM_KURO_SET_PASSIVE_RAW_INPUT: u32 = 0x8009; // WM_APP + 9
 const WM_KURO_REHOOK_KB: u32 = 0x800A; // WM_APP + 10 (wParam=1 also refreshes WH_MOUSE_LL on power/session resume)
 #[cfg(windows)]
 const HOTKEY_ID_PAUSE_GUARD: i32 = 0x4B50; // 'KP'
+#[cfg(windows)]
+const WM_KURO_SET_MOYU_HOTKEYS: u32 = 0x800B; // WM_APP + 11
+#[cfg(windows)]
+const HOTKEY_ID_MOYU_TOGGLE: i32 = 0x4B4D; // 'KM'
+#[cfg(windows)]
+const HOTKEY_ID_MOYU_BOSS: i32 = 0x4B42; // 'KB'
 
 /// Queries Windows logical primary mouse button state via `GetAsyncKeyState`, properly
 /// honoring left-handed swapped mouse buttons (`SM_SWAPBUTTON`).
@@ -797,7 +892,13 @@ pub fn start_global_hooks(app: AppHandle) {
         let mut last_emotion_hotkey_at = Instant::now() - Duration::from_secs(1);
         #[cfg(not(windows))]
         let mut pause_matcher = PauseHotkeyMatcher::new();
+        #[cfg(not(windows))]
+        let mut moyu_toggle_matcher = PauseHotkeyMatcher::new();
+        #[cfg(not(windows))]
+        let mut moyu_boss_matcher = PauseHotkeyMatcher::new();
         let mut last_pause_hotkey_at = Instant::now() - Duration::from_secs(1);
+        let mut last_moyu_toggle_at = Instant::now() - Duration::from_secs(1);
+        let mut last_moyu_boss_at = Instant::now() - Duration::from_secs(1);
         let mut was_paused = false;
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
         let mut last_mouse_xy: Option<(i32, i32)> = None;
@@ -952,11 +1053,58 @@ pub fn start_global_hooks(app: AppHandle) {
             if let Some(ref m) = msg {
                 match *m {
                     RawHookMsg::KeyDown { vk, .. } => {
-                        let spec = pause_hotkey_store()
+                        let boss_spec = moyu_boss_hotkey_store()
                             .lock()
                             .map(|g| g.clone())
                             .unwrap_or_default();
-                        if pause_matcher.on_key_down(vk, &spec, cfg!(target_os = "macos")) {
+                        let toggle_spec = moyu_toggle_hotkey_store()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_default();
+                        let pause_spec = pause_hotkey_store()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_default();
+                        let boss_hit =
+                            moyu_boss_matcher.on_key_down(vk, &boss_spec, cfg!(target_os = "macos"));
+                        let toggle_hit = moyu_toggle_matcher.on_key_down(
+                            vk,
+                            &toggle_spec,
+                            cfg!(target_os = "macos"),
+                        );
+                        let pause_hit =
+                            pause_matcher.on_key_down(vk, &pause_spec, cfg!(target_os = "macos"));
+
+                        if boss_hit {
+                            if (vk as usize) < suppressed_hotkey_vks.len() {
+                                suppressed_hotkey_vks[vk as usize] = true;
+                            }
+                            let now = Instant::now();
+                            if now.duration_since(last_moyu_boss_at) >= Duration::from_millis(240) {
+                                last_moyu_boss_at = now;
+                                let app_boss = app.clone();
+                                std::thread::spawn(move || {
+                                    let _ = crate::moyu::trigger_boss_key(&app_boss);
+                                });
+                            }
+                            continue;
+                        }
+                        if toggle_hit {
+                            if (vk as usize) < suppressed_hotkey_vks.len() {
+                                suppressed_hotkey_vks[vk as usize] = true;
+                            }
+                            let now = Instant::now();
+                            if now.duration_since(last_moyu_toggle_at) >= Duration::from_millis(240)
+                            {
+                                last_moyu_toggle_at = now;
+                                let app_toggle = app.clone();
+                                std::thread::spawn(move || {
+                                    let _ = crate::moyu::toggle_mode(&app_toggle, "hotkey");
+                                });
+                            }
+                            continue;
+                        }
+                        if pause_hit {
                             if (vk as usize) < suppressed_hotkey_vks.len() {
                                 suppressed_hotkey_vks[vk as usize] = true;
                             }
@@ -973,6 +1121,8 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     RawHookMsg::KeyUp { vk, .. } => {
+                        moyu_boss_matcher.on_key_up(vk);
+                        moyu_toggle_matcher.on_key_up(vk);
                         pause_matcher.on_key_up(vk);
                     }
                     _ => {}
@@ -992,6 +1142,35 @@ pub fn start_global_hooks(app: AppHandle) {
                         let app_toggle = app.clone();
                         std::thread::spawn(move || {
                             let _ = crate::tray::toggle_pause_guard(&app_toggle);
+                        });
+                    }
+                    None
+                }
+                Some(RawHookMsg::MoyuHotkeyStatus { toggle, boss }) => {
+                    let _ = app.emit(
+                        "kuro-moyu-hotkey-status",
+                        serde_json::json!({ "toggle": toggle, "boss": boss }),
+                    );
+                    None
+                }
+                Some(RawHookMsg::ToggleMoyuHotkey) => {
+                    let now = Instant::now();
+                    if now.duration_since(last_moyu_toggle_at) >= Duration::from_millis(240) {
+                        last_moyu_toggle_at = now;
+                        let app_toggle = app.clone();
+                        std::thread::spawn(move || {
+                            let _ = crate::moyu::toggle_mode(&app_toggle, "hotkey");
+                        });
+                    }
+                    None
+                }
+                Some(RawHookMsg::BossMoyuHotkey) => {
+                    let now = Instant::now();
+                    if now.duration_since(last_moyu_boss_at) >= Duration::from_millis(240) {
+                        last_moyu_boss_at = now;
+                        let app_boss = app.clone();
+                        std::thread::spawn(move || {
+                            let _ = crate::moyu::trigger_boss_key(&app_boss);
                         });
                     }
                     None
@@ -1027,6 +1206,7 @@ pub fn start_global_hooks(app: AppHandle) {
                             // Zero password keystrokes leave Rust — only emit a content-less privacy pulse!
                             if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
                                 if !repeat {
+                                    crate::moyu::record_user_activity(&app, false);
                                     emit_input(&app, InputEvent::PrivacyTyping);
                                 }
                             }
@@ -1062,6 +1242,7 @@ pub fn start_global_hooks(app: AppHandle) {
                             }
                             if !repeat {
                                 KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
+                                crate::moyu::record_user_activity(&app, false);
                             }
                             emit_input(&app, InputEvent::KeyDown { vk, scan, repeat });
                         }
@@ -1101,6 +1282,7 @@ pub fn start_global_hooks(app: AppHandle) {
                     }
                     RawHookMsg::MouseDown(btn) => {
                         record_focus_trigger_input();
+                        crate::moyu::record_user_activity(&app, false);
                         #[cfg(windows)]
                         if btn == "left" {
                             record_windows_left_click_pos();
@@ -1131,6 +1313,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         );
                     }
                     RawHookMsg::MouseWheel(delta) => {
+                        crate::moyu::record_user_activity(&app, false);
                         #[cfg(windows)]
                         clear_windows_left_click_pos();
                         emit_input(&app, InputEvent::MouseWheel { delta });
@@ -1143,6 +1326,7 @@ pub fn start_global_hooks(app: AppHandle) {
                                 continue;
                             }
                         }
+                        crate::moyu::record_user_activity(&app, true);
                         let now = Instant::now();
                         // Cat eye-tracking & mouse springs smoothly interpolate 30Hz (20Hz in PC games
                         // and heavy DirectX CAD/3D viewport apps), cutting 1000Hz-8000Hz IPC storms.
@@ -1158,7 +1342,11 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     #[cfg(windows)]
-                    RawHookMsg::PauseHotkeyStatus(_) | RawHookMsg::TogglePauseHotkey => {}
+                    RawHookMsg::PauseHotkeyStatus(_)
+                    | RawHookMsg::TogglePauseHotkey
+                    | RawHookMsg::MoyuHotkeyStatus { .. }
+                    | RawHookMsg::ToggleMoyuHotkey
+                    | RawHookMsg::BossMoyuHotkey => {}
                 }
             }
 
@@ -2369,14 +2557,19 @@ fn run_windows_hook_loop() {
             }
         };
 
-        let mut hotkey_registered = false;
-        let apply_pause_hotkey = |registered: &mut bool| {
+        let apply_single_win_hotkey = |registered: &mut bool,
+                                       hotkey_id: i32,
+                                       packed: u32,
+                                       default_fn: fn() -> String,
+                                       state_slot: &AtomicU32|
+         -> &'static str {
             if *registered {
-                let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_PAUSE_GUARD);
+                let _ = UnregisterHotKey(std::ptr::null_mut(), hotkey_id);
                 *registered = false;
             }
-            let packed = WIN_PAUSE_HOTKEY_PACKED.load(Ordering::SeqCst);
-            if let Some((ctrl, alt, shift, vk)) = unpack_win_pause_hotkey(packed) {
+            if let Some((ctrl, alt, shift, vk)) =
+                unpack_win_hotkey_with_default(packed, default_fn)
+            {
                 let mut mods = MOD_NOREPEAT;
                 if ctrl {
                     mods |= MOD_CONTROL;
@@ -2387,20 +2580,55 @@ fn run_windows_hook_loop() {
                 if shift {
                     mods |= MOD_SHIFT;
                 }
-                if RegisterHotKey(std::ptr::null_mut(), HOTKEY_ID_PAUSE_GUARD, mods, vk) != 0 {
+                if RegisterHotKey(std::ptr::null_mut(), hotkey_id, mods, vk) != 0 {
                     *registered = true;
-                    PAUSE_HOTKEY_STATE.store(1, Ordering::SeqCst);
-                    notify_hotkey_status("active");
+                    state_slot.store(1, Ordering::SeqCst);
+                    "active"
                 } else {
-                    PAUSE_HOTKEY_STATE.store(2, Ordering::SeqCst);
-                    notify_hotkey_status("conflict");
+                    state_slot.store(2, Ordering::SeqCst);
+                    "conflict"
                 }
             } else {
-                PAUSE_HOTKEY_STATE.store(0, Ordering::SeqCst);
-                notify_hotkey_status("disabled");
+                state_slot.store(0, Ordering::SeqCst);
+                "disabled"
             }
         };
+
+        let mut hotkey_registered = false;
+        let apply_pause_hotkey = |registered: &mut bool| {
+            let status = apply_single_win_hotkey(
+                registered,
+                HOTKEY_ID_PAUSE_GUARD,
+                WIN_PAUSE_HOTKEY_PACKED.load(Ordering::SeqCst),
+                crate::config::default_pause_hotkey,
+                &PAUSE_HOTKEY_STATE,
+            );
+            notify_hotkey_status(status);
+        };
         apply_pause_hotkey(&mut hotkey_registered);
+
+        let mut moyu_toggle_registered = false;
+        let mut moyu_boss_registered = false;
+        let apply_moyu_hotkeys = |toggle_reg: &mut bool, boss_reg: &mut bool| {
+            let toggle = apply_single_win_hotkey(
+                toggle_reg,
+                HOTKEY_ID_MOYU_TOGGLE,
+                WIN_MOYU_TOGGLE_PACKED.load(Ordering::SeqCst),
+                crate::moyu::default_toggle_hotkey,
+                &MOYU_TOGGLE_HOTKEY_STATE,
+            );
+            let boss = apply_single_win_hotkey(
+                boss_reg,
+                HOTKEY_ID_MOYU_BOSS,
+                WIN_MOYU_BOSS_PACKED.load(Ordering::SeqCst),
+                crate::moyu::default_boss_hotkey,
+                &MOYU_BOSS_HOTKEY_STATE,
+            );
+            if let Some(tx) = HOOK_TX.get() {
+                let _ = tx.try_send(RawHookMsg::MoyuHotkeyStatus { toggle, boss });
+            }
+        };
+        apply_moyu_hotkeys(&mut moyu_toggle_registered, &mut moyu_boss_registered);
 
         let hmod = GetModuleHandleW(std::ptr::null());
         let mut kb_hook: HHOOK = std::ptr::null_mut();
@@ -2476,9 +2704,19 @@ fn run_windows_hook_loop() {
                 }
             } else if msg.message == WM_KURO_SET_PAUSE_HOTKEY {
                 apply_pause_hotkey(&mut hotkey_registered);
+            } else if msg.message == WM_KURO_SET_MOYU_HOTKEYS {
+                apply_moyu_hotkeys(&mut moyu_toggle_registered, &mut moyu_boss_registered);
             } else if msg.message == WM_HOTKEY && msg.wParam == HOTKEY_ID_PAUSE_GUARD as usize {
                 if let Some(tx) = HOOK_TX.get() {
                     let _ = tx.try_send(RawHookMsg::TogglePauseHotkey);
+                }
+            } else if msg.message == WM_HOTKEY && msg.wParam == HOTKEY_ID_MOYU_TOGGLE as usize {
+                if let Some(tx) = HOOK_TX.get() {
+                    let _ = tx.try_send(RawHookMsg::ToggleMoyuHotkey);
+                }
+            } else if msg.message == WM_HOTKEY && msg.wParam == HOTKEY_ID_MOYU_BOSS as usize {
+                if let Some(tx) = HOOK_TX.get() {
+                    let _ = tx.try_send(RawHookMsg::BossMoyuHotkey);
                 }
             }
         }
@@ -2486,6 +2724,12 @@ fn run_windows_hook_loop() {
         WIN_HOOK_TID.store(0, Ordering::SeqCst);
         if hotkey_registered {
             let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_PAUSE_GUARD);
+        }
+        if moyu_toggle_registered {
+            let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_MOYU_TOGGLE);
+        }
+        if moyu_boss_registered {
+            let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_MOYU_BOSS);
         }
         if !kb_hook.is_null() {
             UnhookWindowsHookEx(kb_hook);

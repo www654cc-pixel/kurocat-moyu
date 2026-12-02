@@ -25,6 +25,15 @@ import {
   setActiveLocaleAsync,
   t,
 } from './i18n';
+import {
+  computeRatePreview,
+  formatYuanFromCents,
+  hhmmToMinutes,
+  minutesToHHMM,
+  type MoyuSalaryBasis,
+  type MoyuSettings,
+  type MoyuSnapshot,
+} from './moyuTypes';
 
 interface AppSettings {
   x: number | null;
@@ -120,7 +129,7 @@ interface DisplaySelectorState {
   displays: DisplayOption[];
 }
 
-type MenuTabId = 'appearance' | 'interact' | 'system';
+type MenuTabId = 'appearance' | 'moyu' | 'interact' | 'system';
 type InteractSectionId = 'keyboard' | 'peripherals' | 'emotions' | 'companion';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'kurocat_breed_collapsed';
@@ -245,6 +254,12 @@ let displaySelectorState: DisplaySelectorState = {
 };
 let pauseHotkeyStatus: 'active' | 'conflict' | 'disabled' = 'active';
 let recordingPauseHotkey = false;
+let recordingMoyuHotkey: 'toggle' | 'boss' | null = null;
+let moyuSnap: MoyuSnapshot | null = null;
+let moyuScheduleDirty = false;
+let moyuResetArmed = false;
+let moyuResetTimer: number | null = null;
+let moyuSaveFeedbackTimer: number | null = null;
 let nameTagComposing = false;
 let nameTagDebounceTimer: number | null = null;
 let lastSyncedTagBreed = '';
@@ -296,6 +311,51 @@ const emotionHotkeysKbdEl = document.getElementById('emotion-hotkeys-kbd') as HT
 const btnPauseHotkeyEl = document.getElementById('btn-pause-hotkey') as HTMLButtonElement | null;
 const btnPauseHotkeyClearEl = document.getElementById('btn-pause-hotkey-clear') as HTMLButtonElement | null;
 const pauseHotkeyHintEl = document.getElementById('pause-hotkey-hint') as HTMLDivElement | null;
+const offlineVersionPillEl = document.getElementById('offline-version-pill') as HTMLDivElement | null;
+
+const moyuStatusPillEl = document.getElementById('moyu-menu-status-pill') as HTMLSpanElement | null;
+const moyuEarnedEl = document.getElementById('moyu-menu-earned') as HTMLSpanElement | null;
+const moyuFishEarnedEl = document.getElementById('moyu-menu-fish-earned') as HTMLSpanElement | null;
+const moyuFishRatioEl = document.getElementById('moyu-menu-fish-ratio') as HTMLSpanElement | null;
+const moyuBarWorkEl = document.getElementById('moyu-menu-bar-work') as HTMLSpanElement | null;
+const moyuBarFishEl = document.getElementById('moyu-menu-bar-fish') as HTMLSpanElement | null;
+const btnMoyuMenuToggleEl = document.getElementById('btn-moyu-menu-toggle') as HTMLButtonElement | null;
+const btnMoyuMenuBossEl = document.getElementById('btn-moyu-menu-boss') as HTMLButtonElement | null;
+const btnMoyuMenuReportEl = document.getElementById('btn-moyu-menu-report') as HTMLButtonElement | null;
+const moyuAnnualSalaryEl = document.getElementById('moyu-annual-salary') as HTMLInputElement | null;
+const moyuMonthlyDaysEl = document.getElementById('moyu-monthly-days') as HTMLInputElement | null;
+const moyuDailyHoursEl = document.getElementById('moyu-daily-hours') as HTMLInputElement | null;
+const moyuWorkStartEl = document.getElementById('moyu-work-start') as HTMLInputElement | null;
+const moyuWorkEndEl = document.getElementById('moyu-work-end') as HTMLInputElement | null;
+const swMoyuLunchEl = document.getElementById('sw-moyu-lunch') as HTMLButtonElement | null;
+const moyuLunchRowEl = document.getElementById('moyu-lunch-window-row') as HTMLDivElement | null;
+const moyuLunchStartEl = document.getElementById('moyu-lunch-start') as HTMLInputElement | null;
+const moyuLunchEndEl = document.getElementById('moyu-lunch-end') as HTMLInputElement | null;
+const moyuRatePreviewEl = document.getElementById('moyu-rate-preview') as HTMLDivElement | null;
+const moyuMismatchHintEl = document.getElementById('moyu-mismatch-hint') as HTMLDivElement | null;
+const moyuPendingHintEl = document.getElementById('moyu-pending-hint') as HTMLDivElement | null;
+const chkMoyuApplyTodayEl = document.getElementById('chk-moyu-apply-today') as HTMLInputElement | null;
+const btnMoyuSaveScheduleEl = document.getElementById('btn-moyu-save-schedule') as HTMLButtonElement | null;
+const swMoyuHudEl = document.getElementById('sw-moyu-hud') as HTMLButtonElement | null;
+const swMoyuMaskEl = document.getElementById('sw-moyu-mask') as HTMLButtonElement | null;
+const swMoyuCoffeeEl = document.getElementById('sw-moyu-coffee') as HTMLButtonElement | null;
+const swMoyuCollarEl = document.getElementById('sw-moyu-collar') as HTMLButtonElement | null;
+const swMoyuTrayFishEl = document.getElementById('sw-moyu-tray-fish') as HTMLButtonElement | null;
+const swMoyuSfxEl = document.getElementById('sw-moyu-sfx') as HTMLButtonElement | null;
+const swMoyuSfxMilestoneEl = document.getElementById('sw-moyu-sfx-milestone') as HTMLButtonElement | null;
+const swMoyuAutoIdleEl = document.getElementById('sw-moyu-auto-idle') as HTMLButtonElement | null;
+const moyuAutoIdleMinsEl = document.getElementById('moyu-auto-idle-mins') as HTMLInputElement | null;
+const moyuMilestoneYuanEl = document.getElementById('moyu-milestone-yuan') as HTMLInputElement | null;
+const btnMoyuToggleHotkeyEl = document.getElementById('btn-moyu-toggle-hotkey') as HTMLButtonElement | null;
+const btnMoyuToggleHotkeyClearEl = document.getElementById('btn-moyu-toggle-hotkey-clear') as HTMLButtonElement | null;
+const moyuToggleHotkeyHintEl = document.getElementById('moyu-toggle-hotkey-hint') as HTMLDivElement | null;
+const btnMoyuBossHotkeyEl = document.getElementById('btn-moyu-boss-hotkey') as HTMLButtonElement | null;
+const btnMoyuBossHotkeyClearEl = document.getElementById('btn-moyu-boss-hotkey-clear') as HTMLButtonElement | null;
+const moyuBossHotkeyHintEl = document.getElementById('moyu-boss-hotkey-hint') as HTMLDivElement | null;
+const btnMoyuResetTodayEl = document.getElementById('btn-moyu-reset-today') as HTMLButtonElement | null;
+
+let moyuDraftBasis: MoyuSalaryBasis = 'pre_tax';
+let moyuDraftLunchEnabled = true;
 const nameTagSwitch = document.querySelector<HTMLInputElement>('#nametag-enabled');
 const nameTagRowEl = document.getElementById('nametag-row') as HTMLDivElement | null;
 const nameTagInputEl = document.getElementById('nametag-input') as HTMLInputElement | null;
@@ -431,20 +491,240 @@ function switchTab(nextTab: MenuTabId): void {
   }
 }
 
-function renderFooterUpdateState(customLabel?: string, ready = false): void {
-  const hint = document.getElementById('update-hint');
-  const isReady = ready || Boolean(cachedUpdateInfo?.hasUpdate);
-  if (btnCheckUpdateEl) {
-    btnCheckUpdateEl.classList.toggle('update-ready', isReady);
+function renderFooterUpdateState(_customLabel?: string, _ready = false): void {
+  if (offlineVersionPillEl) {
+    offlineVersionPillEl.textContent = t('menu.offline_edition', { ver: currentAppVersion });
   }
-  if (!hint) return;
-  if (customLabel) {
-    hint.textContent = customLabel;
-  } else if (cachedUpdateInfo?.hasUpdate) {
-    hint.textContent = `⬆ ${t('menu.update_ready', { ver: cachedUpdateInfo.latestVersion })}`;
-  } else {
-    hint.textContent = t('menu.check_update', { ver: currentAppVersion });
+}
+
+function formatHotkeyLabel(spec: string): string {
+  return isMacPlatform()
+    ? spec.replace(/Ctrl/g, '⌃').replace(/Alt/g, '⌥').replace(/Shift/g, '⇧')
+    : spec;
+}
+
+function updateMoyuRatePreview(): void {
+  if (!moyuRatePreviewEl) return;
+  const annualYuan = Math.max(0, Number(moyuAnnualSalaryEl?.value || '0') || 0);
+  const days = Math.max(1, Math.min(31, Number(moyuMonthlyDaysEl?.value || '21.75') || 21.75));
+  const hours = Math.max(0.5, Math.min(24, Number(moyuDailyHoursEl?.value || '8') || 8));
+  const preview = computeRatePreview(annualYuan, days, hours);
+  moyuRatePreviewEl.textContent = t('moyu.rate_preview', preview);
+}
+
+function renderMoyuHotkeysUI(): void {
+  const s = moyuSnap?.settings;
+  const renderOne = (
+    kind: 'toggle' | 'boss',
+    btn: HTMLButtonElement | null,
+    clearBtn: HTMLButtonElement | null,
+    hintEl: HTMLDivElement | null,
+    specRaw: string,
+    statusRaw: string,
+  ) => {
+    const spec = specRaw.trim();
+    const isRec = recordingMoyuHotkey === kind;
+    const isConflict = !isRec && Boolean(spec) && statusRaw === 'conflict';
+    if (btn) {
+      btn.classList.toggle('is-recording', isRec);
+      btn.classList.toggle('is-unset', !isRec && !spec);
+      btn.classList.toggle('is-conflict', isConflict);
+      if (isRec) {
+        btn.textContent = t('menu.pause_hotkey_recording');
+      } else if (spec) {
+        btn.textContent = formatHotkeyLabel(spec);
+      } else {
+        btn.textContent = t('menu.pause_hotkey_unset');
+      }
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !spec && !isRec);
+      clearBtn.setAttribute('aria-label', t('menu.pause_hotkey_clear'));
+    }
+    if (hintEl) {
+      hintEl.classList.toggle('hidden', !isConflict);
+      hintEl.textContent = isConflict ? t('moyu.hotkey_conflict') : '';
+    }
+  };
+
+  renderOne(
+    'toggle',
+    btnMoyuToggleHotkeyEl,
+    btnMoyuToggleHotkeyClearEl,
+    moyuToggleHotkeyHintEl,
+    s?.toggleHotkey ?? 'Alt+Shift+M',
+    moyuSnap?.toggleHotkeyStatus ?? 'active',
+  );
+  renderOne(
+    'boss',
+    btnMoyuBossHotkeyEl,
+    btnMoyuBossHotkeyClearEl,
+    moyuBossHotkeyHintEl,
+    s?.bossHotkey ?? 'Alt+Shift+B',
+    moyuSnap?.bossHotkeyStatus ?? 'active',
+  );
+}
+
+function isMoyuScheduleInputFocused(): boolean {
+  const active = document.activeElement;
+  if (!active) return false;
+  return (
+    active === moyuAnnualSalaryEl ||
+    active === moyuMonthlyDaysEl ||
+    active === moyuDailyHoursEl ||
+    active === moyuWorkStartEl ||
+    active === moyuWorkEndEl ||
+    active === moyuLunchStartEl ||
+    active === moyuLunchEndEl ||
+    active === moyuAutoIdleMinsEl ||
+    active === moyuMilestoneYuanEl
+  );
+}
+
+function renderMoyuUI(): void {
+  const snap = moyuSnap;
+  if (!snap) {
+    renderMoyuHotkeysUI();
+    updateMoyuRatePreview();
+    return;
   }
+
+  if (moyuStatusPillEl) {
+    moyuStatusPillEl.classList.toggle('is-fishing', snap.isFishing && !snap.bossConcealed);
+    moyuStatusPillEl.classList.toggle('is-boss', snap.bossConcealed);
+    moyuStatusPillEl.classList.toggle(
+      'is-muted',
+      !snap.bossConcealed && (!snap.inPaidWindow || snap.settings.annualSalaryCents === 0),
+    );
+    if (snap.bossConcealed) {
+      moyuStatusPillEl.textContent = t('moyu.status_boss');
+    } else if (snap.settings.annualSalaryCents === 0) {
+      moyuStatusPillEl.textContent = t('moyu.status_unset_salary');
+    } else if (snap.mode === 'fishing_auto') {
+      moyuStatusPillEl.textContent = t('moyu.status_fishing_auto');
+    } else if (snap.isFishing) {
+      moyuStatusPillEl.textContent = t('moyu.status_fishing');
+    } else if (!snap.inPaidWindow) {
+      moyuStatusPillEl.textContent = t('moyu.status_off_hours');
+    } else {
+      moyuStatusPillEl.textContent = t('moyu.status_working');
+    }
+  }
+
+  if (moyuEarnedEl) moyuEarnedEl.textContent = `¥${formatYuanFromCents(snap.earnedTotalCents)}`;
+  if (moyuFishEarnedEl) moyuFishEarnedEl.textContent = `¥${formatYuanFromCents(snap.fishEarnedCents)}`;
+  if (moyuFishRatioEl) moyuFishRatioEl.textContent = `${snap.fishRatioPct.toFixed(1)}%`;
+  if (moyuBarWorkEl && moyuBarFishEl) {
+    const wp = Math.max(0, Math.min(100, snap.progressWorkPct));
+    const fp = Math.max(0, Math.min(100 - wp, snap.progressFishPct));
+    moyuBarWorkEl.style.width = `${wp.toFixed(1)}%`;
+    moyuBarFishEl.style.width = `${fp.toFixed(1)}%`;
+  }
+
+  if (btnMoyuMenuToggleEl) {
+    btnMoyuMenuToggleEl.classList.toggle('is-fishing', snap.isFishing);
+    btnMoyuMenuToggleEl.textContent = snap.isFishing ? t('moyu.btn_back_work') : t('moyu.btn_start_fish');
+  }
+  if (btnMoyuMenuBossEl) {
+    btnMoyuMenuBossEl.textContent = snap.bossConcealed ? t('moyu.btn_boss_show') : t('moyu.btn_boss_hide');
+  }
+
+  const s = snap.settings;
+  if (!moyuScheduleDirty && !isMoyuScheduleInputFocused()) {
+    if (moyuAnnualSalaryEl) {
+      moyuAnnualSalaryEl.value = s.annualSalaryCents > 0 ? String(Math.round(s.annualSalaryCents / 100)) : '';
+    }
+    moyuDraftBasis = s.salaryBasis === 'post_tax' ? 'post_tax' : 'pre_tax';
+    document.querySelectorAll<HTMLButtonElement>('[data-moyubasis]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.moyubasis === moyuDraftBasis);
+    });
+    if (moyuMonthlyDaysEl) {
+      moyuMonthlyDaysEl.value = (s.monthlyPaidDaysHundredths / 100).toString();
+    }
+    if (moyuDailyHoursEl) {
+      moyuDailyHoursEl.value = (s.dailyStandardSeconds / 3600).toFixed(1).replace(/\.0$/, '');
+    }
+    if (moyuWorkStartEl) moyuWorkStartEl.value = minutesToHHMM(s.workStartMinute);
+    if (moyuWorkEndEl) moyuWorkEndEl.value = minutesToHHMM(s.workEndMinute);
+    moyuDraftLunchEnabled = s.lunchEnabled;
+    setToggleSwitch('sw-moyu-lunch', moyuDraftLunchEnabled);
+    if (moyuLunchRowEl) moyuLunchRowEl.classList.toggle('hidden', !moyuDraftLunchEnabled);
+    if (moyuLunchStartEl) moyuLunchStartEl.value = minutesToHHMM(s.lunchStartMinute);
+    if (moyuLunchEndEl) moyuLunchEndEl.value = minutesToHHMM(s.lunchEndMinute);
+    if (moyuAutoIdleMinsEl) moyuAutoIdleMinsEl.value = String(s.autoIdleMinutes);
+    if (moyuMilestoneYuanEl) moyuMilestoneYuanEl.value = String(s.milestoneYuan);
+  }
+
+  updateMoyuRatePreview();
+
+  if (moyuMismatchHintEl) {
+    const diffMins = Math.round(Math.abs(snap.scheduleMismatchSeconds) / 60);
+    moyuMismatchHintEl.classList.toggle('hidden', diffMins === 0);
+    if (diffMins > 0) {
+      moyuMismatchHintEl.textContent = t('moyu.schedule_mismatch_hint', { mins: diffMins });
+    }
+  }
+  if (moyuPendingHintEl) {
+    moyuPendingHintEl.classList.toggle('hidden', !snap.ratePendingNextDay);
+  }
+
+  setToggleSwitch('sw-moyu-hud', s.hudVisible);
+  setToggleSwitch('sw-moyu-mask', s.propSleepMask);
+  setToggleSwitch('sw-moyu-coffee', s.propCoffeeCup);
+  setToggleSwitch('sw-moyu-collar', s.propCollarTagSync);
+  setToggleSwitch('sw-moyu-tray-fish', s.trayFishIconEnabled);
+  setToggleSwitch('sw-moyu-sfx', s.sfxEnabled);
+  setToggleSwitch('sw-moyu-sfx-milestone', s.sfxMilestoneEnabled);
+  setToggleSwitch('sw-moyu-auto-idle', s.autoIdleEnabled);
+
+  if (btnMoyuResetTodayEl && !moyuResetArmed) {
+    btnMoyuResetTodayEl.textContent = t('moyu.btn_reset_today');
+    btnMoyuResetTodayEl.classList.remove('armed');
+  }
+  renderMoyuHotkeysUI();
+}
+
+async function patchMoyuSettings(
+  patch: Partial<MoyuSettings>,
+  applyToday = false,
+): Promise<void> {
+  if (!moyuSnap) return;
+  const nextSettings: MoyuSettings = {
+    ...moyuSnap.settings,
+    ...patch,
+  };
+  try {
+    moyuSnap = await invoke<MoyuSnapshot>('update_moyu_settings', {
+      patch: nextSettings,
+      applyToday,
+    });
+    renderMoyuUI();
+  } catch (err) {
+    console.error('Failed to update Moyu settings:', err);
+  }
+}
+
+function collectMoyuScheduleDraft(): Partial<MoyuSettings> {
+  const base = moyuSnap?.settings;
+  const annualYuan = Math.max(0, Number(moyuAnnualSalaryEl?.value || '0') || 0);
+  const days = Math.max(1, Math.min(31, Number(moyuMonthlyDaysEl?.value || '21.75') || 21.75));
+  const hours = Math.max(0.5, Math.min(24, Number(moyuDailyHoursEl?.value || '8') || 8));
+  const autoIdleMins = Math.max(1, Math.min(60, Math.round(Number(moyuAutoIdleMinsEl?.value || '5') || 5)));
+  const milestoneYuan = Math.max(1, Math.min(1000, Math.round(Number(moyuMilestoneYuanEl?.value || '10') || 10)));
+
+  return {
+    annualSalaryCents: Math.round(annualYuan * 100),
+    salaryBasis: moyuDraftBasis,
+    monthlyPaidDaysHundredths: Math.round(days * 100),
+    dailyStandardSeconds: Math.round(hours * 3600),
+    workStartMinute: hhmmToMinutes(moyuWorkStartEl?.value || '', base?.workStartMinute ?? 540),
+    workEndMinute: hhmmToMinutes(moyuWorkEndEl?.value || '', base?.workEndMinute ?? 1080),
+    lunchEnabled: moyuDraftLunchEnabled,
+    lunchStartMinute: hhmmToMinutes(moyuLunchStartEl?.value || '', base?.lunchStartMinute ?? 720),
+    lunchEndMinute: hhmmToMinutes(moyuLunchEndEl?.value || '', base?.lunchEndMinute ?? 780),
+    autoIdleMinutes: autoIdleMins,
+    milestoneYuan,
+  };
 }
 
 function closeMenu(): void {
@@ -721,6 +1001,10 @@ function syncUI(): void {
   setToggleSwitch('sw-autostart', settings.autostart);
   setToggleSwitch('sw-autostart-admin', Boolean(settings.autostart && settings.autostartAdmin));
   renderPauseHotkeyUI();
+  if (btnCheckUpdateEl) {
+    // Pure offline edition disables remote update checks.
+    btnCheckUpdateEl.classList.add('hidden');
+  }
   if (autostartAdminWrapEl) {
     autostartAdminWrapEl.classList.toggle('hidden', !adminStatus.supported);
   }
@@ -1201,8 +1485,21 @@ async function bootstrap(): Promise<void> {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.tab;
-      if (next === 'appearance' || next === 'interact' || next === 'system') {
+      if (next === 'appearance' || next === 'moyu' || next === 'interact' || next === 'system') {
         switchTab(next);
+      }
+      return;
+    }
+
+    const basisBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-moyubasis]');
+    if (basisBtn) {
+      const val = basisBtn.dataset.moyubasis;
+      if (val === 'pre_tax' || val === 'post_tax') {
+        moyuDraftBasis = val;
+        moyuScheduleDirty = true;
+        document.querySelectorAll<HTMLButtonElement>('[data-moyubasis]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.moyubasis === moyuDraftBasis);
+        });
       }
       return;
     }
@@ -1832,11 +2129,16 @@ async function bootstrap(): Promise<void> {
     }
   }
   await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
+  if (inTauri) {
+    moyuSnap = await invoke<MoyuSnapshot>('get_moyu_state').catch(() => null);
+  }
   onLocaleLoaded(() => {
     syncUI();
+    renderMoyuUI();
     renderFooterUpdateState();
   });
   syncUI();
+  renderMoyuUI();
   renderFooterUpdateState();
   switchTab(activeTab);
   resolveInitReady();
@@ -1880,8 +2182,10 @@ async function bootstrap(): Promise<void> {
   if (btnPauseHotkeyEl) {
     btnPauseHotkeyEl.addEventListener('click', (e) => {
       e.stopPropagation();
+      recordingMoyuHotkey = null;
       recordingPauseHotkey = !recordingPauseHotkey;
       renderPauseHotkeyUI();
+      renderMoyuHotkeysUI();
     });
   }
 
@@ -1895,10 +2199,164 @@ async function bootstrap(): Promise<void> {
     });
   }
 
+  // Moyu Dashboard & Schedule & Props wiring
+  btnMoyuMenuToggleEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke<MoyuSnapshot>('toggle_moyu_mode', { source: 'menu' })
+      .then((snap) => {
+        moyuSnap = snap;
+        renderMoyuUI();
+      })
+      .catch(() => {});
+  });
+
+  btnMoyuMenuBossEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke<MoyuSnapshot>('trigger_moyu_boss_key')
+      .then((snap) => {
+        moyuSnap = snap;
+        renderMoyuUI();
+      })
+      .catch(() => {});
+  });
+
+  btnMoyuMenuReportEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke('open_moyu_report_from_menu').catch(() => {});
+    closeMenu();
+  });
+
+  const bindMoyuDirtyInput = (el: HTMLInputElement | null) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      moyuScheduleDirty = true;
+      updateMoyuRatePreview();
+    });
+    el.addEventListener('change', () => {
+      moyuScheduleDirty = true;
+      updateMoyuRatePreview();
+    });
+  };
+  [
+    moyuAnnualSalaryEl,
+    moyuMonthlyDaysEl,
+    moyuDailyHoursEl,
+    moyuWorkStartEl,
+    moyuWorkEndEl,
+    moyuLunchStartEl,
+    moyuLunchEndEl,
+    moyuAutoIdleMinsEl,
+    moyuMilestoneYuanEl,
+  ].forEach(bindMoyuDirtyInput);
+
+  swMoyuLunchEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    moyuDraftLunchEnabled = !moyuDraftLunchEnabled;
+    moyuScheduleDirty = true;
+    setToggleSwitch('sw-moyu-lunch', moyuDraftLunchEnabled);
+    if (moyuLunchRowEl) moyuLunchRowEl.classList.toggle('hidden', !moyuDraftLunchEnabled);
+  });
+
+  btnMoyuSaveScheduleEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const draft = collectMoyuScheduleDraft();
+    const applyToday = Boolean(chkMoyuApplyTodayEl?.checked);
+    moyuScheduleDirty = false;
+    void patchMoyuSettings(draft, applyToday).then(() => {
+      if (chkMoyuApplyTodayEl) chkMoyuApplyTodayEl.checked = false;
+      if (btnMoyuSaveScheduleEl) {
+        btnMoyuSaveScheduleEl.textContent = t('moyu.btn_saved');
+        if (moyuSaveFeedbackTimer !== null) {
+          window.clearTimeout(moyuSaveFeedbackTimer);
+        }
+        moyuSaveFeedbackTimer = window.setTimeout(() => {
+          btnMoyuSaveScheduleEl.textContent = t('moyu.btn_save_settings');
+          moyuSaveFeedbackTimer = null;
+        }, 1600);
+      }
+    });
+  });
+
+  const bindMoyuInstantToggle = (el: HTMLButtonElement | null, key: keyof MoyuSettings) => {
+    el?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!moyuSnap) return;
+      const cur = Boolean(moyuSnap.settings[key]);
+      void patchMoyuSettings({ [key]: !cur } as Partial<MoyuSettings>, false);
+    });
+  };
+  bindMoyuInstantToggle(swMoyuHudEl, 'hudVisible');
+  bindMoyuInstantToggle(swMoyuMaskEl, 'propSleepMask');
+  bindMoyuInstantToggle(swMoyuCoffeeEl, 'propCoffeeCup');
+  bindMoyuInstantToggle(swMoyuCollarEl, 'propCollarTagSync');
+  bindMoyuInstantToggle(swMoyuTrayFishEl, 'trayFishIconEnabled');
+  bindMoyuInstantToggle(swMoyuSfxEl, 'sfxEnabled');
+  bindMoyuInstantToggle(swMoyuSfxMilestoneEl, 'sfxMilestoneEnabled');
+  bindMoyuInstantToggle(swMoyuAutoIdleEl, 'autoIdleEnabled');
+
+  btnMoyuToggleHotkeyEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    recordingPauseHotkey = false;
+    recordingMoyuHotkey = recordingMoyuHotkey === 'toggle' ? null : 'toggle';
+    renderPauseHotkeyUI();
+    renderMoyuHotkeysUI();
+  });
+
+  btnMoyuToggleHotkeyClearEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    recordingMoyuHotkey = null;
+    void patchMoyuSettings({ toggleHotkey: '' }, false);
+  });
+
+  btnMoyuBossHotkeyEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    recordingPauseHotkey = false;
+    recordingMoyuHotkey = recordingMoyuHotkey === 'boss' ? null : 'boss';
+    renderPauseHotkeyUI();
+    renderMoyuHotkeysUI();
+  });
+
+  btnMoyuBossHotkeyClearEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    recordingMoyuHotkey = null;
+    void patchMoyuSettings({ bossHotkey: '' }, false);
+  });
+
+  btnMoyuResetTodayEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!moyuResetArmed) {
+      moyuResetArmed = true;
+      btnMoyuResetTodayEl.textContent = t('moyu.btn_reset_confirm');
+      btnMoyuResetTodayEl.classList.add('armed');
+      if (moyuResetTimer !== null) window.clearTimeout(moyuResetTimer);
+      moyuResetTimer = window.setTimeout(() => {
+        moyuResetArmed = false;
+        btnMoyuResetTodayEl.textContent = t('moyu.btn_reset_today');
+        btnMoyuResetTodayEl.classList.remove('armed');
+        moyuResetTimer = null;
+      }, 2800);
+      return;
+    }
+    if (moyuResetTimer !== null) {
+      window.clearTimeout(moyuResetTimer);
+      moyuResetTimer = null;
+    }
+    moyuResetArmed = false;
+    btnMoyuResetTodayEl.classList.remove('armed');
+    void invoke<MoyuSnapshot>('reset_moyu_today')
+      .then((snap) => {
+        moyuSnap = snap;
+        renderMoyuUI();
+      })
+      .catch(() => {});
+  });
+
   window.addEventListener('blur', () => {
-    if (recordingPauseHotkey) {
+    if (recordingPauseHotkey || recordingMoyuHotkey) {
       recordingPauseHotkey = false;
+      recordingMoyuHotkey = null;
       renderPauseHotkeyUI();
+      renderMoyuHotkeysUI();
     }
   });
 
@@ -1912,13 +2370,24 @@ async function bootstrap(): Promise<void> {
       recordingPauseHotkey = false;
       renderPauseHotkeyUI();
     }
+    if (
+      recordingMoyuHotkey &&
+      e.target instanceof Node &&
+      !btnMoyuToggleHotkeyEl?.contains(e.target) &&
+      !btnMoyuToggleHotkeyClearEl?.contains(e.target) &&
+      !btnMoyuBossHotkeyEl?.contains(e.target) &&
+      !btnMoyuBossHotkeyClearEl?.contains(e.target)
+    ) {
+      recordingMoyuHotkey = null;
+      renderMoyuHotkeysUI();
+    }
   });
 
   // Cross-platform browser accelerator blocker (macOS WKWebView & Linux WebKitGTK lack Windows SetAreBrowserAcceleratorKeysEnabled)
   window.addEventListener(
     'keydown',
     (e) => {
-      if (recordingPauseHotkey) return;
+      if (recordingPauseHotkey || recordingMoyuHotkey) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       const isReload = e.key === 'F5' || (mod && k === 'r');
@@ -1932,6 +2401,27 @@ async function bootstrap(): Promise<void> {
   );
 
   window.addEventListener('keydown', (e) => {
+    if (recordingMoyuHotkey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const which = recordingMoyuHotkey;
+      if (e.key === 'Escape') {
+        recordingMoyuHotkey = null;
+        renderMoyuHotkeysUI();
+        return;
+      }
+      if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+        recordingMoyuHotkey = null;
+        void patchMoyuSettings(which === 'toggle' ? { toggleHotkey: '' } : { bossHotkey: '' }, false);
+        return;
+      }
+      const combo = normalizeKeyboardEventToPauseHotkey(e);
+      if (combo) {
+        recordingMoyuHotkey = null;
+        void patchMoyuSettings(which === 'toggle' ? { toggleHotkey: combo } : { bossHotkey: combo }, false);
+      }
+      return;
+    }
     if (recordingPauseHotkey) {
       e.preventDefault();
       e.stopPropagation();
@@ -2134,6 +2624,13 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  await listen<MoyuSnapshot>('kuro-moyu-state', (ev) => {
+    if (ev.payload) {
+      moyuSnap = ev.payload;
+      renderMoyuUI();
+    }
+  });
+
   await listen('kuro-menu-opened', async () => {
     try {
       const [
@@ -2144,6 +2641,7 @@ async function bootstrap(): Promise<void> {
         hkStatus,
         latestRuntime,
         latestDisplays,
+        latestMoyu,
       ] = await Promise.all([
         invoke<AppSettings>('get_settings'),
         invoke<CatSkinConfig[]>('get_cats'),
@@ -2154,10 +2652,15 @@ async function bootstrap(): Promise<void> {
         invoke<DisplaySelectorState>('get_display_selector_state').catch(
           () => displaySelectorState,
         ),
+        invoke<MoyuSnapshot>('get_moyu_state').catch(() => moyuSnap),
       ]);
       settings = latestSettings;
       petRuntimeStatus = latestRuntime;
       displaySelectorState = latestDisplays;
+      if (latestMoyu) moyuSnap = latestMoyu;
+      moyuScheduleDirty = false;
+      moyuResetArmed = false;
+      recordingMoyuHotkey = null;
       recordingPauseHotkey = false;
       nameTagComposing = false;
       if (nameTagDebounceTimer !== null) {
@@ -2177,6 +2680,7 @@ async function bootstrap(): Promise<void> {
         resolvedBackendLocale = resolvedLoc;
       }
       syncUI();
+      renderMoyuUI();
       renderFooterUpdateState();
       if (tabBodyEl) tabBodyEl.scrollTop = 0;
     } catch {}

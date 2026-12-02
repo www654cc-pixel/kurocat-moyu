@@ -37,6 +37,7 @@ import {
 } from './keyboardLayout';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { HandoverStageGeometry, HandoverStageHost } from './handoverStage';
+import { initMoyuController, type MoyuController } from './moyu';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import {
   applyDomTranslations,
@@ -1010,6 +1011,8 @@ function wants3DNow(): boolean {
   );
 }
 
+let moyuController: MoyuController | null = null;
+
 function syncEngine3DState(): void {
   if (!engine3d) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
@@ -1060,6 +1063,7 @@ function syncEngine3DState(): void {
   engine3d.setPeekEdge(currentPeekEdge);
   engine3d.setPeekPreview(currentPeekPreviewEdge);
   engine3d.resize();
+  moyuController?.syncEngineProps();
 }
 
 function syncEngine2DState(): void {
@@ -1118,6 +1122,7 @@ function syncEngine2DState(): void {
     engine.setTailPickerActive(true, tailPickerSelection);
   }
   engine.resize();
+  moyuController?.syncEngineProps();
 }
 
 function disposeEngine2D(): void {
@@ -1214,6 +1219,7 @@ function activateRenderEngine(): void {
       if (tailPickerOpen) {
         syncTailPickerSelection();
       }
+      moyuController?.syncEngineProps();
     } else {
       void ensureEngine2D().then((loaded) => {
         if (!loaded || wants3DNow()) return;
@@ -1231,6 +1237,7 @@ function activateRenderEngine(): void {
         if (tailPickerOpen) {
           syncTailPickerSelection();
         }
+        moyuController?.syncEngineProps();
       });
     }
     schedule3dDisposeIf2D();
@@ -1270,6 +1277,7 @@ function activateRenderEngine(): void {
         renderTreatHud(engine3d.getTreatStatus());
       }
     }
+    moyuController?.syncEngineProps();
     schedule2dDisposeIf3D();
     return;
   }
@@ -1718,6 +1726,7 @@ function syncMenuUI(): void {
   activateRenderEngine();
   if (tailPickerOpen) syncTailPickerSelection();
   scheduleAgentBubbleLayout();
+  moyuController?.syncHudBounds();
 }
 
 function syncWindowInteractiveState(): void {
@@ -1816,6 +1825,7 @@ async function openTailPicker(): Promise<void> {
     tailPickerBarEl.classList.remove('hidden');
     await ensureEngine2D();
     syncMenuUI();
+    moyuController?.syncHudBounds();
     requestAnimationFrame(() => syncWin7OverlayFn?.(true));
   } catch (error) {
     console.error('加载自定义尾巴按键失败', error);
@@ -1834,6 +1844,7 @@ function closeTailPicker(): void {
   engine?.setTailPickerActive(false);
   syncTailPickerBounds();
   activateRenderEngine();
+  moyuController?.syncHudBounds();
   syncWin7OverlayFn?.(false);
 }
 
@@ -2566,6 +2577,7 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('resize', () => {
     if (tailPickerOpen) syncTailPickerBounds();
+    moyuController?.syncHudBounds();
   });
   tailPickerBarEl.addEventListener('animationend', () => {
     if (!tailPickerOpen) return;
@@ -2847,6 +2859,7 @@ async function bootstrap(): Promise<void> {
     engine?.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
     agentCompanion.setPrivacyMode(privacyActive);
+    moyuController?.syncHudBounds();
   });
 
   const cleanupTransientPetOverlays = () => {
@@ -2892,12 +2905,14 @@ async function bootstrap(): Promise<void> {
     const edge: PeekEdge = raw === 'left' || raw === 'right' ? raw : 'none';
     setAllPeekEdge(edge);
     scheduleAgentBubbleLayout();
+    moyuController?.syncHudBounds();
   });
 
   await listen<string>('kuro-peek-preview', (ev) => {
     const raw = ev.payload;
     const edge: PeekEdge = raw === 'left' || raw === 'right' ? raw : 'none';
     setAllPeekPreview(edge);
+    moyuController?.syncHudBounds();
   });
 
   await listen<{ clientX?: number; clientY?: number }>('kuro-native-tap', (ev) => {
@@ -4086,6 +4101,28 @@ async function bootstrap(): Promise<void> {
             );
           }
         }
+        const moyuHudRect = moyuController?.getHudRect();
+        if (moyuHudRect && moyuHudRect.width > 2 && moyuHudRect.height > 2) {
+          const top = Math.max(0, Math.floor(moyuHudRect.top * dpr));
+          const bot = Math.min(physH, Math.ceil(moyuHudRect.bottom * dpr));
+          rects.push(
+            Math.max(0, Math.floor(moyuHudRect.left * dpr)),
+            top,
+            Math.min(physW, Math.ceil(moyuHudRect.right * dpr)),
+            bot,
+            Math.max(8, Math.round((bot - top) / 2)),
+          );
+        }
+        const moyuReportRect = moyuController?.getReportRect();
+        if (moyuReportRect && moyuReportRect.width > 2 && moyuReportRect.height > 2) {
+          rects.push(
+            Math.max(0, Math.floor(moyuReportRect.left * dpr)),
+            Math.max(0, Math.floor(moyuReportRect.top * dpr)),
+            Math.min(physW, Math.ceil(moyuReportRect.right * dpr)),
+            Math.min(physH, Math.ceil(moyuReportRect.bottom * dpr)),
+            Math.round(10 * dpr),
+          );
+        }
 
         const key = rects.join(',');
         if (!focusMenu && key === lastOverlayKey) return;
@@ -4171,19 +4208,20 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  // If the background updater already discovered a release before the webview finished loading, show it.
-  try {
-    const cachedUpd = await invoke<UpdateInfo | null>('get_cached_update_info');
-    if (cachedUpd?.hasUpdate) {
-      latestUpdateInfo = cachedUpd;
-      setUpdateHint(`⬆ v${cachedUpd.latestVersion}`, 'ready');
-      if (updateToastEl.classList.contains('hidden')) {
-        showPendingUpdateToast();
-      }
-    }
-  } catch {
-    // Ignore if command unavailable
-  }
+  moyuController = await initMoyuController({
+    getActiveEngine: () => (active3d && engine3d ? engine3d : engine),
+    isSuppressed: () =>
+      tailPickerOpen ||
+      privacyActive ||
+      currentPeekEdge !== 'none' ||
+      currentPeekPreviewEdge !== 'none',
+    onShowToast: (text) => {
+      showUpdateToast(text, { autoHideMs: 3600, kind: 'transient' });
+    },
+    onWin7OverlayChange: () => {
+      syncWin7OverlayFn?.(false);
+    },
+  });
 }
 
 void bootstrap();

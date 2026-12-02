@@ -1958,6 +1958,186 @@ class CatAudio {
       // Never throw on blocked autoplay or missing audio hardware
     }
   }
+
+  private readonly moyuStopCallbacks = new Set<() => void>();
+
+  private scheduleMoyuTone(
+    ctx: AudioContext,
+    out: AudioNode,
+    type: OscillatorType,
+    freqStart: number,
+    freqEnd: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+  ): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, startTime);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), startTime + duration);
+    }
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.014, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(out);
+
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      this.moyuStopCallbacks.delete(cleanup);
+      try {
+        osc.stop();
+      } catch {
+        // Already stopped
+      }
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore teardown race
+      }
+    };
+    this.moyuStopCallbacks.add(cleanup);
+    osc.onended = cleanup;
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+  }
+
+  public playMoyuEnter(): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.01;
+      // Warm cozy E5 -> B4 -> G#5 slack-mode chime
+      this.scheduleMoyuTone(ctx, out, 'sine', 659.25, 659.25, t0, 0.16, 0.09);
+      this.scheduleMoyuTone(ctx, out, 'triangle', 493.88, 493.88, t0 + 0.08, 0.19, 0.075);
+      this.scheduleMoyuTone(ctx, out, 'sine', 830.61, 830.61, t0 + 0.17, 0.28, 0.085);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  public playMoyuExit(): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.01;
+      // Crisp bright C5 -> E5 -> G5 focus-mode return chime
+      this.scheduleMoyuTone(ctx, out, 'triangle', 523.25, 523.25, t0, 0.11, 0.075);
+      this.scheduleMoyuTone(ctx, out, 'sine', 659.25, 659.25, t0 + 0.06, 0.12, 0.08);
+      this.scheduleMoyuTone(ctx, out, 'sine', 783.99, 783.99, t0 + 0.12, 0.18, 0.085);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  public playMoyuMilestone(): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.008;
+      // Crisp B5 -> E6 coin clink with soft octave shimmer
+      this.scheduleMoyuTone(ctx, out, 'sine', 987.77, 987.77, t0, 0.09, 0.095);
+      this.scheduleMoyuTone(ctx, out, 'sine', 1318.51, 1318.51, t0 + 0.068, 0.28, 0.105);
+      this.scheduleMoyuTone(ctx, out, 'triangle', 2637.02, 2637.02, t0 + 0.07, 0.2, 0.03);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  public playMoyuStamp(): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.005;
+      // Low tactile rubber stamp thud
+      this.scheduleMoyuTone(ctx, out, 'triangle', 175, 54, t0, 0.085, 0.14);
+
+      // Short crisp paper contact click
+      const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * 0.045));
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.28));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1450, t0);
+      filter.Q.setValueAtTime(1.6, t0);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.08, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+
+      let cleaned = false;
+      const cleanup = (): void => {
+        if (cleaned) return;
+        cleaned = true;
+        this.moyuStopCallbacks.delete(cleanup);
+        try {
+          noise.stop();
+        } catch {
+          // Already stopped
+        }
+        try {
+          noise.disconnect();
+          filter.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore teardown race
+        }
+      };
+      this.moyuStopCallbacks.add(cleanup);
+      noise.onended = cleanup;
+
+      noise.start(t0);
+      noise.stop(t0 + 0.05);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  public stopAllMoyuAudio(): void {
+    try {
+      for (const cleanup of [...this.moyuStopCallbacks]) {
+        cleanup();
+      }
+      this.moyuStopCallbacks.clear();
+
+      this.currentIntensity = 0;
+      this.clearPurrStopTimer();
+      if (this.purrGain && this.ctx && (this.ctx.state as string) !== 'closed') {
+        const now = this.ctx.currentTime;
+        this.purrGain.gain.cancelScheduledValues(now);
+        this.purrGain.gain.setValueAtTime(0.0001, now);
+      }
+      this.stopPurrSource();
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
 }
 
 export const TAIL_YOWL_DURATION_SEC = 0.96;

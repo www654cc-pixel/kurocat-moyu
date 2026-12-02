@@ -2,6 +2,7 @@
 
 mod bubble_headroom;
 mod cats;
+#[allow(dead_code)]
 mod companion_hooks;
 mod config;
 mod game_detect;
@@ -14,12 +15,16 @@ mod linux_webview;
 mod mac_keycodes;
 #[cfg(target_os = "macos")]
 mod macos_window;
+#[allow(dead_code)]
 mod mcp;
+mod moyu;
+#[allow(dead_code)]
 mod obs;
 mod privacy;
 mod tray;
 #[cfg(target_os = "macos")]
 mod trackpad;
+#[allow(dead_code)]
 mod updater;
 mod win_autostart;
 #[cfg(windows)]
@@ -1097,6 +1102,8 @@ pub struct AppState {
     pub menu_open: Arc<AtomicBool>,
     pub menu_anchor_tray: Arc<AtomicBool>,
     tail_picker_bounds: Arc<Mutex<Option<TailPickerBounds>>>,
+    pub moyu_hud_bounds: Arc<Mutex<Option<[f64; 4]>>>,
+    pub moyu_report_open: Arc<AtomicBool>,
     pub menu_creating: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
@@ -1739,12 +1746,14 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             }
         }
 
-        state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
+        patch.mcp_enabled = false;
+        patch.obs_enabled = false;
+        patch.obs_hide_pet = false;
+        state.mcp_enabled.store(false, Ordering::Relaxed);
         input_hook::set_expression_hotkeys_enabled(patch.expression_hotkeys);
         if patch.pause_hotkey != prev_pause_hotkey {
             input_hook::set_pause_hotkey(&patch.pause_hotkey);
         }
-        obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
 
         let next_hide_pet = should_hide_desktop_pet(&patch);
         if next_hide_pet != prev_hide_pet && !state.paused_guard.load(Ordering::Relaxed) {
@@ -2766,6 +2775,24 @@ fn set_menu_open(state: State<'_, AppState>, open: bool) {
 #[tauri::command]
 fn set_tail_picker_bounds(state: State<'_, AppState>, bounds: Option<TailPickerBounds>) {
     *state.tail_picker_bounds.lock().unwrap() = bounds;
+}
+
+#[tauri::command]
+fn set_moyu_hud_bounds(state: State<'_, AppState>, bounds: Option<[f64; 4]>) {
+    let valid = bounds.filter(|[x0, y0, x1, y1]| {
+        x0.is_finite()
+            && y0.is_finite()
+            && x1.is_finite()
+            && y1.is_finite()
+            && *x1 > *x0
+            && *y1 > *y0
+    });
+    *state.moyu_hud_bounds.lock().unwrap() = valid;
+}
+
+#[tauri::command]
+fn set_moyu_report_open(state: State<'_, AppState>, open: bool) {
+    state.moyu_report_open.store(open, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -4224,27 +4251,21 @@ fn get_app_version() -> String {
 
 #[tauri::command]
 fn get_cached_update_info() -> Option<updater::UpdateInfo> {
-    updater::get_cached_update_info()
+    None
 }
 
 #[tauri::command]
 async fn check_for_update() -> Result<updater::UpdateInfo, String> {
-    tauri::async_runtime::spawn_blocking(updater::check_latest_update)
-        .await
-        .map_err(|e| format!("检查更新任务异常: {}", e))?
+    Err("Offline edition: updates disabled".to_string())
 }
 
 #[tauri::command]
-async fn install_update(app: AppHandle, info: updater::UpdateInfo) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || updater::perform_update_install(&app, info))
-        .await
-        .map_err(|e| format!("安装更新任务异常: {}", e))?
+async fn install_update(_app: AppHandle, _info: updater::UpdateInfo) -> Result<(), String> {
+    Err("Offline edition: updates disabled".to_string())
 }
 
 #[tauri::command]
-fn open_release_page(url: String) {
-    updater::open_url_in_browser(&url);
-}
+fn open_release_page(_url: String) {}
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -4421,6 +4442,7 @@ fn get_pause_hotkey_status() -> String {
 
 #[tauri::command]
 async fn quit_app(app: AppHandle) {
+    moyu::flush_on_exit();
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         shutdown_pet_windows();
@@ -4454,7 +4476,7 @@ pub fn reload_and_emit_all(app: &AppHandle) {
     let state = app.state::<AppState>();
 
     let (
-        disk_settings,
+        mut disk_settings,
         size_changed,
         top_changed,
         display_changed,
@@ -4463,7 +4485,10 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         lang_changed,
     ) = {
         let mut s = state.settings.lock().unwrap();
-        let disk_settings = load_settings();
+        let mut disk_settings = load_settings();
+        disk_settings.mcp_enabled = false;
+        disk_settings.obs_enabled = false;
+        disk_settings.obs_hide_pet = false;
         let sc = (s.scale - disk_settings.scale).abs() > 0.01
             || s.keyboard_layout != disk_settings.keyboard_layout;
         let tc = s.always_on_top != disk_settings.always_on_top
@@ -4482,12 +4507,11 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         *s = disk_settings.clone();
         (disk_settings, sc, tc, display_changed, hpc, lns, lc)
     };
-    state
-        .mcp_enabled
-        .store(disk_settings.mcp_enabled, Ordering::Relaxed);
+    disk_settings.mcp_enabled = false;
+    disk_settings.obs_enabled = false;
+    state.mcp_enabled.store(false, Ordering::Relaxed);
     input_hook::set_expression_hotkeys_enabled(disk_settings.expression_hotkeys);
     input_hook::set_pause_hotkey(&disk_settings.pause_hotkey);
-    obs::sync_obs_server(app, disk_settings.obs_enabled, disk_settings.obs_port);
     if live_needs_sync
         || (disk_settings.live_capture_enabled && app.get_webview_window("live").is_none())
     {
@@ -6744,6 +6768,13 @@ fn is_over_interactive_silhouette(rx: f64, ry: f64, layout: &str, peek_edge: &st
     (over_cat || over_tail || over_desk, over_cat)
 }
 
+fn moyu_bounds_contains(bounds: Option<[f64; 4]>, rx: f64, ry: f64) -> bool {
+    let Some([x0, y0, x1, y1]) = bounds else {
+        return false;
+    };
+    rx >= x0 && rx <= x1 && ry >= y0 && ry <= y1
+}
+
 #[cfg(any(not(target_os = "linux"), test))]
 fn tail_picker_captures_cursor(
     bounds: Option<TailPickerBounds>,
@@ -6893,6 +6924,8 @@ fn start_hit_test_loop(
     paused_guard: Arc<AtomicBool>,
 ) {
     let tail_picker_bounds = app.state::<AppState>().tail_picker_bounds.clone();
+    let moyu_hud_bounds = app.state::<AppState>().moyu_hud_bounds.clone();
+    let moyu_report_open = app.state::<AppState>().moyu_report_open.clone();
     let peek_edge_state = app.state::<AppState>().peek_edge.clone();
     let treat_active = app.state::<AppState>().treat_active.clone();
     std::thread::spawn(move || {
@@ -7357,6 +7390,8 @@ fn start_hit_test_loop(
 
             let is_menu = menu_open.load(Ordering::Relaxed);
             let picker_bounds = *tail_picker_bounds.lock().unwrap();
+            let hud_bounds = *moyu_hud_bounds.lock().unwrap();
+            let is_moyu_report = moyu_report_open.load(Ordering::Relaxed);
             #[cfg(windows)]
             let is_drag =
                 dragging.load(Ordering::Acquire) || WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
@@ -7680,9 +7715,16 @@ fn start_hit_test_loop(
             };
             #[cfg(target_os = "linux")]
             let _ = over_interactive;
+            let over_moyu_ui = inside && (is_moyu_report || moyu_bounds_contains(hud_bounds, rx, ry));
+            #[cfg(target_os = "linux")]
+            let _ = over_moyu_ui;
             // While click-through is locked (and Alt is not held), suppress petting hover so users
             // aren't misled by squinting eyes when the cat is intentionally click-through.
-            let over_cat = if effective_locked { false } else { raw_over_cat };
+            let over_cat = if effective_locked || over_moyu_ui {
+                false
+            } else {
+                raw_over_cat
+            };
 
             #[cfg(windows)]
             if is_win7_ulw {
@@ -7714,6 +7756,8 @@ fn start_hit_test_loop(
                     || is_menu
                     || is_banner
                     || is_treat
+                    || over_moyu_ui
+                    || is_moyu_report
                     || picker_bounds.is_some()
                 {
                     win_press_start = None;
@@ -7787,7 +7831,7 @@ fn start_hit_test_loop(
             } else if is_win7_ulw {
                 false
             } else {
-                !over_interactive
+                !over_interactive && !over_moyu_ui
             };
 
             #[cfg(not(target_os = "linux"))]
@@ -7844,7 +7888,15 @@ fn start_hit_test_loop(
             #[cfg(target_os = "macos")]
             {
                 let lbtn = input_hook::macos_hook::is_left_mouse_down();
-                if is_drag || effective_locked || is_menu || is_banner || is_treat || picker_bounds.is_some() {
+                if is_drag
+                    || effective_locked
+                    || is_menu
+                    || is_banner
+                    || is_treat
+                    || over_moyu_ui
+                    || is_moyu_report
+                    || picker_bounds.is_some()
+                {
                     mac_press_start = None;
                 } else if !mac_lbtn_was_down && lbtn {
                     mac_press_start = if over_interactive {
@@ -8867,6 +8919,8 @@ pub fn run() {
             menu_open,
             menu_anchor_tray: Arc::new(AtomicBool::new(false)),
             tail_picker_bounds: Arc::new(Mutex::new(None)),
+            moyu_hud_bounds: Arc::new(Mutex::new(None)),
+            moyu_report_open: Arc::new(AtomicBool::new(false)),
             menu_creating,
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
@@ -9081,6 +9135,7 @@ pub fn run() {
             }
 
             tray::setup_tray(&handle, &s)?;
+            moyu::init_and_start(&handle);
             #[cfg(target_os = "macos")]
             trackpad::watch(handle.clone());
             input_hook::set_expression_hotkeys_enabled(s.expression_hotkeys);
@@ -9108,67 +9163,7 @@ pub fn run() {
             start_storage_watcher(handle.clone());
             #[cfg(windows)]
             win_start_single_instance_wake_listener(handle.clone());
-            updater::start_background_update_checker(handle.clone());
-            std::thread::spawn(|| {
-                companion_hooks::repair_legacy_companion_hooks_on_startup();
-            });
-
-            let http_handle = handle.clone();
-            let agent_handle = handle.clone();
-            let mcp_port = if s.mcp_port == 0 { 27420 } else { s.mcp_port };
-            if s.mcp_enabled {
-                let _ = mcp::ensure_dsh_bridge_plugin(mcp_port);
-            }
-            mcp::start_http_mcp_server(
-                mcp_port,
-                mcp_for_setup,
-                move || {
-                    reload_and_emit_all(&http_handle);
-                },
-                move |ev| {
-                    let _ = agent_handle.emit("kuro-agent-event", &ev);
-                    if let Ok(raw) = serde_json::to_string(&ev) {
-                        obs::broadcast_raw("agentEvent", &raw);
-                    }
-                },
-            );
-
-            // Forward settings / cats / privacy broadcasts to OBS SSE clients (1ns no-op when OBS is off)
-            handle.listen("kuro-settings", |ev| {
-                obs::broadcast_raw("settings", ev.payload());
-            });
-            handle.listen("kuro-cats", |ev| {
-                obs::broadcast_raw("cats", ev.payload());
-            });
-            handle.listen("kuro-privacy", |ev| {
-                let active = ev.payload().trim() == "true";
-                obs::set_privacy_active(active);
-            });
-            handle.listen("kuro-game-active", |ev| {
-                let raw = ev.payload();
-                let active = serde_json::from_str::<serde_json::Value>(raw)
-                    .ok()
-                    .and_then(|v| v.get("active").and_then(|a| a.as_bool()))
-                    .unwrap_or(false);
-                obs::set_game_active(active, raw);
-            });
-            handle.listen("kuro-tablet-active", |ev| {
-                let raw = ev.payload();
-                let active = serde_json::from_str::<serde_json::Value>(raw)
-                    .ok()
-                    .and_then(|v| v.get("active").and_then(|a| a.as_bool()))
-                    .unwrap_or(false);
-                obs::set_tablet_active(active, raw);
-            });
-            handle.listen("kuro-gamepad", |ev| {
-                let raw = ev.payload();
-                let active = serde_json::from_str::<serde_json::Value>(raw)
-                    .ok()
-                    .and_then(|v| v.get("active").and_then(|a| a.as_bool()))
-                    .unwrap_or(false);
-                obs::set_gamepad_state(active, raw);
-            });
-            obs::sync_obs_server(&handle, s.obs_enabled, s.obs_port);
+            let _ = &mcp_for_setup;
             if s.live_capture_enabled {
                 sync_live_capture_window(&handle, true, &s.keyboard_layout);
             }
@@ -9296,6 +9291,8 @@ pub fn run() {
             preview_sound_volume,
             set_menu_open,
             set_tail_picker_bounds,
+            set_moyu_hud_bounds,
+            set_moyu_report_open,
             save_tail_picker_selection,
             set_dragging,
             set_peek_edge,
@@ -9317,6 +9314,17 @@ pub fn run() {
             handover_stage::end_handover_stage,
             bubble_headroom::set_agent_bubble_headroom,
             get_pause_hotkey_status,
+            moyu::get_moyu_state,
+            moyu::update_moyu_settings,
+            moyu::toggle_moyu_mode,
+            moyu::set_moyu_mode,
+            moyu::trigger_moyu_boss_key,
+            moyu::set_moyu_boss_concealed,
+            moyu::get_moyu_daily_report,
+            moyu::list_moyu_history_dates,
+            moyu::reset_moyu_today,
+            moyu::open_moyu_report_from_menu,
+            moyu::save_moyu_report_png,
             quit_app,
         ])
         .build(tauri::generate_context!());
@@ -9324,6 +9332,12 @@ pub fn run() {
     match run_result {
         Ok(app) => {
             app.run(|_app_handle, _event| {
+                if matches!(
+                    _event,
+                    tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
+                ) {
+                    moyu::flush_on_exit();
+                }
                 #[cfg(target_os = "macos")]
                 if let tauri::RunEvent::Reopen { .. } = _event {
                     wake_and_recover_pet_window(_app_handle);

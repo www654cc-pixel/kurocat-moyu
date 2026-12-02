@@ -773,6 +773,9 @@ export class KeyboardAndMouse3D {
   public readonly boardGroup = new THREE.Group();
   public readonly mouseGroup = new THREE.Group();
   public readonly deskGroup = new THREE.Group();
+  private readonly coffeeCupGroup = new THREE.Group();
+  private readonly coffeeCupHome = new THREE.Vector3(-1.18, 0.015, 0.44);
+  private readonly coffeeCupTopLocal = new THREE.Vector3(0, 0.255, 0);
 
   private readonly capSideGeo: THREE.CylinderGeometry;
   private readonly capTopBaseGeo: THREE.PlaneGeometry;
@@ -1621,8 +1624,96 @@ export class KeyboardAndMouse3D {
 
     this.deskGroup.add(this.gamepadGroup);
 
+    // Cozy back-left ceramic coffee mug + cork coaster (shown during "摸鱼中" mode)
+    const mugShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.36, 0.36),
+      new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.56 }),
+    );
+    mugShadow.rotation.x = -Math.PI / 2;
+    mugShadow.position.set(0, 0.002, 0.01);
+    const coaster = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.145, 0.15, 0.014, 24),
+      new THREE.MeshBasicMaterial({ color: '#b88856' }),
+    );
+    coaster.position.y = 0.008;
+    const cupBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.118, 0.104, 0.228, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#f5efe4', side: THREE.DoubleSide }),
+    );
+    cupBody.position.y = 0.128;
+    const cupBottom = new THREE.Mesh(
+      new THREE.CircleGeometry(0.104, 24),
+      new THREE.MeshBasicMaterial({ color: '#ddd4c5' }),
+    );
+    cupBottom.rotation.x = Math.PI / 2;
+    cupBottom.position.y = 0.014;
+    const cupRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.112, 0.010, 10, 24),
+      new THREE.MeshBasicMaterial({ color: '#faf6ee' }),
+    );
+    cupRim.rotation.x = Math.PI / 2;
+    cupRim.position.y = 0.242;
+    const cupLiquid = new THREE.Mesh(
+      new THREE.CircleGeometry(0.107, 24),
+      new THREE.MeshBasicMaterial({ color: '#3b2113' }),
+    );
+    cupLiquid.rotation.x = -Math.PI / 2;
+    cupLiquid.position.y = 0.224;
+    const cupCrema = new THREE.Mesh(
+      new THREE.RingGeometry(0.068, 0.098, 22, 1, 0.4, Math.PI * 1.15),
+      new THREE.MeshBasicMaterial({ color: '#8f5d38', side: THREE.DoubleSide }),
+    );
+    cupCrema.rotation.x = -Math.PI / 2;
+    cupCrema.position.y = 0.225;
+    const cupHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.064, 0.015, 10, 20, Math.PI * 1.12),
+      new THREE.MeshBasicMaterial({ color: '#ebe2d3' }),
+    );
+    cupHandle.position.set(-0.112, 0.132, 0);
+    cupHandle.rotation.z = Math.PI * 0.44;
+    const emblemFish = new THREE.Mesh(
+      new THREE.CircleGeometry(0.022, 12),
+      new THREE.MeshBasicMaterial({ color: '#e8be63' }),
+    );
+    emblemFish.scale.set(1.45, 0.82, 1);
+    emblemFish.position.set(0.025, 0.132, 0.114);
+    emblemFish.rotation.y = 0.22;
+    const emblemTail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.016, 0.022, 3),
+      new THREE.MeshBasicMaterial({ color: '#e8be63' }),
+    );
+    emblemTail.rotation.z = Math.PI / 2;
+    emblemTail.rotation.y = 0.22;
+    emblemTail.position.set(-0.008, 0.132, 0.119);
+    const mugVisual = new THREE.Group();
+    mugVisual.rotation.y = 0.26;
+    mugVisual.add(coaster, cupBody, cupBottom, cupRim, cupLiquid, cupCrema, cupHandle, emblemFish, emblemTail);
+    this.coffeeCupGroup.add(mugShadow, mugVisual);
+    this.coffeeCupGroup.position.copy(this.coffeeCupHome);
+    this.coffeeCupGroup.scale.setScalar(0);
+    this.coffeeCupGroup.visible = false;
+    this.deskGroup.add(this.coffeeCupGroup);
+
     scene.add(this.deskGroup);
     this.rebuildBoard('65', 'cat');
+  }
+
+  public setCoffeeCupScale(scale: number): void {
+    const s = Math.max(0, scale);
+    if (s <= 0.005) {
+      this.coffeeCupGroup.visible = false;
+      this.coffeeCupGroup.scale.setScalar(0);
+      return;
+    }
+    this.coffeeCupGroup.visible = true;
+    this.coffeeCupGroup.position.copy(this.coffeeCupHome);
+    this.coffeeCupGroup.scale.setScalar(s);
+  }
+
+  public getCoffeeCupTopWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.coffeeCupGroup.updateMatrixWorld(true);
+    out.copy(this.coffeeCupTopLocal);
+    return this.coffeeCupGroup.localToWorld(out);
   }
 
   private syncDeskVisibility(): void {
@@ -2004,6 +2095,8 @@ export class KeyboardAndMouse3D {
       0.015,
       0.96,
     );
+    this.coffeeCupHome.set(this.mouseHome.x - 0.02, 0.015, 0.44);
+    this.coffeeCupGroup.position.copy(this.coffeeCupHome);
     this.tabletHome.set(
       layoutId === '108' ? -1.56 : layoutId === '98' ? -1.42 : -1.26,
       0.015,
