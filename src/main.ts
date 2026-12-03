@@ -36,6 +36,7 @@ import {
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { HandoverStageGeometry, HandoverStageHost } from './handoverStage';
 import { initMoyuController, type MoyuController } from './moyu';
+import type { MoyuDeskPropId } from './moyuVisualTypes';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import {
   applyDomTranslations,
@@ -157,7 +158,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '1.0.0';
+let appVersion = '1.2.0';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -857,6 +858,7 @@ if (petStageEl && typeof ResizeObserver !== 'undefined') {
   const stageResizeObserver = new ResizeObserver(() => {
     engine?.resize();
     engine3d?.resize();
+    moyuController?.syncHudBounds();
   });
   stageResizeObserver.observe(petStageEl);
 }
@@ -1061,6 +1063,9 @@ function syncEngine3DState(): void {
   engine3d.setFpsCap(settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0);
   engine3d.setPeekEdge(currentPeekEdge);
   engine3d.setPeekPreview(currentPeekPreviewEdge);
+  if (!sliderDragging) {
+    engine3d.setRenderScale(settings.scale);
+  }
   engine3d.resize();
   moyuController?.syncEngineProps();
 }
@@ -1308,7 +1313,7 @@ function activateRenderEngine(): void {
         const created = new KuroCatEngine3D(canvas3d, {
           embedded: false,
           stageHost,
-          nativeWindowScaleHandled: true,
+          nativeWindowScaleHandled: isTauriRuntime,
         });
         if (created.isContextLost()) {
           created.dispose();
@@ -1317,6 +1322,9 @@ function activateRenderEngine(): void {
         }
         engine3d = created;
         lastTreatFedCount3d = 0;
+        engine3d.onCameraBoundsChanged = () => {
+          moyuController?.syncHudBounds();
+        };
         engine3d.onDeepSleep = () => {
           void invoke('trim_idle_memory').catch(() => {});
         };
@@ -1720,6 +1728,7 @@ function syncMenuUI(): void {
   engine3d?.setFpsCap(fpsCapNum);
   if (!sliderDragging) {
     engine?.setRenderScale(settings.scale);
+    engine3d?.setRenderScale(settings.scale);
   }
   catAudio.setMasterVolume(normalizeVolume(settings.soundVolume));
   catAudio.setMuted(Boolean(settings.soundMuted));
@@ -2393,6 +2402,7 @@ async function bootstrap(): Promise<void> {
       const nextScale = Math.max(0.2, Math.min(1.5, Number(slider.value) / 100));
       updateScaleSliderVisual(nextScale);
       engine?.setRenderScale(nextScale);
+      engine3d?.setRenderScale(nextScale);
     });
     const commitSliderScale = () => {
       sliderDragging = false;
@@ -2548,7 +2558,9 @@ async function bootstrap(): Promise<void> {
 
   await listen<number>('kuro-scale-preview', (ev) => {
     if (typeof ev.payload === 'number' && Number.isFinite(ev.payload)) {
-      engine?.setRenderScale(Math.max(0.2, Math.min(1.5, ev.payload)));
+      const nextScale = Math.max(0.2, Math.min(1.5, ev.payload));
+      engine?.setRenderScale(nextScale);
+      engine3d?.setRenderScale(nextScale);
     }
   });
 
@@ -2608,6 +2620,8 @@ async function bootstrap(): Promise<void> {
   let lastPointerClientX = -1;
   let lastPointerClientY = -1;
   let lastKbKeyHover = false;
+  let lastMoyuPropHover: MoyuDeskPropId | null = null;
+  let lastMoyuPropClickAt = 0;
   let activeVirtualKeyVk: number | null = null;
   let virtualKeyAutoReleaseTimer: number | null = null;
   let lastVirtualKeyDownAt = 0;
@@ -2618,6 +2632,42 @@ async function bootstrap(): Promise<void> {
     lastKbKeyHover = overKey;
     canvas.classList.toggle('kb-key-hover', overKey);
     canvas3d.classList.toggle('kb-key-hover', overKey);
+  };
+
+  const syncMoyuPropHover = (prop: MoyuDeskPropId | null) => {
+    if (prop === lastMoyuPropHover) return;
+    lastMoyuPropHover = prop;
+    const overProp = prop !== null;
+    canvas.classList.toggle('moyu-prop-hover', overProp);
+    canvas3d.classList.toggle('moyu-prop-hover', overProp);
+    engine3d?.setMoyuPropHover(prop);
+    engine?.setMoyuPropHover(prop);
+    moyuController?.setHoveredProp(prop);
+  };
+
+  const hitTestClickableMoyuProp = (
+    clientX: number,
+    clientY: number,
+    altKey = false,
+  ): MoyuDeskPropId | null => {
+    if (
+      privacyActive ||
+      treatModeActive ||
+      tailPickerOpen ||
+      nativeDragActive ||
+      dragInFlight ||
+      moyuController?.isReportOpen() ||
+      moyuController?.isBossConcealed()
+    ) {
+      return null;
+    }
+    if (settings.clickThroughLocked && !altOverride && !altKey) return null;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY) || clientX < 0 || clientY < 0) {
+      return null;
+    }
+    return active3d && engine3d
+      ? engine3d.hitTestMoyuPropAtClientPoint(clientX, clientY)
+      : engine?.hitTestMoyuPropAtClientPoint(clientX, clientY) ?? null;
   };
 
   const hitTestClickableKey = (
@@ -2854,6 +2904,7 @@ async function bootstrap(): Promise<void> {
     privacyActive = Boolean(ev.payload);
     if (privacyActive) {
       releaseVirtualKey(true);
+      syncMoyuPropHover(null);
       syncKeyboardHoverCursor(false);
       if (treatModeActive) {
         cleanupTreatModeDesktop(true);
@@ -2862,11 +2913,13 @@ async function bootstrap(): Promise<void> {
     engine?.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
     agentCompanion.setPrivacyMode(privacyActive);
+    moyuController?.syncEngineProps();
     moyuController?.syncHudBounds();
   });
 
   const cleanupTransientPetOverlays = () => {
     releaseVirtualKey(true);
+    syncMoyuPropHover(null);
     syncKeyboardHoverCursor(false);
     if (treatModeActive) {
       cleanupTreatModeDesktop(true);
@@ -2928,6 +2981,13 @@ async function bootstrap(): Promise<void> {
     window.setTimeout(() => {
       if (treatModeActive || tailPickerOpen || nativeDragActive || dragInFlight) return;
       if (settings.clickThroughLocked && !altOverride) return;
+      if (performance.now() - lastMoyuPropClickAt < 380) return;
+      const propHit = hitTestClickableMoyuProp(cx, cy, altOverride);
+      if (propHit) {
+        lastMoyuPropClickAt = performance.now();
+        moyuController?.handlePropClick(propHit);
+        return;
+      }
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
       const keyHit = hitTestClickableKey(cx, cy, altOverride);
       if (keyHit) {
@@ -3101,7 +3161,11 @@ async function bootstrap(): Promise<void> {
           lastTreatClientY = cy;
           getActiveTreatEngine()?.setTreatPointer(cx, cy, treatPointerDown);
         }
-        syncKeyboardHoverCursor(hitTestClickableKey(cx, cy, altOverride) !== null);
+        const hoveredProp = hitTestClickableMoyuProp(cx, cy, altOverride);
+        syncMoyuPropHover(hoveredProp);
+        syncKeyboardHoverCursor(
+          hoveredProp === null && hitTestClickableKey(cx, cy, altOverride) !== null,
+        );
         if (
           active3d &&
           engine3d &&
@@ -3111,13 +3175,18 @@ async function bootstrap(): Promise<void> {
           !nativeDragActive &&
           !dragInFlight
         ) {
-          engine3d.onNameTagPointerMove(cx, cy);
+          if (hoveredProp === null) {
+            engine3d.onNameTagPointerMove(cx, cy);
+          } else {
+            engine3d.onNameTagPointerMove(-9999, -9999);
+          }
         }
       }
     }
     if (!handledInside && (prevInsideWindow || lastPointerClientX !== -1 || lastPointerClientY !== -1)) {
       lastPointerClientX = -1;
       lastPointerClientY = -1;
+      syncMoyuPropHover(null);
       syncKeyboardHoverCursor(false);
       engine3d?.onNameTagPointerMove(-9999, -9999);
     }
@@ -3173,7 +3242,7 @@ async function bootstrap(): Promise<void> {
           ? engine3d.hitTestCatZoneAtClientPoint(e.clientX, e.clientY)
           : engine?.hitTestCatZoneAtClientPoint(e.clientX, e.clientY) ?? null;
       const interactive = !settings.clickThroughLocked || altOverride || e.altKey;
-      const overCat = interactive && zone !== null;
+      const overCat = interactive && lastMoyuPropHover === null && zone !== null;
       if (active3d && engine3d) engine3d.onWindowCursor(relX, relY, overCat);
       else engine?.onWindowCursor(relX, relY, overCat);
       if (overCat !== lastPetHover) {
@@ -3204,7 +3273,11 @@ async function bootstrap(): Promise<void> {
       syncKeyboardHoverCursor(false);
       return;
     }
-    syncKeyboardHoverCursor(hitTestClickableKey(e.clientX, e.clientY, e.altKey) !== null);
+    const hoveredProp = hitTestClickableMoyuProp(e.clientX, e.clientY, e.altKey);
+    syncMoyuPropHover(hoveredProp);
+    syncKeyboardHoverCursor(
+      hoveredProp === null && hitTestClickableKey(e.clientX, e.clientY, e.altKey) !== null,
+    );
     if (
       active3d &&
       engine3d &&
@@ -3213,13 +3286,18 @@ async function bootstrap(): Promise<void> {
       !nativeDragActive &&
       !dragInFlight
     ) {
-      engine3d.onNameTagPointerMove(e.clientX, e.clientY);
+      if (hoveredProp === null) {
+        engine3d.onNameTagPointerMove(e.clientX, e.clientY);
+      } else {
+        engine3d.onNameTagPointerMove(-9999, -9999);
+      }
     }
   };
 
   const handleCanvasMouseLeave = () => {
     lastPointerClientX = -1;
     lastPointerClientY = -1;
+    syncMoyuPropHover(null);
     syncKeyboardHoverCursor(false);
     engine3d?.onNameTagPointerMove(-9999, -9999);
     if (tailPickerOpen) {
@@ -3259,6 +3337,7 @@ async function bootstrap(): Promise<void> {
   const runPetWindowDrag = async () => {
     if (dragInFlight) return;
     releaseVirtualKey(true);
+    syncMoyuPropHover(null);
     syncKeyboardHoverCursor(false);
     engine3d?.cancelHandover();
     dragInFlight = true;
@@ -3370,6 +3449,56 @@ async function bootstrap(): Promise<void> {
     const downX = e.clientX;
     const downY = e.clientY;
     const downAt = performance.now();
+
+    const clickedProp = hitTestClickableMoyuProp(downX, downY, e.altKey);
+    if (clickedProp) {
+      e.preventDefault();
+      const DRAG_THRESHOLD_PX = 6;
+      let settled = false;
+      const cleanupPropClick = () => {
+        window.removeEventListener('mousemove', onPropMove);
+        window.removeEventListener('mouseup', onPropUp);
+        if (cancelPendingTapVsDrag === onPropCancel) cancelPendingTapVsDrag = null;
+        if (completePendingTapOnGlobalMouseUp === onPropGlobalUp) {
+          completePendingTapOnGlobalMouseUp = null;
+        }
+      };
+      const triggerProp = () => {
+        lastMoyuPropClickAt = performance.now();
+        moyuController?.handlePropClick(clickedProp);
+      };
+      const onPropMove = (ev: MouseEvent) => {
+        if (settled) return;
+        if (Math.hypot(ev.clientX - downX, ev.clientY - downY) >= DRAG_THRESHOLD_PX) {
+          settled = true;
+          cleanupPropClick();
+          if (!nativeDragActive) void runPetWindowDrag();
+        }
+      };
+      const onPropUp = () => {
+        if (settled) return;
+        settled = true;
+        cleanupPropClick();
+        triggerProp();
+      };
+      const onPropGlobalUp = () => {
+        if (settled) return;
+        settled = true;
+        cleanupPropClick();
+        triggerProp();
+      };
+      const onPropCancel = () => {
+        if (settled) return;
+        settled = true;
+        cleanupPropClick();
+      };
+      cancelPendingTapVsDrag?.();
+      cancelPendingTapVsDrag = onPropCancel;
+      completePendingTapOnGlobalMouseUp = onPropGlobalUp;
+      window.addEventListener('mousemove', onPropMove);
+      window.addEventListener('mouseup', onPropUp);
+      return;
+    }
 
     // Direct desktop keyboard click: animates keycap depression, paw/tail strike, bubble & typing SFX
     // without injecting any real OS keystroke! Moving >= 6px seamlessly transitions into pet drag.
@@ -4223,6 +4352,13 @@ async function bootstrap(): Promise<void> {
     },
     onWin7OverlayChange: () => {
       syncWin7OverlayFn?.(false);
+    },
+    openSalarySettings: () => {
+      // Panel window opens on the "moyu" tab with the salary field focused.
+      void invoke('open_context_menu_on_tab', { tab: 'moyu' }).catch(() => {
+        // Web runtime / WM without a side panel: fall back to the inline panel.
+        openContextMenu(Math.round(window.innerWidth * 0.5), 88);
+      });
     },
   });
 }

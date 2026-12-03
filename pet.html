@@ -10,7 +10,7 @@
       }
     </script>
     <style>
-      html.pet-preview-embed #moyu-hud,
+      html.pet-preview-embed #moyu-prop-tooltip,
       html.pet-preview-embed #update-toast {
         display: none !important;
       }
@@ -63,19 +63,7 @@
       </div>
     </div>
 
-    <div id="moyu-hud" class="moyu-hud hidden" role="region" aria-label="Paid Slacking HUD">
-      <div class="moyu-hud-pop hidden" id="moyu-hud-pop" aria-hidden="true"></div>
-      <span class="moyu-hud-dot" id="moyu-hud-dot" aria-hidden="true"></span>
-      <span class="moyu-hud-amount" id="moyu-hud-amount">¥0.00</span>
-      <span class="moyu-hud-sub hidden" id="moyu-hud-sub"></span>
-      <span class="moyu-hud-bar" id="moyu-hud-bar" aria-hidden="true">
-        <span class="moyu-hud-bar-work" id="moyu-hud-bar-work"></span>
-        <span class="moyu-hud-bar-fish" id="moyu-hud-bar-fish"></span>
-      </span>
-      <button class="moyu-hud-btn primary" id="btn-moyu-toggle" type="button" title="开始摸鱼" aria-label="Toggle Slacking">🐟</button>
-      <button class="moyu-hud-btn" id="btn-moyu-report" type="button" title="今日战报" aria-label="Daily Receipt">🧾</button>
-      <button class="moyu-hud-btn subtle" id="btn-moyu-boss" type="button" title="老板键隐蔽" aria-label="Boss Key Stealth">🕶</button>
-    </div>
+    <div id="moyu-prop-tooltip" class="moyu-prop-tooltip hidden" role="tooltip" aria-hidden="true"></div>
 
     <div id="moyu-report-modal" class="moyu-report-modal hidden" role="dialog" aria-modal="true" aria-labelledby="moyu-report-title">
       <div class="moyu-receipt-card" id="moyu-receipt-card">

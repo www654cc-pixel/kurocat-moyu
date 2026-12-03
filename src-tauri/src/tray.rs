@@ -303,6 +303,9 @@ fn moyu_tray_text(lang: &str, key: &str) -> &'static str {
         ("report", true, _) => "今日日结战报",
         ("report", false, true) => "今日日結戰報",
         ("report", false, false) => "Today's Daily Report",
+        ("salary", true, _) => "💰 设置年薪",
+        ("salary", false, true) => "💰 設定年薪",
+        ("salary", false, false) => "💰 Set Annual Salary",
         _ => "",
     }
 }
@@ -361,6 +364,14 @@ fn build_tray_menu(
         app,
         "moyu_report",
         moyu_tray_text(lang, "report"),
+        true,
+        None::<&str>,
+    )?;
+    // Jump straight to the salary form instead of the panel's default "appearance" tab.
+    let moyu_salary = MenuItem::with_id(
+        app,
+        "moyu_salary",
+        moyu_tray_text(lang, "salary"),
         true,
         None::<&str>,
     )?;
@@ -775,6 +786,7 @@ fn build_tray_menu(
             &moyu_toggle,
             &moyu_boss,
             &moyu_report,
+            &moyu_salary,
             &moyu_sep,
             &feed_treat,
             &toggle_show,
@@ -798,6 +810,7 @@ fn build_tray_menu(
             &moyu_toggle,
             &moyu_boss,
             &moyu_report,
+            &moyu_salary,
             &moyu_sep,
             &feed_treat,
             &toggle_show,
@@ -1164,6 +1177,13 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 "moyu_report" => {
                     set_pet_visible(app, true);
                     let _ = app.emit("kuro-moyu-open-report", ());
+                }
+                "moyu_salary" => {
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ =
+                            crate::open_context_menu_tab(handle, "moyu".to_string()).await;
+                    });
                 }
                 "feed_treat" => {
                     crate::trigger_treat_feed_internal(app, None);

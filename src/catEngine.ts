@@ -34,7 +34,13 @@ import {
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
-import type { MoyuVisualOptions } from './moyuVisualTypes';
+import { formatPiggyScreenDisplay } from './moyuPropFormat';
+import type {
+  MoyuDeskPropId,
+  MoyuPiggyDisplayState,
+  MoyuPropClientRects,
+  MoyuVisualOptions,
+} from './moyuVisualTypes';
 import {
   paintBlackCatButtonNoseAndSmile2D,
   paintEnamelAnger2D,
@@ -363,11 +369,22 @@ export class KuroCatEngine {
   private userNameTagConfig: CatNameTagConfig = this.nameTag2d.getConfig();
   private moyuWantSleepMask = false;
   private moyuWantCoffeeCup = false;
+  private moyuWantCoffeeSteaming = false;
+  private moyuPiggyState: MoyuPiggyDisplayState | null = null;
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
   private moyuForcedIdle = false;
   private sleepMaskAmt = 0;
   private coffeeCupAmt = 0;
+  private coffeeSteamAmt = 0;
+  private piggyBankAmt = 0;
+  private moyuHoveredProp: MoyuDeskPropId | null = null;
+  private piggyHoverAmt = 0;
+  private coffeeHoverAmt = 0;
+  private piggyBouncePos = 0;
+  private piggyBounceVel = 0;
+  private coffeeBouncePos = 0;
+  private coffeeBounceVel = 0;
   private nextMoyuSteamAt = 0;
   private catTail = {
     heldVks: new Set<number>(),
@@ -1365,7 +1382,10 @@ export class KuroCatEngine {
   public setMoyuVisualState(opts: MoyuVisualOptions): void {
     const active = Boolean(opts.active);
     this.moyuWantSleepMask = active ? opts.sleepMask ?? true : (opts.sleepMask ?? false);
-    this.moyuWantCoffeeCup = active ? opts.coffeeCup ?? true : (opts.coffeeCup ?? false);
+    this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
+    this.moyuWantCoffeeSteaming =
+      opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
+    this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
       this.moyuCollarText = opts.collarText.trim();
@@ -1379,6 +1399,15 @@ export class KuroCatEngine {
     if (opts.instant && !active) {
       this.sleepMaskAmt = 0;
       this.coffeeCupAmt = 0;
+      this.coffeeSteamAmt = 0;
+      this.piggyBankAmt = 0;
+      this.piggyHoverAmt = 0;
+      this.coffeeHoverAmt = 0;
+      this.moyuHoveredProp = null;
+      this.piggyBouncePos = 0;
+      this.piggyBounceVel = 0;
+      this.coffeeBouncePos = 0;
+      this.coffeeBounceVel = 0;
       this.sleepAmount = 0;
       this.asleep = false;
       this.fxParticles = this.fxParticles.filter(
@@ -1390,6 +1419,97 @@ export class KuroCatEngine {
 
     this.applyEffectiveNameTag2D();
     this.wakeAction();
+  }
+
+  private getMoyuPropLogicalCenters(): {
+    coffee: { x: number; y: number; rx: number; ry: number };
+    piggy: { x: number; y: number; rx: number; ry: number };
+  } {
+    const piggyOffsetX =
+      this.keyboardLayout === '108' ? 196 : this.keyboardLayout === '98' ? 174 : 158;
+    return {
+      coffee: {
+        x: Math.max(26, this.mouseBaseX - 4),
+        y: this.mouseBaseY - 46 + this.deskHopY,
+        rx: 19,
+        ry: 20,
+      },
+      piggy: {
+        x: Math.min(this.logicalW - 44, this.catCenterX + piggyOffsetX),
+        y: this.mouseBaseY - 52 + this.deskHopY,
+        rx: 38,
+        ry: 31,
+      },
+    };
+  }
+
+  public setMoyuPropHover(prop: MoyuDeskPropId | null): void {
+    if (this.moyuHoveredProp === prop) return;
+    this.moyuHoveredProp = prop;
+    this.wakeAction();
+  }
+
+  public triggerMoyuPropTap(prop: MoyuDeskPropId): void {
+    if (prop === 'piggy') {
+      this.piggyBounceVel -= 5.2;
+    } else {
+      this.coffeeBounceVel += 4.8;
+    }
+    this.wakeAction();
+  }
+
+  public hitTestMoyuPropAtClientPoint(clientX: number, clientY: number): MoyuDeskPropId | null {
+    if (this.privacyMode || this.peekAmount > 0.35 || this.isDragging) {
+      return null;
+    }
+    const pt = this.clientToLogical(clientX, clientY);
+    if (!pt) return null;
+    const { coffee, piggy } = this.getMoyuPropLogicalCenters();
+    if (this.piggyBankAmt > 0.05) {
+      const dx = (pt.x - piggy.x) / piggy.rx;
+      const dy = (pt.y - piggy.y) / piggy.ry;
+      if (dx * dx + dy * dy <= 1.05) return 'piggy';
+    }
+    if (this.coffeeCupAmt > 0.05) {
+      const dx = (pt.x - coffee.x) / coffee.rx;
+      const dy = (pt.y - coffee.y) / coffee.ry;
+      if (dx * dx + dy * dy <= 1.08) return 'coffee';
+    }
+    return null;
+  }
+
+  public getMoyuPropClientRects(): MoyuPropClientRects {
+    if (this.privacyMode || this.peekAmount > 0.35) {
+      return { piggy: null, coffee: null };
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) {
+      return { piggy: null, coffee: null };
+    }
+    const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
+    if (uniformScale <= 0.001) {
+      return { piggy: null, coffee: null };
+    }
+    const sx = rect.width / this.canvas.width;
+    const sy = rect.height / this.canvas.height;
+    const toRect = (cx: number, cy: number, rx: number, ry: number): DOMRect => {
+      const left = rect.left + (offsetX + (cx - rx) * uniformScale) * sx;
+      const top = rect.top + (offsetY + (cy - ry) * uniformScale) * sy;
+      const width = rx * 2 * uniformScale * sx;
+      const height = ry * 2 * uniformScale * sy;
+      return new DOMRect(left, top, width, height);
+    };
+    const { coffee, piggy } = this.getMoyuPropLogicalCenters();
+    return {
+      piggy:
+        this.piggyBankAmt > 0.005 || Boolean(this.moyuPiggyState?.visible)
+          ? toRect(piggy.x, piggy.y, piggy.rx, piggy.ry)
+          : null,
+      coffee:
+        this.coffeeCupAmt > 0.005 || this.moyuWantCoffeeCup
+          ? toRect(coffee.x, coffee.y, coffee.rx, coffee.ry)
+          : null,
+    };
   }
 
   public setMoyuForcedIdle(enabled: boolean): void {
@@ -1410,8 +1530,29 @@ export class KuroCatEngine {
   public triggerMoyuCoinFx(count = 2): void {
     if (this.privacyMode) return;
     const now = performance.now();
-    const headPt = this.catBreed === 'dafeiyu' ? { x: 210, y: 120 } : this.spinePoint(0.18, 0);
     const n = Math.max(1, Math.min(6, Math.round(count)));
+    if (this.piggyBankAmt > 0.45) {
+      const { piggy } = this.getMoyuPropLogicalCenters();
+      for (let i = 0; i < n; i++) {
+        const spread = n === 1 ? 0 : (i / (n - 1) - 0.5) * 18;
+        this.fxParticles.push({
+          kind: 'coin',
+          x: piggy.x + spread,
+          y: piggy.y - 52 - i * 8,
+          vx: -spread * 0.4,
+          vy: 18 + Math.random() * 14,
+          size: 11,
+          createdAt: now,
+          lifetime: 620,
+          phase: Math.random() * Math.PI * 2,
+          gravity: 300,
+        });
+      }
+      this.piggyBounceVel -= 6.2;
+      this.wakeAction(now);
+      return;
+    }
+    const headPt = this.catBreed === 'dafeiyu' ? { x: 210, y: 120 } : this.spinePoint(0.18, 0);
     for (let i = 0; i < n; i++) {
       const spread = n === 1 ? 0 : (i / (n - 1) - 0.5) * 44;
       this.fxParticles.push({
@@ -1434,6 +1575,26 @@ export class KuroCatEngine {
   public triggerMoyuFishFx(): void {
     if (this.privacyMode) return;
     const now = performance.now();
+    if (this.coffeeCupAmt > 0.45) {
+      const { coffee } = this.getMoyuPropLogicalCenters();
+      for (const side of [-1, 1] as const) {
+        this.fxParticles.push({
+          kind: 'fish',
+          x: coffee.x + side * 6,
+          y: coffee.y - 12,
+          vx: side * 28,
+          vy: -(112 + Math.random() * 20),
+          size: 13,
+          createdAt: now,
+          lifetime: 1250,
+          phase: Math.random() * Math.PI * 2,
+          gravity: 115,
+        });
+      }
+      this.coffeeBounceVel += 5.4;
+      this.wakeAction(now);
+      return;
+    }
     const headPt = this.catBreed === 'dafeiyu' ? { x: 210, y: 120 } : this.spinePoint(0.18, 0);
     for (const side of [-1, 1] as const) {
       this.fxParticles.push({
@@ -2528,6 +2689,14 @@ export class KuroCatEngine {
       Math.abs(this.deskHopY) > 0.15 ||
       (this.sleepMaskAmt > 0.005 && this.sleepMaskAmt < 0.995) ||
       (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
+      (this.coffeeSteamAmt > 0.005 && this.coffeeSteamAmt < 0.995) ||
+      (this.piggyBankAmt > 0.005 && this.piggyBankAmt < 0.995) ||
+      (this.piggyHoverAmt > 0.005 && this.piggyHoverAmt < 0.995) ||
+      (this.coffeeHoverAmt > 0.005 && this.coffeeHoverAmt < 0.995) ||
+      Math.abs(this.piggyBouncePos) > 0.01 ||
+      Math.abs(this.piggyBounceVel) > 0.02 ||
+      Math.abs(this.coffeeBouncePos) > 0.01 ||
+      Math.abs(this.coffeeBounceVel) > 0.02 ||
       Math.abs(this.headsetSpring.v) > 0.02 ||
       Math.abs(this.headsetSpring.x - (this.headphonesOn ? 1 : 0)) > 0.01 ||
       now < this.celebrateUntil ||
@@ -4601,7 +4770,34 @@ export class KuroCatEngine {
     this.coffeeCupAmt += (wantCoffee - this.coffeeCupAmt) * (1 - Math.exp(-(wantCoffee ? 6.0 : 8.0) * dt));
     if (this.coffeeCupAmt < 0.003 && !wantCoffee) this.coffeeCupAmt = 0;
 
-    if (this.coffeeCupAmt > 0.72 && now >= this.nextMoyuSteamAt) {
+    const wantSteam =
+      this.moyuWantCoffeeCup && this.moyuWantCoffeeSteaming && !this.privacyMode ? 1 : 0;
+    this.coffeeSteamAmt += (wantSteam - this.coffeeSteamAmt) * (1 - Math.exp(-(wantSteam ? 5.5 : 8.0) * dt));
+    if (this.coffeeSteamAmt < 0.003 && !wantSteam) this.coffeeSteamAmt = 0;
+
+    const wantPiggy = this.moyuPiggyState?.visible && !this.privacyMode ? 1 : 0;
+    this.piggyBankAmt += (wantPiggy - this.piggyBankAmt) * (1 - Math.exp(-(wantPiggy ? 6.0 : 8.5) * dt));
+    if (this.piggyBankAmt < 0.003 && !wantPiggy) this.piggyBankAmt = 0;
+
+    const wantPiggyHover = this.moyuHoveredProp === 'piggy' && wantPiggy > 0 ? 1 : 0;
+    this.piggyHoverAmt += (wantPiggyHover - this.piggyHoverAmt) * (1 - Math.exp(-14 * dt));
+    if (this.piggyHoverAmt < 0.003 && !wantPiggyHover) this.piggyHoverAmt = 0;
+
+    const wantCoffeeHover = this.moyuHoveredProp === 'coffee' && wantCoffee > 0 ? 1 : 0;
+    this.coffeeHoverAmt += (wantCoffeeHover - this.coffeeHoverAmt) * (1 - Math.exp(-14 * dt));
+    if (this.coffeeHoverAmt < 0.003 && !wantCoffeeHover) this.coffeeHoverAmt = 0;
+
+    const springW = 2 * Math.PI * 5.8;
+    const subSteps = Math.max(1, Math.ceil(dt * 120));
+    const subDt = dt / subSteps;
+    for (let i = 0; i < subSteps; i++) {
+      this.piggyBounceVel += (-springW * springW * this.piggyBouncePos - 2 * 0.42 * springW * this.piggyBounceVel) * subDt;
+      this.piggyBouncePos += this.piggyBounceVel * subDt;
+      this.coffeeBounceVel += (-springW * springW * this.coffeeBouncePos - 2 * 0.44 * springW * this.coffeeBounceVel) * subDt;
+      this.coffeeBouncePos += this.coffeeBounceVel * subDt;
+    }
+
+    if (this.coffeeCupAmt > 0.72 && this.coffeeSteamAmt > 0.55 && now >= this.nextMoyuSteamAt) {
       this.nextMoyuSteamAt = now + 850 + Math.random() * 550;
       const coffeeX = Math.max(26, this.mouseBaseX - 4);
       const coffeeY = this.mouseBaseY - 56 + this.deskHopY;
@@ -5187,6 +5383,9 @@ export class KuroCatEngine {
         if (this.coffeeCupAmt > 0.005) {
           this.drawMoyuCoffeeCup2D(ctx);
         }
+        if (this.piggyBankAmt > 0.005) {
+          this.drawMoyuPiggyBank2D(ctx);
+        }
         if (this.mouseVisible) {
           this.drawMiniMouse(ctx);
         }
@@ -5244,13 +5443,18 @@ export class KuroCatEngine {
     const peekP = Math.max(0, Math.min(1, this.peekAmount));
     if (peekP < 0.78) {
       if (this.gamepadActive) {
-        if (this.coffeeCupAmt > 0.005) {
+        if (this.coffeeCupAmt > 0.005 || this.piggyBankAmt > 0.005) {
           ctx.save();
           if (peekP > 0.01) {
             ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
             ctx.translate(0, peekP * 54);
           }
-          this.drawMoyuCoffeeCup2D(ctx);
+          if (this.coffeeCupAmt > 0.005) {
+            this.drawMoyuCoffeeCup2D(ctx);
+          }
+          if (this.piggyBankAmt > 0.005) {
+            this.drawMoyuPiggyBank2D(ctx);
+          }
           ctx.restore();
         }
         this.drawGamepad2D(ctx, peekP);
@@ -5262,6 +5466,9 @@ export class KuroCatEngine {
         }
         if (this.coffeeCupAmt > 0.005) {
           this.drawMoyuCoffeeCup2D(ctx);
+        }
+        if (this.piggyBankAmt > 0.005) {
+          this.drawMoyuPiggyBank2D(ctx);
         }
         if (this.tabletActive) {
           this.drawDrawingTablet(ctx);
@@ -5589,10 +5796,14 @@ export class KuroCatEngine {
     const s = Math.max(0, Math.min(1, this.coffeeCupAmt));
     if (s <= 0.005) return;
     const x = Math.max(26, this.mouseBaseX - 4);
-    const y = this.mouseBaseY - 46 + this.deskHopY;
+    const y = this.mouseBaseY - 46 + this.deskHopY - this.coffeeHoverAmt * 2.5;
+    const hot = Math.max(0, Math.min(1, this.coffeeSteamAmt));
+    const bounceY = Math.max(0.78, Math.min(1.24, 1 + this.coffeeBouncePos * 0.16));
+    const bounceX = Math.max(0.85, Math.min(1.18, 1 - this.coffeeBouncePos * 0.10));
+    const hoverScale = 1 + this.coffeeHoverAmt * 0.08;
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(s, s);
+    ctx.scale(s * hoverScale * bounceX, s * hoverScale * bounceY);
 
     // Cork coaster shadow + coaster disc
     ctx.fillStyle = 'rgba(22, 24, 31, 0.22)';
@@ -5654,36 +5865,41 @@ export class KuroCatEngine {
     ctx.lineTo(-5.5, 5.8);
     ctx.stroke();
 
-    // Roasted dark coffee opening + creamy latte-art heart swirl
+    // Roasted dark coffee opening + creamy latte-art heart swirl (when steaming/slacking)
     ctx.fillStyle = '#faf6ee';
     ctx.beginPath();
     ctx.ellipse(0, -10.5, 10.5, 4.1, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#361c10';
+    ctx.fillStyle = hot > 0.4 ? '#3d2011' : '#2b170d';
     ctx.beginPath();
     ctx.ellipse(0, -10.2, 8.4, 2.9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Creamy latte-art heart swirl inside espresso surface
-    ctx.fillStyle = '#f2dfc2';
-    ctx.beginPath();
-    ctx.moveTo(0, -8.5);
-    ctx.bezierCurveTo(-3.6, -10.0, -3.2, -12.3, 0, -10.8);
-    ctx.bezierCurveTo(3.2, -12.3, 3.6, -10.0, 0, -8.5);
-    ctx.closePath();
-    ctx.fill();
+    if (hot > 0.04) {
+      ctx.save();
+      ctx.globalAlpha *= hot;
+      // Creamy latte-art heart swirl inside espresso surface
+      ctx.fillStyle = '#f2dfc2';
+      ctx.beginPath();
+      ctx.moveTo(0, -8.5);
+      ctx.bezierCurveTo(-3.6, -10.0, -3.2, -12.3, 0, -10.8);
+      ctx.bezierCurveTo(3.2, -12.3, 3.6, -10.0, 0, -8.5);
+      ctx.closePath();
+      ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 250, 240, 0.45)';
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.arc(-1.8, -10.4, 4.8, 0.35, Math.PI * 0.95);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 250, 240, 0.45)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.arc(-1.8, -10.4, 4.8, 0.35, Math.PI * 0.95);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Brushed champagne-gold fish emblem on mug front
-    ctx.fillStyle = '#ebbf5e';
-    ctx.strokeStyle = '#8f661c';
+    // Brushed champagne-gold (or calm satin bronze) fish emblem on mug front
+    ctx.fillStyle = hot > 0.4 ? '#ffd65c' : '#bfa678';
+    ctx.strokeStyle = hot > 0.4 ? '#9c6e18' : '#7a6342';
     ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.ellipse(0.6, 0.2, 3.3, 1.9, 0, 0, Math.PI * 2);
@@ -5695,6 +5911,180 @@ export class KuroCatEngine {
     ctx.lineTo(-4.5, 1.9);
     ctx.closePath();
     ctx.fill();
+
+    ctx.restore();
+  }
+
+  private drawMoyuPiggyBank2D(ctx: CanvasRenderingContext2D): void {
+    const s = Math.max(0, Math.min(1, this.piggyBankAmt));
+    const state = this.moyuPiggyState;
+    if (s <= 0.005 || !state) return;
+
+    const { piggy } = this.getMoyuPropLogicalCenters();
+    const x = piggy.x;
+    const y = piggy.y - this.piggyHoverAmt * 2.5;
+    const bounceY = Math.max(0.76, Math.min(1.26, 1 + this.piggyBouncePos * 0.16));
+    const bounceX = Math.max(0.84, Math.min(1.20, 1 - this.piggyBouncePos * 0.10));
+    const hoverScale = 1 + this.piggyHoverAmt * 0.065;
+    const compact = this.canvas.clientWidth > 0 && this.canvas.clientWidth < 250;
+    const display = formatPiggyScreenDisplay(state, compact);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s * hoverScale * bounceX, s * hoverScale * bounceY);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(22, 24, 31, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 24, 33, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stubby front & back ceramic feet
+    ctx.fillStyle = '#e5dac9';
+    ctx.strokeStyle = '#36322f';
+    ctx.lineWidth = 1.5;
+    for (const fx of [-18, 18]) {
+      ctx.beginPath();
+      ctx.ellipse(fx, 21.5, 6.2, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Rounded ears on top
+    for (const side of [-1, 1] as const) {
+      ctx.save();
+      ctx.translate(side * 19.5, -18.5);
+      ctx.rotate(side * 0.34);
+      ctx.fillStyle = '#f6efe4';
+      ctx.strokeStyle = '#36322f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6.8, 8.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f3bdb2';
+      ctx.beginPath();
+      ctx.ellipse(0, 0.8, 3.8, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Glazed cream ceramic body
+    const bodyGrad = ctx.createRadialGradient(-10, -10, 4, 0, 2, 36);
+    bodyGrad.addColorStop(0.0, '#fffcf7');
+    bodyGrad.addColorStop(0.60, '#f3ebde');
+    bodyGrad.addColorStop(1.0, '#dbd0be');
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = '#36322f';
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 33, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft top-left ceramic sheen
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-8, -4, 18, Math.PI * 1.12, Math.PI * 1.46);
+    ctx.stroke();
+
+    // Brushed gold coin slot collar on top crown
+    ctx.fillStyle = '#edc258';
+    ctx.strokeStyle = '#7c5a18';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, -21.2, 10.5, 3.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#191411';
+    traceRoundedRect2D(ctx, -6.4, -22.2, 12.8, 2.2, 1.1);
+    ctx.fill();
+
+    // Front recessed brushed-gold bezel + dark OLED readout screen
+    const scrW = 48;
+    const scrH = 26;
+    const scrX = -scrW * 0.5;
+    const scrY = -9;
+
+    ctx.fillStyle = this.piggyHoverAmt > 0.2 ? '#f4cd68' : '#e6bc58';
+    ctx.strokeStyle = '#6f4f16';
+    ctx.lineWidth = 1.2;
+    traceRoundedRect2D(ctx, scrX - 2.6, scrY - 2.6, scrW + 5.2, scrH + 5.2, 6.2);
+    ctx.fill();
+    ctx.stroke();
+
+    const screenGrad = ctx.createLinearGradient(0, scrY, 0, scrY + scrH);
+    screenGrad.addColorStop(0, '#0f1119');
+    screenGrad.addColorStop(1, '#181c28');
+    ctx.fillStyle = screenGrad;
+    traceRoundedRect2D(ctx, scrX, scrY, scrW, scrH, 4.4);
+    ctx.fill();
+
+    ctx.strokeStyle =
+      display.mode === 'fishing' || display.mode === 'milestone'
+        ? 'rgba(245, 196, 81, 0.68)'
+        : display.mode === 'setup'
+          ? 'rgba(255, 214, 112, 0.60)'
+          : 'rgba(255, 248, 224, 0.18)';
+    ctx.lineWidth = 0.85;
+    traceRoundedRect2D(ctx, scrX + 0.6, scrY + 0.6, scrW - 1.2, scrH - 1.2, 3.8);
+    ctx.stroke();
+
+    if (!compact) {
+      const dotColor =
+        display.mode === 'fishing' || display.mode === 'milestone'
+          ? '#f5c451'
+          : display.mode === 'working'
+            ? '#8fe06a'
+            : display.mode === 'setup'
+              ? '#ffcf66'
+              : '#8f96a6';
+      ctx.fillStyle = dotColor;
+      ctx.beginPath();
+      ctx.arc(scrX + 4.5, scrY + 4.6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const textColor =
+      display.mode === 'fishing' || display.mode === 'milestone' || display.mode === 'setup'
+        ? '#ffe082'
+        : display.mode === 'working'
+          ? '#fff7e6'
+          : '#c7ccd8';
+    ctx.fillStyle = textColor;
+    let fontSize = compact ? 12.5 : display.mode === 'setup' ? 9.5 : 11;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", ui-monospace, "SF Mono", system-ui, sans-serif`;
+    const maxTextW = scrW - 6;
+    while (fontSize > 6.5 && ctx.measureText(display.primary).width > maxTextW) {
+      fontSize -= 0.5;
+      ctx.font = `800 ${fontSize}px "JetBrains Mono", ui-monospace, "SF Mono", system-ui, sans-serif`;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(display.primary, 0, scrY + scrH * 0.48, maxTextW);
+
+    if (state.hasSalary && display.mode !== 'milestone') {
+      const barX = scrX + 4;
+      const barY = scrY + scrH - 4.2;
+      const barW = scrW - 8;
+      const barH = 2.0;
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.16)';
+      traceRoundedRect2D(ctx, barX, barY, barW, barH, 1);
+      ctx.fill();
+      const workW = (barW * display.workPct) / 100;
+      const fishW = (barW * display.fishPct) / 100;
+      if (workW > 0.3) {
+        ctx.fillStyle = '#8fe06a';
+        ctx.fillRect(barX, barY, workW, barH);
+      }
+      if (fishW > 0.3) {
+        ctx.fillStyle = '#f5c451';
+        ctx.fillRect(barX + workW, barY, fishW, barH);
+      }
+    }
 
     ctx.restore();
   }

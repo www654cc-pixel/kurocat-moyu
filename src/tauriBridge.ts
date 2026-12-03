@@ -183,7 +183,7 @@ function isUiOverlayTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      '#context-menu, #moyu-hud, #moyu-report-modal, #tail-picker-bar, #update-toast, button, input, select, textarea',
+      '#context-menu, #moyu-prop-tooltip, #moyu-report-modal, #tail-picker-bar, #update-toast, button, input, select, textarea',
     ),
   );
 }
@@ -326,7 +326,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return BUILTIN_WEB_CATS.map((c) => ({ ...c })) as unknown as T;
 
     case 'get_app_version':
-      return '1.0.0' as unknown as T;
+      return '1.2.0' as unknown as T;
 
     case 'get_resolved_locale': {
       const loc =
@@ -343,8 +343,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'check_for_update':
       return {
-        currentVersion: '1.0.0',
-        latestVersion: '1.0.0',
+        currentVersion: '1.2.0',
+        latestVersion: '1.2.0',
         hasUpdate: false,
         releaseUrl: 'https://github.com/www654cc-pixel/kurocat-moyu/releases/latest',
         assetName: null,
@@ -405,6 +405,13 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     case 'open_context_menu':
       // Signal main.ts to mount and show its built-in inline dark-glass context menu
       return Promise.reject(new Error('web-inline-menu-fallback'));
+
+    case 'open_context_menu_on_tab':
+      // The web runtime has no floating panel window, so reuse the inline menu fallback.
+      return Promise.reject(new Error('web-inline-menu-fallback'));
+
+    case 'take_menu_pending_tab':
+      return null as unknown as T;
 
     case 'close_context_menu':
       return undefined as unknown as T;

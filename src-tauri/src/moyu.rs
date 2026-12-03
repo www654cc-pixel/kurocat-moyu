@@ -1093,6 +1093,15 @@ pub fn get_moyu_state() -> MoyuSnapshot {
     current_snapshot_from_engine(&guard)
 }
 
+/// True while no salary has been configured. Nothing in the paid-slacking flow can run without
+/// one, so the UI treats it as the "still blocked" state worth deep-linking to.
+pub fn salary_is_unset() -> bool {
+    engine()
+        .lock()
+        .map(|e| e.settings.annual_salary_cents == 0)
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 pub fn update_moyu_settings(
     app: AppHandle,

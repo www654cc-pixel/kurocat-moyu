@@ -17,7 +17,8 @@ body {
 
 html.win7-ulw-mode .update-toast,
 html.win7-ulw-mode .tail-picker-bar,
-html.win7-ulw-mode .treat-hud-pill {
+html.win7-ulw-mode .treat-hud-pill,
+html.win7-ulw-mode .moyu-prop-tooltip {
   background: #14161c;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -67,7 +68,9 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 #pet-canvas.kb-key-hover,
-#pet-canvas-3d.kb-key-hover {
+#pet-canvas-3d.kb-key-hover,
+#pet-canvas.moyu-prop-hover,
+#pet-canvas-3d.moyu-prop-hover {
   cursor: pointer;
 }
 
@@ -676,204 +679,41 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 /* ============================================================
-   Tier-2 Paid Slacking ("带薪摸鱼") Frosted HUD Pill & Thermal Receipt Modal
+   Tier-2 Paid Slacking ("带薪摸鱼") Desk Prop Tooltip & Thermal Receipt Modal
    ============================================================ */
 
-.moyu-hud {
+.moyu-prop-tooltip {
   position: fixed;
-  top: calc(var(--bubble-headroom, 0px) + 8px);
-  left: calc(
-    var(--bubble-pad-left, 0px) +
-      var(
-        --bubble-stage-w,
-        calc(100vw - var(--bubble-pad-left, 0px) - var(--bubble-pad-right, 0px))
-      ) * 0.5
-  );
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 7px 4px 9px;
+  left: 0;
+  top: 0;
+  z-index: 9985;
+  pointer-events: none;
+  max-width: calc(100vw - 12px);
+  padding: 4px 9px;
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(28, 29, 40, 0.92) 0%, rgba(17, 18, 26, 0.94) 100%);
-  border: 1px solid rgba(242, 207, 124, 0.36);
-  box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.14), 0 8px 22px rgba(0, 0, 0, 0.46);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  color: #f6f2ea;
-  font-size: 11.5px;
+  border: 1px solid rgba(242, 207, 124, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.14), 0 6px 18px rgba(0, 0, 0, 0.44);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #faf4e8;
+  font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   white-space: nowrap;
-  max-width: calc(100vw - 16px);
-  z-index: 9985;
+  overflow: hidden;
+  text-overflow: ellipsis;
   user-select: none;
-  cursor: default;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.moyu-hud.is-fishing {
+.moyu-prop-tooltip.is-fishing {
   border-color: rgba(245, 196, 81, 0.78);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.2), 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(245, 196, 81, 0.2);
-}
-
-.moyu-hud.hidden,
-.moyu-hud.boss-concealed {
-  display: none !important;
-  transition: none !important;
-}
-
-.moyu-hud-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #8f96a6;
-  flex-shrink: 0;
-}
-
-.moyu-hud.in-window .moyu-hud-dot {
-  background: #8fe06a;
-  box-shadow: 0 0 7px rgba(143, 224, 106, 0.65);
-}
-
-.moyu-hud.is-fishing .moyu-hud-dot {
-  background: #f5c451;
-  box-shadow: 0 0 8px rgba(245, 196, 81, 0.85);
-}
-
-.moyu-hud-amount {
-  color: #faf6ee;
-  letter-spacing: 0.01em;
-}
-
-.moyu-hud.is-fishing .moyu-hud-amount {
   color: #ffdd87;
 }
 
-.moyu-hud-sub {
-  font-size: 10px;
-  font-weight: 500;
-  color: rgba(236, 228, 212, 0.68);
-}
-
-.moyu-hud-sub.hidden {
-  display: none;
-}
-
-.moyu-hud-bar {
-  width: 36px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 248, 232, 0.12);
-  overflow: hidden;
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.moyu-hud-bar-work {
-  height: 100%;
-  width: 0%;
-  background: #8fe06a;
-  transition: width 0.25s linear;
-}
-
-.moyu-hud-bar-fish {
-  height: 100%;
-  width: 0%;
-  background: #f5c451;
-  transition: width 0.25s linear;
-}
-
-.moyu-hud-btn {
-  border: 0;
-  width: 21px;
-  height: 21px;
-  padding: 0;
-  border-radius: 999px;
-  background: rgba(255, 248, 232, 0.10);
-  color: #f6f2ea;
-  font-size: 11px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.12s ease, transform 0.12s ease;
-}
-
-.moyu-hud-btn:hover {
-  background: rgba(243, 203, 106, 0.24);
-}
-
-.moyu-hud-btn:active {
-  transform: scale(0.92);
-}
-
-.moyu-hud-btn.primary {
-  background: rgba(245, 196, 81, 0.22);
-}
-
-.moyu-hud.is-fishing .moyu-hud-btn.primary {
-  background: rgba(143, 224, 106, 0.24);
-}
-
-.moyu-hud-pop {
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  margin-top: 5px;
-  transform: translateX(-50%);
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f7d167, #dfa129);
-  color: #19150b;
-  font-size: 10.5px;
-  font-weight: 800;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.36);
-  pointer-events: none;
-  animation: toastPop 0.18s ease-out;
-}
-
-.moyu-hud-pop.hidden {
-  display: none;
-}
-
-@media (max-width: 280px) {
-  .moyu-hud {
-    gap: 4px;
-    padding: 3px 6px;
-    font-size: 10.5px;
-  }
-
-  .moyu-hud-sub,
-  .moyu-hud-bar {
-    display: none;
-  }
-
-  .moyu-hud-btn {
-    width: 19px;
-    height: 19px;
-    font-size: 10px;
-  }
-}
-
-@media (max-width: 149px) {
-  /* At the native 20% minimum (100px), three buttons cannot fit without escaping the window. */
-  .moyu-hud {
-    gap: 4px;
-    padding: 3px 6px;
-  }
-
-  .moyu-hud-dot,
-  #btn-moyu-report,
-  #btn-moyu-boss {
-    display: none !important;
-  }
-
-  .moyu-hud-amount {
-    font-size: 10.5px;
-  }
+.moyu-prop-tooltip.hidden {
+  display: none !important;
 }
 
 .moyu-report-modal {

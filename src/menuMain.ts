@@ -237,7 +237,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '1.0.0';
+let currentAppVersion = '1.2.0';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -514,6 +514,37 @@ function switchTab(nextTab: MenuTabId): void {
   if (tabBodyEl) {
     tabBodyEl.scrollTop = 0;
   }
+}
+
+const MENU_TAB_IDS: readonly MenuTabId[] = ['appearance', 'moyu', 'interact', 'system'];
+
+/**
+ * Lands the panel on the tab requested by the tray "设置年薪" item or the pet HUD prompt.
+ *
+ * The request is parked in the backend (`menu_pending_tab`) rather than pushed as an event, so it
+ * survives the case where the panel window has to be created from scratch. Consumed here on boot
+ * (fresh window) and on every `kuro-menu-opened` (already-open window); the backend `take` makes it
+ * one-shot, so a normal panel open is unaffected.
+ */
+async function applyPendingMenuTab(): Promise<MenuTabId | null> {
+  let pending: string | null = null;
+  try {
+    pending = (await invoke<string | null>('take_menu_pending_tab')) ?? null;
+  } catch {
+    return null;
+  }
+  if (!pending) return null;
+  const tab = MENU_TAB_IDS.find((id) => id === pending);
+  if (!tab) return null;
+  switchTab(tab);
+  if (tab === 'moyu') {
+    window.setTimeout(() => {
+      moyuAnnualSalaryEl?.scrollIntoView({ block: 'center' });
+      moyuAnnualSalaryEl?.focus();
+      moyuAnnualSalaryEl?.select();
+    }, 60);
+  }
+  return tab;
 }
 
 function renderFooterUpdateState(_customLabel?: string, _ready = false): void {
@@ -2376,11 +2407,18 @@ async function bootstrap(): Promise<void> {
   renderMoyuUI();
   renderFooterUpdateState();
   switchTab(activeTab);
+  const pendingTab = await applyPendingMenuTab();
   resolveInitReady();
 
   if (previewGuideMode === 'show') {
     openOnboardingGuide(previewGuideStep);
-  } else if (previewGuideMode === 'auto' && inTauri && !settings.onboardingSeen && !onboardingDismissedThisSession) {
+  } else if (
+    !pendingTab &&
+    previewGuideMode === 'auto' &&
+    inTauri &&
+    !settings.onboardingSeen &&
+    !onboardingDismissedThisSession
+  ) {
     openOnboardingGuide(0);
   }
 
@@ -3017,7 +3055,8 @@ async function bootstrap(): Promise<void> {
       syncUI();
       renderMoyuUI();
       renderFooterUpdateState();
-      if (!settings.onboardingSeen && !onboardingDismissedThisSession) {
+      const pendingTab = await applyPendingMenuTab();
+      if (!pendingTab && !settings.onboardingSeen && !onboardingDismissedThisSession) {
         openOnboardingGuide(0);
       }
       if (tabBodyEl) tabBodyEl.scrollTop = 0;

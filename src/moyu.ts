@@ -2,6 +2,7 @@ import { invoke, listen } from './tauriBridge';
 import { catAudio } from './audio';
 import { t, onLocaleLoaded } from './i18n';
 import { renderMoyuReceiptPngDataUrl } from './moyuReceipt';
+import { computeTooltipPosition, normalizePropRectsForStage } from './moyuPropFormat';
 import {
   formatDurationHm,
   formatYuanFromCents,
@@ -13,7 +14,12 @@ import {
   type MoyuMilestoneEvent,
   type MoyuSnapshot,
 } from './moyuTypes';
-import type { MoyuVisualOptions } from './moyuVisualTypes';
+import type {
+  MoyuDeskPropId,
+  MoyuPiggyDisplayState,
+  MoyuPropClientRects,
+  MoyuVisualOptions,
+} from './moyuVisualTypes';
 
 export interface MoyuEngineTarget {
   setMoyuVisualState(opts: MoyuVisualOptions): void;
@@ -21,6 +27,9 @@ export interface MoyuEngineTarget {
   triggerMoyuCoinFx(count?: number): void;
   triggerMoyuFishFx(): void;
   triggerMoyuCelebrateFx(): void;
+  setMoyuPropHover?(prop: MoyuDeskPropId | null): void;
+  triggerMoyuPropTap?(prop: MoyuDeskPropId): void;
+  getMoyuPropClientRects?(): MoyuPropClientRects;
 }
 
 export interface MoyuHost {
@@ -28,11 +37,15 @@ export interface MoyuHost {
   isSuppressed: () => boolean;
   onShowToast?: (text: string) => void;
   onWin7OverlayChange?: () => void;
+  /** Open the control panel on the salary form (used by clicking the unset piggy bank). */
+  openSalarySettings?: () => void;
 }
 
 export interface MoyuController {
   syncEngineProps(): void;
   syncHudBounds(): void;
+  setHoveredProp(prop: MoyuDeskPropId | null): void;
+  handlePropClick(prop: MoyuDeskPropId): void;
   getHudRect(): DOMRect | null;
   getReportRect(): DOMRect | null;
   isBossConcealed(): boolean;
@@ -40,16 +53,7 @@ export interface MoyuController {
 }
 
 export async function initMoyuController(host: MoyuHost): Promise<MoyuController> {
-  const hudEl = document.getElementById('moyu-hud') as HTMLDivElement | null;
-  const hudPopEl = document.getElementById('moyu-hud-pop') as HTMLDivElement | null;
-  const hudAmountEl = document.getElementById('moyu-hud-amount') as HTMLSpanElement | null;
-  const hudSubEl = document.getElementById('moyu-hud-sub') as HTMLSpanElement | null;
-  const hudBarEl = document.getElementById('moyu-hud-bar') as HTMLSpanElement | null;
-  const hudBarWorkEl = document.getElementById('moyu-hud-bar-work') as HTMLSpanElement | null;
-  const hudBarFishEl = document.getElementById('moyu-hud-bar-fish') as HTMLSpanElement | null;
-  const btnToggleEl = document.getElementById('btn-moyu-toggle') as HTMLButtonElement | null;
-  const btnReportEl = document.getElementById('btn-moyu-report') as HTMLButtonElement | null;
-  const btnBossEl = document.getElementById('btn-moyu-boss') as HTMLButtonElement | null;
+  const tooltipEl = document.getElementById('moyu-prop-tooltip') as HTMLDivElement | null;
 
   const modalEl = document.getElementById('moyu-report-modal') as HTMLDivElement | null;
   const cardEl = document.getElementById('moyu-receipt-card') as HTMLDivElement | null;
@@ -76,149 +80,178 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   let currentReport: MoyuDailyReport | null = null;
   let prevFishing: boolean | null = null;
   let prevBossConcealed = false;
-  let milestonePopTimer: number | null = null;
+  let milestoneFlashText: string | null = null;
+  let milestoneFlashTimer: number | null = null;
+  let hoveredProp: MoyuDeskPropId | null = null;
   let lastSentBoundsKey = '';
 
   const petStageEl = document.getElementById('pet-stage');
+  const isPreviewEmbed = (): boolean =>
+    document.documentElement.classList.contains('pet-preview-embed');
 
   const isReportOpen = (): boolean => Boolean(modalEl && !modalEl.classList.contains('hidden'));
 
+  const buildPiggyDisplayState = (
+    snap: MoyuSnapshot | null,
+    visible: boolean,
+  ): MoyuPiggyDisplayState => ({
+    visible,
+    hasSalary: Boolean(snap && snap.settings.annualSalaryCents > 0),
+    isFishing: Boolean(snap?.isFishing),
+    inPaidWindow: Boolean(snap?.inPaidWindow),
+    earnedTotalCents: snap?.earnedTotalCents ?? 0,
+    fishEarnedCents: snap?.fishEarnedCents ?? 0,
+    progressWorkPct: snap?.progressWorkPct ?? 0,
+    progressFishPct: snap?.progressFishPct ?? 0,
+    setupLabel: t('moyu.piggy_setup_short'),
+    milestoneFlashText,
+  });
+
+  const renderTooltip = (): void => {
+    if (!tooltipEl) return;
+    const snap = currentSnap;
+    if (
+      hoveredProp === null ||
+      isPreviewEmbed() ||
+      host.isSuppressed() ||
+      isReportOpen() ||
+      !snap ||
+      snap.bossConcealed
+    ) {
+      tooltipEl.classList.add('hidden');
+      return;
+    }
+
+    const rects = host.getActiveEngine()?.getMoyuPropClientRects?.();
+    const propRect = hoveredProp === 'piggy' ? rects?.piggy : rects?.coffee;
+    if (!propRect || propRect.width < 4 || propRect.height < 4) {
+      tooltipEl.classList.add('hidden');
+      return;
+    }
+
+    let tipText = '';
+    if (hoveredProp === 'coffee') {
+      tipText = snap.isFishing ? t('moyu.prop_coffee_stop_tip') : t('moyu.prop_coffee_start_tip');
+    } else if (snap.settings.annualSalaryCents <= 0) {
+      tipText = t('moyu.prop_piggy_setup_tip');
+    } else if (snap.isFishing) {
+      tipText = t('moyu.prop_piggy_tip_fishing', {
+        fish: formatYuanFromCents(snap.fishEarnedCents),
+        total: formatYuanFromCents(snap.earnedTotalCents),
+      });
+    } else if (snap.fishSeconds > 0) {
+      tipText = t('moyu.prop_piggy_tip_with_fish', {
+        total: formatYuanFromCents(snap.earnedTotalCents),
+        fish: formatYuanFromCents(snap.fishEarnedCents),
+      });
+    } else {
+      tipText = t('moyu.prop_piggy_tip', {
+        total: formatYuanFromCents(snap.earnedTotalCents),
+      });
+    }
+
+    tooltipEl.textContent = tipText;
+    tooltipEl.classList.toggle('is-fishing', snap.isFishing);
+    tooltipEl.classList.remove('hidden');
+
+    const tipW = tooltipEl.offsetWidth || 120;
+    const tipH = tooltipEl.offsetHeight || 22;
+    const pos = computeTooltipPosition(
+      propRect,
+      tipW,
+      tipH,
+      window.innerWidth || 420,
+      window.innerHeight || 440,
+      8,
+    );
+    tooltipEl.style.left = `${pos.left}px`;
+    tooltipEl.style.top = `${pos.top}px`;
+  };
+
   const syncHudBounds = (): void => {
-    if (!hudEl || hudEl.classList.contains('hidden') || host.isSuppressed() || currentSnap?.bossConcealed) {
-      if (lastSentBoundsKey !== 'null') {
-        lastSentBoundsKey = 'null';
-        void invoke('set_moyu_hud_bounds', { bounds: null }).catch(() => {});
+    if (
+      !currentSnap ||
+      currentSnap.bossConcealed ||
+      host.isSuppressed() ||
+      isReportOpen() ||
+      isPreviewEmbed()
+    ) {
+      if (lastSentBoundsKey !== '') {
+        lastSentBoundsKey = '';
+        void invoke('set_moyu_hud_bounds', { rects: [] }).catch(() => {});
       }
+      renderTooltip();
       return;
     }
 
-    const r = hudEl.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4) {
-      if (lastSentBoundsKey !== 'null') {
-        lastSentBoundsKey = 'null';
-        void invoke('set_moyu_hud_bounds', { bounds: null }).catch(() => {});
+    const rects = host.getActiveEngine()?.getMoyuPropClientRects?.();
+    if (!rects) {
+      if (lastSentBoundsKey !== '') {
+        lastSentBoundsKey = '';
+        void invoke('set_moyu_hud_bounds', { rects: [] }).catch(() => {});
       }
+      renderTooltip();
       return;
     }
 
-    const stageRect = petStageEl?.getBoundingClientRect();
-    const baseLeft = stageRect && stageRect.width >= 4 ? stageRect.left : 0;
-    const baseTop = stageRect && stageRect.height >= 4 ? stageRect.top : 0;
-    const baseW = stageRect && stageRect.width >= 4 ? stageRect.width : Math.max(1, window.innerWidth);
-    const baseH = stageRect && stageRect.height >= 4 ? stageRect.height : Math.max(1, window.innerHeight);
-
-    const bounds: [number, number, number, number] = [
-      (r.left - baseLeft) / baseW,
-      (r.top - baseTop) / baseH,
-      (r.right - baseLeft) / baseW,
-      (r.bottom - baseTop) / baseH,
-    ];
-    const key = bounds.map((v) => v.toFixed(4)).join(',');
-    if (key === lastSentBoundsKey) return;
-    lastSentBoundsKey = key;
-    void invoke('set_moyu_hud_bounds', { bounds }).catch(() => {});
+    const rawStage = petStageEl?.getBoundingClientRect();
+    const stageRect =
+      rawStage && rawStage.width >= 4 && rawStage.height >= 4
+        ? rawStage
+        : {
+            left: 0,
+            top: 0,
+            right: Math.max(1, window.innerWidth),
+            bottom: Math.max(1, window.innerHeight),
+            width: Math.max(1, window.innerWidth),
+            height: Math.max(1, window.innerHeight),
+          };
+    const normalized = normalizePropRectsForStage(rects, stageRect, 4);
+    const key = normalized.map((r) => r.map((v) => v.toFixed(4)).join(',')).join(';');
+    if (key !== lastSentBoundsKey) {
+      lastSentBoundsKey = key;
+      void invoke('set_moyu_hud_bounds', { rects: normalized }).catch(() => {});
+    }
+    renderTooltip();
   };
 
   const syncEngineProps = (): void => {
     const eng = host.getActiveEngine();
     if (!eng) return;
     const snap = currentSnap;
+    const embed = isPreviewEmbed();
     if (!snap || snap.bossConcealed) {
+      hoveredProp = null;
+      tooltipEl?.classList.add('hidden');
       eng.setMoyuVisualState({
         active: false,
         forcedIdle: false,
         sleepMask: false,
         coffeeCup: false,
+        coffeeSteaming: false,
+        piggyBank: buildPiggyDisplayState(null, false),
         collarTagOverride: false,
         instant: Boolean(snap?.bossConcealed),
       });
+      syncHudBounds();
       return;
     }
+
     const fishing = snap.isFishing;
+    const suppressed = host.isSuppressed();
+    const showPiggy = !embed && !suppressed && snap.settings.hudVisible;
+    const showCoffee = !suppressed && snap.settings.propCoffeeCup && (!embed || fishing);
+
     eng.setMoyuVisualState({
       active: fishing,
       forcedIdle: fishing,
       sleepMask: fishing && snap.settings.propSleepMask,
-      coffeeCup: fishing && snap.settings.propCoffeeCup,
+      coffeeCup: showCoffee,
+      coffeeSteaming: fishing,
+      piggyBank: buildPiggyDisplayState(snap, showPiggy),
       collarTagOverride: fishing && snap.settings.propCollarTagSync,
       collarText: t('moyu.collar_tag_text'),
     });
-  };
-
-  const renderHud = (): void => {
-    if (!hudEl) return;
-    const snap = currentSnap;
-    const shouldHide =
-      !snap ||
-      snap.bossConcealed ||
-      !snap.settings.hudVisible ||
-      host.isSuppressed();
-
-    hudEl.classList.toggle('boss-concealed', Boolean(snap?.bossConcealed));
-    hudEl.classList.toggle('hidden', shouldHide);
-
-    if (shouldHide || !snap) {
-      syncHudBounds();
-      host.onWin7OverlayChange?.();
-      return;
-    }
-
-    hudEl.classList.toggle('is-fishing', snap.isFishing);
-    hudEl.classList.toggle('in-window', snap.inPaidWindow && !snap.isFishing);
-
-    const hasSalary = snap.settings.annualSalaryCents > 0;
-    if (hudAmountEl) {
-      if (!hasSalary) {
-        hudAmountEl.textContent = `🐟 ${t('moyu.hud_setup_hint')}`;
-      } else if (snap.isFishing) {
-        hudAmountEl.textContent = t('moyu.hud_fish_haul', {
-          amount: formatYuanFromCents(snap.fishEarnedCents),
-        });
-      } else {
-        hudAmountEl.textContent = t('moyu.hud_total_earned', {
-          amount: formatYuanFromCents(snap.earnedTotalCents),
-        });
-      }
-    }
-
-    if (hudSubEl) {
-      if (!hasSalary) {
-        hudSubEl.classList.add('hidden');
-      } else if (snap.isFishing) {
-        hudSubEl.classList.remove('hidden');
-        hudSubEl.textContent = `/ ¥${formatYuanFromCents(snap.earnedTotalCents)}`;
-      } else if (snap.fishSeconds > 0) {
-        hudSubEl.classList.remove('hidden');
-        hudSubEl.textContent = `🐟 ¥${formatYuanFromCents(snap.fishEarnedCents)}`;
-      } else {
-        hudSubEl.classList.add('hidden');
-      }
-    }
-
-    if (hudBarEl && hudBarWorkEl && hudBarFishEl) {
-      hudBarEl.classList.toggle('hidden', !hasSalary);
-      const workPct = Math.max(0, Math.min(100, snap.progressWorkPct));
-      const fishPct = Math.max(0, Math.min(100 - workPct, snap.progressFishPct));
-      hudBarWorkEl.style.width = `${workPct.toFixed(1)}%`;
-      hudBarFishEl.style.width = `${fishPct.toFixed(1)}%`;
-    }
-
-    if (btnToggleEl) {
-      btnToggleEl.textContent = snap.isFishing ? '⌨️' : '🐟';
-      const toggleLabel = snap.isFishing ? t('moyu.btn_back_work') : t('moyu.btn_start_fish');
-      btnToggleEl.title = toggleLabel;
-      btnToggleEl.setAttribute('aria-label', toggleLabel);
-    }
-    if (btnReportEl) {
-      const reportLabel = t('moyu.btn_open_report');
-      btnReportEl.title = reportLabel;
-      btnReportEl.setAttribute('aria-label', reportLabel);
-    }
-    if (btnBossEl) {
-      const bossLabel = t('moyu.btn_boss_hide');
-      btnBossEl.title = bossLabel;
-      btnBossEl.setAttribute('aria-label', bossLabel);
-    }
 
     requestAnimationFrame(() => {
       syncHudBounds();
@@ -250,10 +283,11 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       ratioEl.textContent = `${report.fishRatioPct.toFixed(1)}%`;
     }
     if (unloggedRowEl && unloggedEl) {
-      const showUnlogged = report.unloggedSeconds > 0;
-      unloggedRowEl.classList.toggle('hidden', !showUnlogged);
-      if (showUnlogged) {
+      if (report.unloggedSeconds > 60) {
+        unloggedRowEl.classList.remove('hidden');
         unloggedEl.textContent = formatDurationHm(report.unloggedSeconds);
+      } else {
+        unloggedRowEl.classList.add('hidden');
       }
     }
     if (badgeEl) {
@@ -273,6 +307,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     modalEl.classList.add('hidden');
     statusEl?.classList.add('hidden');
     void invoke('set_moyu_report_open', { open: false }).catch(() => {});
+    syncHudBounds();
     host.onWin7OverlayChange?.();
   };
 
@@ -319,27 +354,30 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
     modalEl.classList.remove('boss-concealed', 'hidden');
     statusEl?.classList.add('hidden');
+    hoveredProp = null;
+    renderTooltip();
     void invoke('set_moyu_report_open', { open: true }).catch(() => {});
     if (currentSnap?.settings.sfxEnabled ?? true) {
       catAudio.playMoyuStamp();
     }
-    renderHud();
+    syncHudBounds();
     host.onWin7OverlayChange?.();
   };
 
   const concealImmediately = (): void => {
-    if (milestonePopTimer !== null) {
-      window.clearTimeout(milestonePopTimer);
-      milestonePopTimer = null;
+    if (milestoneFlashTimer !== null) {
+      window.clearTimeout(milestoneFlashTimer);
+      milestoneFlashTimer = null;
     }
-    if (hudPopEl) hudPopEl.classList.add('hidden');
-    if (hudEl) hudEl.classList.add('boss-concealed', 'hidden');
+    milestoneFlashText = null;
+    hoveredProp = null;
+    tooltipEl?.classList.add('hidden');
     if (modalEl) modalEl.classList.add('boss-concealed', 'hidden');
     statusEl?.classList.add('hidden');
 
     catAudio.stopAllMoyuAudio();
-    lastSentBoundsKey = 'null';
-    void invoke('set_moyu_hud_bounds', { bounds: null }).catch(() => {});
+    lastSentBoundsKey = '';
+    void invoke('set_moyu_hud_bounds', { rects: [] }).catch(() => {});
     void invoke('set_moyu_report_open', { open: false }).catch(() => {});
 
     host.getActiveEngine()?.setMoyuVisualState({
@@ -347,6 +385,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       forcedIdle: false,
       sleepMask: false,
       coffeeCup: false,
+      coffeeSteaming: false,
+      piggyBank: buildPiggyDisplayState(null, false),
       collarTagOverride: false,
       instant: true,
     });
@@ -379,36 +419,35 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     prevFishing = next.isFishing;
     prevBossConcealed = next.bossConcealed;
     syncEngineProps();
-    renderHud();
   };
 
-  // Block pet drag/tap events underneath HUD & modal
-  const blockPetPointer = (el: HTMLElement | null): void => {
-    if (!el) return;
-    el.addEventListener('mousedown', (e) => e.stopPropagation());
-    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const setHoveredProp = (prop: MoyuDeskPropId | null): void => {
+    if (hoveredProp === prop) return;
+    hoveredProp = prop;
+    renderTooltip();
+    host.onWin7OverlayChange?.();
   };
-  blockPetPointer(hudEl);
-  blockPetPointer(cardEl);
 
-  btnToggleEl?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    void invoke<MoyuSnapshot>('toggle_moyu_mode', { source: 'hud' })
-      .then((snap) => applySnapshot(snap))
-      .catch(() => {});
-  });
+  const handlePropClick = (prop: MoyuDeskPropId): void => {
+    host.getActiveEngine()?.triggerMoyuPropTap?.(prop);
+    if (prop === 'coffee') {
+      void invoke<MoyuSnapshot>('toggle_moyu_mode', { source: 'desk_coffee' })
+        .then((snap) => applySnapshot(snap))
+        .catch(() => {});
+      return;
+    }
+    if (!currentSnap || currentSnap.settings.annualSalaryCents <= 0) {
+      host.openSalarySettings?.();
+    } else {
+      void openReportModal();
+    }
+  };
 
-  btnReportEl?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    void openReportModal();
-  });
-
-  btnBossEl?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    void invoke<MoyuSnapshot>('trigger_moyu_boss_key')
-      .then((snap) => applySnapshot(snap))
-      .catch(() => {});
-  });
+  // Block pet drag/tap events underneath the modal card
+  if (cardEl) {
+    cardEl.addEventListener('mousedown', (e) => e.stopPropagation());
+    cardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
 
   btnCloseTopEl?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -481,15 +520,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     }
   });
 
-  if (typeof ResizeObserver !== 'undefined' && hudEl) {
-    const ro = new ResizeObserver(() => {
-      syncHudBounds();
-    });
-    ro.observe(hudEl);
-  }
-
   onLocaleLoaded(() => {
-    renderHud();
     syncEngineProps();
     if (currentReport) {
       renderReportCard(currentReport);
@@ -526,7 +557,6 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     } else if (currentSnap) {
       currentSnap = { ...currentSnap, bossConcealed: false };
       prevBossConcealed = false;
-      renderHud();
       syncEngineProps();
     }
   });
@@ -537,17 +567,16 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     if (currentSnap?.settings.sfxEnabled && currentSnap?.settings.sfxMilestoneEnabled) {
       catAudio.playMoyuMilestone();
     }
-    if (hudPopEl && hudEl && !hudEl.classList.contains('hidden')) {
-      hudPopEl.textContent = t('moyu.hud_milestone_pop', { yuan: ev.payload.yuan });
-      hudPopEl.classList.remove('hidden');
-      if (milestonePopTimer !== null) {
-        window.clearTimeout(milestonePopTimer);
-      }
-      milestonePopTimer = window.setTimeout(() => {
-        hudPopEl.classList.add('hidden');
-        milestonePopTimer = null;
-      }, 2200);
+    milestoneFlashText = `+¥${ev.payload.yuan}`;
+    if (milestoneFlashTimer !== null) {
+      window.clearTimeout(milestoneFlashTimer);
     }
+    milestoneFlashTimer = window.setTimeout(() => {
+      milestoneFlashText = null;
+      milestoneFlashTimer = null;
+      syncEngineProps();
+    }, 2000);
+    syncEngineProps();
   });
 
   await listen<MoyuDailyReport>('kuro-moyu-day-complete', (ev) => {
@@ -563,8 +592,12 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   return {
     syncEngineProps,
     syncHudBounds,
+    setHoveredProp,
+    handlePropClick,
     getHudRect: () =>
-      hudEl && !hudEl.classList.contains('hidden') ? hudEl.getBoundingClientRect() : null,
+      tooltipEl && !tooltipEl.classList.contains('hidden')
+        ? tooltipEl.getBoundingClientRect()
+        : null,
     getReportRect: () =>
       isReportOpen() && cardEl ? cardEl.getBoundingClientRect() : null,
     isBossConcealed: () => Boolean(currentSnap?.bossConcealed),

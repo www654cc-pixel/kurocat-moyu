@@ -36,7 +36,12 @@ import {
 } from './keyboard3d';
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
-import type { MoyuVisualOptions } from './moyuVisualTypes';
+import type {
+  MoyuDeskPropId,
+  MoyuPiggyDisplayState,
+  MoyuPropClientRects,
+  MoyuVisualOptions,
+} from './moyuVisualTypes';
 import {
   createStudioToyMaterial,
   STUDIO_KEY_DIR,
@@ -1438,16 +1443,28 @@ export class KuroCatEngine3D {
   });
   private readonly sHeadset = new Spring1D(0, 5.4, 0.70);
   private headsetOn = false;
+  public onCameraBoundsChanged: (() => void) | null = null;
   private readonly sleepMaskGroup = new THREE.Group();
   private sleepMaskAmt = 0;
   private coffeeCupAmt = 0;
+  private coffeeSteamAmt = 0;
+  private piggyBankAmt = 0;
   private moyuWantSleepMask = false;
   private moyuWantCoffeeCup = false;
+  private moyuWantCoffeeSteaming = false;
+  private moyuPiggyState: MoyuPiggyDisplayState | null = null;
+  private moyuHoveredProp: MoyuDeskPropId | null = null;
+  private piggyHoverAmt = 0;
+  private coffeeHoverAmt = 0;
+  private readonly sPiggyBounce = new Spring1D(0, 5.8, 0.42);
+  private readonly sCoffeeBounce = new Spring1D(0, 5.8, 0.44);
+  private lastMoyuPropsVisKey = '';
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
   private moyuForcedIdle = false;
   private nextMoyuSteamAt = 0;
   private readonly tmpCoffeeTop = new THREE.Vector3();
+  private readonly tmpPiggySlot = new THREE.Vector3();
   private readonly moyuFxList: MoyuFx3D[] = [];
   private userNameTagConfig: CatNameTagConfig;
   private readonly collarGroup = new THREE.Group();
@@ -3708,6 +3725,14 @@ export class KuroCatEngine3D {
     const moyuPropSettling =
       (this.sleepMaskAmt > 0.005 && this.sleepMaskAmt < 0.995) ||
       (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
+      (this.coffeeSteamAmt > 0.005 && this.coffeeSteamAmt < 0.995) ||
+      (this.piggyBankAmt > 0.005 && this.piggyBankAmt < 0.995) ||
+      (this.piggyHoverAmt > 0.005 && this.piggyHoverAmt < 0.995) ||
+      (this.coffeeHoverAmt > 0.005 && this.coffeeHoverAmt < 0.995) ||
+      Math.abs(this.sPiggyBounce.x) > 0.01 ||
+      Math.abs(this.sPiggyBounce.v) > 0.02 ||
+      Math.abs(this.sCoffeeBounce.x) > 0.01 ||
+      Math.abs(this.sCoffeeBounce.v) > 0.02 ||
       this.moyuFxList.length > 0;
     const headsetSettling =
       moyuPropSettling ||
@@ -4264,7 +4289,10 @@ export class KuroCatEngine3D {
     const active = Boolean(opts.active);
     const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
     this.moyuWantSleepMask = active ? opts.sleepMask ?? true : (opts.sleepMask ?? false);
-    this.moyuWantCoffeeCup = active ? opts.coffeeCup ?? true : (opts.coffeeCup ?? false);
+    this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
+    this.moyuWantCoffeeSteaming =
+      opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
+    this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
       this.moyuCollarText = opts.collarText.trim();
@@ -4278,10 +4306,18 @@ export class KuroCatEngine3D {
     if (opts.instant && !active) {
       this.sleepMaskAmt = 0;
       this.coffeeCupAmt = 0;
+      this.coffeeSteamAmt = 0;
+      this.piggyBankAmt = 0;
+      this.piggyHoverAmt = 0;
+      this.coffeeHoverAmt = 0;
+      this.moyuHoveredProp = null;
+      this.sPiggyBounce.set(0);
+      this.sCoffeeBounce.set(0);
       this.sleepAmt = 0;
       this.asleep = false;
       this.sleepMaskGroup.visible = false;
-      this.desk.setCoffeeCupScale(0);
+      this.desk.setCoffeeCupState(0, 0, 0, 0);
+      this.desk.setPiggyBankState(0, null, false, 0, 0);
       this.clearMoyuFxSprites();
     } else if (isDaFeiYu) {
       this.sleepMaskAmt = 0;
@@ -4290,6 +4326,42 @@ export class KuroCatEngine3D {
 
     this.applyEffectiveNameTag3D();
     this.wakeRendering();
+  }
+
+  public setMoyuPropHover(prop: MoyuDeskPropId | null): void {
+    if (this.moyuHoveredProp === prop) return;
+    this.moyuHoveredProp = prop;
+    this.wakeRendering();
+  }
+
+  public triggerMoyuPropTap(prop: MoyuDeskPropId): void {
+    if (prop === 'piggy') {
+      this.sPiggyBounce.kick(-7.5);
+    } else {
+      this.sCoffeeBounce.kick(7.0);
+    }
+    this.wakeRendering();
+  }
+
+  public hitTestMoyuPropAtClientPoint(clientX: number, clientY: number): MoyuDeskPropId | null {
+    if (this.privacyMode || this.peekAmt > 0.35 || this.isDragging || this.isHandoverActive()) {
+      return null;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return null;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
+    this.camera.updateMatrixWorld(false);
+    this.raycaster.setFromCamera(this.tmpVec2.set(nx, ny), this.camera);
+    return this.desk.hitTestMoyuProp(this.raycaster);
+  }
+
+  public getMoyuPropClientRects(): MoyuPropClientRects {
+    if (this.privacyMode || this.peekAmt > 0.35 || this.isHandoverActive()) {
+      return { piggy: null, coffee: null };
+    }
+    this.camera.updateMatrixWorld(false);
+    return this.desk.getMoyuPropClientRects(this.camera, this.canvas.getBoundingClientRect());
   }
 
   public setMoyuForcedIdle(enabled: boolean): void {
@@ -4344,10 +4416,30 @@ export class KuroCatEngine3D {
 
   public triggerMoyuCoinFx(count = 2): void {
     if (this.privacyMode) return;
+    const n = clamp(Math.round(count), 1, 6);
+    if (this.piggyBankAmt > 0.45 && this.desk.isPiggyBankVisible()) {
+      this.desk.getPiggyCoinSlotWorld(this.tmpPiggySlot);
+      for (let i = 0; i < n; i++) {
+        const spread = n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.18;
+        this.spawnMoyuFx(
+          'coin',
+          new THREE.Vector3(
+            this.tmpPiggySlot.x + spread,
+            this.tmpPiggySlot.y + 0.46 + i * 0.06,
+            this.tmpPiggySlot.z + 0.02,
+          ),
+          new THREE.Vector3(-spread * 0.12, -0.22 - Math.random() * 0.12, 0),
+          0.62,
+          0.23,
+        );
+      }
+      this.sPiggyBounce.kick(-9.5);
+      this.wakeRendering();
+      return;
+    }
     const hx = this.catRoot.position.x + this.headMount.position.x;
     const hy = this.catRoot.position.y + this.headMount.position.y + 0.44;
     const hz = this.catRoot.position.z + this.headMount.position.z + 0.36;
-    const n = clamp(Math.round(count), 1, 6);
     for (let i = 0; i < n; i++) {
       const spread = n === 1 ? 0 : ((i / (n - 1)) - 0.5) * 0.55;
       this.spawnMoyuFx(
@@ -4363,6 +4455,26 @@ export class KuroCatEngine3D {
 
   public triggerMoyuFishFx(): void {
     if (this.privacyMode) return;
+    if (this.coffeeCupAmt > 0.45 && this.desk.isCoffeeCupVisible()) {
+      this.desk.getCoffeeCupTopWorld(this.tmpCoffeeTop);
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? -1 : 1;
+        this.spawnMoyuFx(
+          'fish',
+          new THREE.Vector3(
+            this.tmpCoffeeTop.x + side * 0.05,
+            this.tmpCoffeeTop.y + 0.04,
+            this.tmpCoffeeTop.z + 0.02,
+          ),
+          new THREE.Vector3(side * 0.26, 0.98 + Math.random() * 0.20, 0.04),
+          1.25,
+          0.28,
+        );
+      }
+      this.sCoffeeBounce.kick(8.0);
+      this.wakeRendering();
+      return;
+    }
     const hx = this.catRoot.position.x + this.headMount.position.x;
     const hy = this.catRoot.position.y + this.headMount.position.y + 0.38;
     const hz = this.catRoot.position.z + this.headMount.position.z + 0.38;
@@ -4421,9 +4533,44 @@ export class KuroCatEngine3D {
     const wantCoffee = this.moyuWantCoffeeCup && !this.privacyMode ? 1 : 0;
     this.coffeeCupAmt += (wantCoffee - this.coffeeCupAmt) * approach(wantCoffee ? 6.0 : 8.0, dt);
     if (this.coffeeCupAmt < 0.003 && !wantCoffee) this.coffeeCupAmt = 0;
-    this.desk.setCoffeeCupScale(this.coffeeCupAmt);
 
-    if (this.coffeeCupAmt > 0.72 && t >= this.nextMoyuSteamAt) {
+    const wantSteam =
+      this.moyuWantCoffeeCup && this.moyuWantCoffeeSteaming && !this.privacyMode ? 1 : 0;
+    this.coffeeSteamAmt += (wantSteam - this.coffeeSteamAmt) * approach(wantSteam ? 5.5 : 8.0, dt);
+    if (this.coffeeSteamAmt < 0.003 && !wantSteam) this.coffeeSteamAmt = 0;
+
+    const wantPiggy = this.moyuPiggyState?.visible && !this.privacyMode ? 1 : 0;
+    this.piggyBankAmt += (wantPiggy - this.piggyBankAmt) * approach(wantPiggy ? 6.0 : 8.5, dt);
+    if (this.piggyBankAmt < 0.003 && !wantPiggy) this.piggyBankAmt = 0;
+
+    const wantPiggyHover = this.moyuHoveredProp === 'piggy' && wantPiggy > 0 ? 1 : 0;
+    this.piggyHoverAmt += (wantPiggyHover - this.piggyHoverAmt) * approach(14, dt);
+    if (this.piggyHoverAmt < 0.003 && !wantPiggyHover) this.piggyHoverAmt = 0;
+
+    const wantCoffeeHover = this.moyuHoveredProp === 'coffee' && wantCoffee > 0 ? 1 : 0;
+    this.coffeeHoverAmt += (wantCoffeeHover - this.coffeeHoverAmt) * approach(14, dt);
+    if (this.coffeeHoverAmt < 0.003 && !wantCoffeeHover) this.coffeeHoverAmt = 0;
+
+    const piggyBounce = this.sPiggyBounce.step(0, dt);
+    const coffeeBounce = this.sCoffeeBounce.step(0, dt);
+    const compact = (this.canvas.parentElement?.clientWidth ?? 420) < 250;
+
+    this.desk.setCoffeeCupState(this.coffeeCupAmt, this.coffeeSteamAmt, this.coffeeHoverAmt, coffeeBounce);
+    this.desk.setPiggyBankState(
+      this.piggyBankAmt,
+      this.moyuPiggyState,
+      compact,
+      this.piggyHoverAmt,
+      piggyBounce,
+    );
+
+    const propsVisKey = `${this.desk.isPiggyBankVisible() ? 1 : 0}|${this.desk.isCoffeeCupVisible() ? 1 : 0}`;
+    if (propsVisKey !== this.lastMoyuPropsVisKey) {
+      this.lastMoyuPropsVisKey = propsVisKey;
+      this.onCameraBoundsChanged?.();
+    }
+
+    if (this.coffeeCupAmt > 0.72 && this.coffeeSteamAmt > 0.55 && t >= this.nextMoyuSteamAt) {
       this.nextMoyuSteamAt = t + 0.85 + Math.random() * 0.55;
       this.desk.getCoffeeCupTopWorld(this.tmpCoffeeTop);
       this.spawnMoyuFx(
@@ -4724,6 +4871,7 @@ export class KuroCatEngine3D {
     const next = clamp(scale, 0.2, 2.0);
     if (Math.abs(next - this.renderScale) > 1e-4) {
       this.renderScale = next;
+      this.lastCamKey = '';
       this.wakeRendering();
     }
   }
@@ -6459,10 +6607,11 @@ export class KuroCatEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
+    const stageGeom = this.desktopStage?.geometry;
     const nativeWindowScale = computeNativeWindowScale(
       layoutId,
-      this.canvas.parentElement?.clientWidth ?? 420,
-      this.canvas.parentElement?.clientHeight ?? 440,
+      stageGeom ? stageGeom.baseWidth : (this.canvas.parentElement?.clientWidth ?? 420),
+      stageGeom ? stageGeom.baseHeight : (this.canvas.parentElement?.clientHeight ?? 440),
     );
     const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${nativeWindowScale.toFixed(4)}`;
     if (camKey !== this.lastCamKey) {
@@ -6502,6 +6651,7 @@ export class KuroCatEngine3D {
           this.camera.clearViewOffset();
         }
       }
+      this.onCameraBoundsChanged?.();
     }
 
     // 1.5) "老吴换班" right-to-left 3D cast handover film playback
@@ -7536,6 +7686,18 @@ export class KuroCatEngine3D {
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
       const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
+      if (this.sleepAmt > 0.01 && this.piggyBankAmt > 0.01 && i >= 1 && i <= 3) {
+        const tuck = this.sleepAmt * this.piggyBankAmt;
+        if (i === 1) {
+          pt.x -= 0.10 * tuck;
+        } else if (i === 2) {
+          pt.x -= 0.24 * tuck;
+          pt.z -= 0.04 * tuck;
+        } else {
+          pt.x -= 0.18 * tuck;
+          pt.z -= 0.04 * tuck;
+        }
+      }
       if (this.stretchAmt > 0.01) {
         tmpTail.copy(this.tailStretchPts[i]);
         tmpTail.x += Math.sin(t * 18) * 0.05 * w * this.stretchAmt;

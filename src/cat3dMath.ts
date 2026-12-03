@@ -29,7 +29,7 @@ export function compute3DCameraDistance(params: CameraDistanceParams): number {
     ? params.nativeWindowScale
     : 1;
   const scale = params.nativeWindowScaleHandled
-    ? Math.max(0.05, Math.min(2, rawScale / nativeScale))
+    ? Math.max(0.05, Math.min(1, rawScale / nativeScale))
     : Math.max(0.25, Math.min(2, rawScale));
   return Math.max(base, aspectFit) / scale;
 }

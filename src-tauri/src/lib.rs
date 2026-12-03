@@ -1107,8 +1107,11 @@ pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub menu_open: Arc<AtomicBool>,
     pub menu_anchor_tray: Arc<AtomicBool>,
+    /// Tab the floating panel should land on the next time it is shown.
+    /// Kept in state (not just emitted) so a freshly created `menu.html` window still picks it up.
+    pub menu_pending_tab: Arc<Mutex<Option<String>>>,
     tail_picker_bounds: Arc<Mutex<Option<TailPickerBounds>>>,
-    pub moyu_hud_bounds: Arc<Mutex<Option<[f64; 4]>>>,
+    pub moyu_hud_bounds: Arc<Mutex<Vec<[f64; 4]>>>,
     pub moyu_report_open: Arc<AtomicBool>,
     moyu_report_restore_scale: Arc<Mutex<Option<f64>>>,
     pub menu_creating: Arc<AtomicBool>,
@@ -2307,10 +2310,54 @@ async fn open_context_menu(app: AppHandle) -> Result<(), String> {
     open_context_menu_with_anchor(app, None).await
 }
 
+/// Opens the floating control panel and asks `menu.html` to land on `tab`
+/// (`appearance` | `moyu` | `interact` | `system`).
+///
+/// The request is parked in `AppState::menu_pending_tab` instead of being emitted straight away:
+/// when the panel window has to be created from scratch, an `emit` would race the page load and be
+/// dropped. `menu.html` consumes it through `take_menu_pending_tab` both on boot and on every
+/// `kuro-menu-opened`, so a new window and an already-open window behave the same.
+pub(crate) async fn open_context_menu_tab(app: AppHandle, tab: String) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        *state.menu_pending_tab.lock().unwrap() = Some(tab);
+    }
+    let result = open_context_menu_from_tray(app.clone()).await;
+    if result.is_err() {
+        *app.state::<AppState>().menu_pending_tab.lock().unwrap() = None;
+    }
+    result
+}
+
+#[tauri::command]
+async fn open_context_menu_on_tab(app: AppHandle, tab: String) -> Result<(), String> {
+    open_context_menu_tab(app, tab).await
+}
+
+#[tauri::command]
+fn take_menu_pending_tab(app: AppHandle) -> Option<String> {
+    app.state::<AppState>()
+        .menu_pending_tab
+        .lock()
+        .unwrap()
+        .take()
+}
+
 async fn open_context_menu_with_anchor(
     app: AppHandle,
     tray_anchor: Option<(i32, i32)>,
 ) -> Result<(), String> {
+    // Single funnel for every panel opening (tray icon, pet menu, tray "设置年薪", HUD prompt).
+    // While no salary is configured the panel's default "appearance" tab hides the one field the
+    // user still has to fill in, so land on "moyu" — the same place the native tray's
+    // "设置年薪" item points to. An explicitly requested tab is always kept.
+    if crate::moyu::salary_is_unset() {
+        let state = app.state::<AppState>();
+        let mut pending = state.menu_pending_tab.lock().unwrap();
+        if pending.is_none() {
+            *pending = Some("moyu".to_string());
+        }
+    }
     #[cfg(target_os = "macos")]
     let geom = match tray_anchor {
         Some(_) => Some((0, 0, SIDE_MENU_LOGICAL_W, 608.0, 0u32, 0u32)),
@@ -2788,15 +2835,32 @@ fn set_tail_picker_bounds(state: State<'_, AppState>, bounds: Option<TailPickerB
 }
 
 #[tauri::command]
-fn set_moyu_hud_bounds(state: State<'_, AppState>, bounds: Option<[f64; 4]>) {
-    let valid = bounds.filter(|[x0, y0, x1, y1]| {
-        x0.is_finite()
+fn set_moyu_hud_bounds(
+    state: State<'_, AppState>,
+    bounds: Option<[f64; 4]>,
+    rects: Option<Vec<[f64; 4]>>,
+) {
+    let mut valid = Vec::new();
+    let mut push_if_valid = |r: [f64; 4]| {
+        let [x0, y0, x1, y1] = r;
+        if x0.is_finite()
             && y0.is_finite()
             && x1.is_finite()
             && y1.is_finite()
-            && *x1 > *x0
-            && *y1 > *y0
-    });
+            && x1 > x0
+            && y1 > y0
+            && valid.len() < 4
+        {
+            valid.push(r);
+        }
+    };
+    if let Some(list) = rects {
+        for r in list {
+            push_if_valid(r);
+        }
+    } else if let Some(single) = bounds {
+        push_if_valid(single);
+    }
     *state.moyu_hud_bounds.lock().unwrap() = valid;
 }
 
@@ -6807,11 +6871,10 @@ fn is_over_interactive_silhouette(rx: f64, ry: f64, layout: &str, peek_edge: &st
     (over_cat || over_tail || over_desk, over_cat)
 }
 
-fn moyu_bounds_contains(bounds: Option<[f64; 4]>, rx: f64, ry: f64) -> bool {
-    let Some([x0, y0, x1, y1]) = bounds else {
-        return false;
-    };
-    rx >= x0 && rx <= x1 && ry >= y0 && ry <= y1
+fn moyu_bounds_contains(bounds: &[[f64; 4]], rx: f64, ry: f64) -> bool {
+    bounds
+        .iter()
+        .any(|&[x0, y0, x1, y1]| rx >= x0 && rx <= x1 && ry >= y0 && ry <= y1)
 }
 
 #[cfg(any(not(target_os = "linux"), test))]
@@ -7429,7 +7492,7 @@ fn start_hit_test_loop(
 
             let is_menu = menu_open.load(Ordering::Relaxed);
             let picker_bounds = *tail_picker_bounds.lock().unwrap();
-            let hud_bounds = *moyu_hud_bounds.lock().unwrap();
+            let hud_bounds = moyu_hud_bounds.lock().unwrap().clone();
             let is_moyu_report = moyu_report_open.load(Ordering::Relaxed);
             #[cfg(windows)]
             let is_drag =
@@ -7754,7 +7817,7 @@ fn start_hit_test_loop(
             };
             #[cfg(target_os = "linux")]
             let _ = over_interactive;
-            let over_moyu_ui = inside && (is_moyu_report || moyu_bounds_contains(hud_bounds, rx, ry));
+            let over_moyu_ui = inside && (is_moyu_report || moyu_bounds_contains(&hud_bounds, rx, ry));
             #[cfg(target_os = "linux")]
             let _ = over_moyu_ui;
             // While click-through is locked (and Alt is not held), suppress petting hover so users
@@ -8957,8 +9020,9 @@ pub fn run() {
             settings: settings_arc,
             menu_open,
             menu_anchor_tray: Arc::new(AtomicBool::new(false)),
+            menu_pending_tab: Arc::new(Mutex::new(None)),
             tail_picker_bounds: Arc::new(Mutex::new(None)),
-            moyu_hud_bounds: Arc::new(Mutex::new(None)),
+            moyu_hud_bounds: Arc::new(Mutex::new(Vec::new())),
             moyu_report_open: Arc::new(AtomicBool::new(false)),
             moyu_report_restore_scale: Arc::new(Mutex::new(None)),
             menu_creating,
@@ -9340,6 +9404,8 @@ pub fn run() {
             update_settings,
             set_autostart_mode,
             open_context_menu,
+            open_context_menu_on_tab,
+            take_menu_pending_tab,
             close_context_menu,
             get_pet_runtime_status,
             set_pet_visible_from_menu,
@@ -10052,6 +10118,20 @@ mod side_menu_layout_tests {
             let (w, h) = super::window_dimensions(layout, scale);
             assert!(w >= 336.0 && h >= 440.0, "{layout}: {w}x{h}");
         }
+    }
+
+    #[test]
+    fn moyu_bounds_contains_handles_empty_single_and_dual_prop_rects() {
+        assert!(!super::moyu_bounds_contains(&[], 0.5, 0.5));
+
+        let single = [[0.72, 0.50, 0.94, 0.72]];
+        assert!(super::moyu_bounds_contains(&single, 0.80, 0.60));
+        assert!(!super::moyu_bounds_contains(&single, 0.20, 0.60));
+
+        let dual = [[0.06, 0.55, 0.22, 0.74], [0.74, 0.52, 0.94, 0.72]];
+        assert!(super::moyu_bounds_contains(&dual, 0.14, 0.65));
+        assert!(super::moyu_bounds_contains(&dual, 0.84, 0.62));
+        assert!(!super::moyu_bounds_contains(&dual, 0.50, 0.62));
     }
 
     #[test]

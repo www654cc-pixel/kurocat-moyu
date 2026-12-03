@@ -59,3 +59,53 @@ test('aspect-fit and layout-aware native scale are preserved', () => {
   assert.equal(computeNativeWindowScale('108', 270, 228), 0.5);
   assert.equal(computeNativeWindowScale('macbook', 100, 100), 100 / 440);
 });
+
+test('desktop camera never zooms past native window bounds when renderScale > nativeWindowScale', () => {
+  for (const [renderScale, nativeWindowScale] of [
+    [1.5, 0.56],
+    [1.0, 0.5],
+    [0.56, 246 / 440],
+  ]) {
+    assert.equal(
+      compute3DCameraDistance({
+        baseDistance: 8.1,
+        aspectFitDistance: 4.2,
+        renderScale,
+        nativeWindowScaleHandled: true,
+        nativeWindowScale,
+      }),
+      8.1,
+    );
+    assert.equal(
+      compute3DCameraDistance({
+        baseDistance: 8.1,
+        aspectFitDistance: 12.4,
+        renderScale,
+        nativeWindowScaleHandled: true,
+        nativeWindowScale,
+      }),
+      12.4,
+    );
+  }
+});
+
+test('desktop downward slider preview and minimum-clamped 20% window scale proportionally', () => {
+  const previewOut = compute3DCameraDistance({
+    baseDistance: 8.1,
+    aspectFitDistance: 4.2,
+    renderScale: 0.5,
+    nativeWindowScaleHandled: true,
+    nativeWindowScale: 1.0,
+  });
+  assert.equal(previewOut, 16.2);
+
+  const minWindowScale = computeNativeWindowScale('65', 100, 100);
+  const minDistance = compute3DCameraDistance({
+    baseDistance: 8.1,
+    aspectFitDistance: 4.2,
+    renderScale: 0.2,
+    nativeWindowScaleHandled: true,
+    nativeWindowScale: minWindowScale,
+  });
+  assert.ok(Math.abs(minDistance - 8.1 / (0.2 / (100 / 440))) < 1e-12);
+});

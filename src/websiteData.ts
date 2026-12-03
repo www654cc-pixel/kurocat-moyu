@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.1.0',
-  releaseDate: '2026-12-02',
+  version: '1.2.0',
+  releaseDate: '2026-12-03',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -145,9 +145,20 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.0',
+    date: '2026.12.03',
+    label: '最新版本',
+    items: [
+      '全新桌角实景小物件：3D / 2D 带实时金额屏的存钱罐与可点击冰拿铁咖啡杯，告别顶部遮挡浮窗',
+      '轻点咖啡杯一键切换摸鱼状态，点击存钱罐直接查看今日小票或直达薪资设置',
+      '修复 3D 模式下调大窗口缩放时猫咪被裁切与键盘比例失调的问题，缩放实时预览更顺滑',
+      '系统托盘新增「薪资设置」直达入口，首次上手更省心',
+    ],
+  },
+  {
     version: 'v1.1.0',
     date: '2026.12.02',
-    label: '今日更新',
+    label: '历史版本',
     items: [
       '新增「英短蓝猫」，支持 3D / 2D 双形态与专属鱼牌',
       '移除「大肥鱼」，桌面全员回归 7 款纯正猫咪',

@@ -29,6 +29,12 @@ import {
   type StudioToyMaterial,
   type StudioToyMaterialOptions,
 } from './designerMaterials3d';
+import { PiggyBank3D } from './moyuProps3d';
+import type {
+  MoyuDeskPropId,
+  MoyuPiggyDisplayState,
+  MoyuPropClientRects,
+} from './moyuVisualTypes';
 
 export class Spring1D {
   public x: number;
@@ -838,6 +844,20 @@ export class KeyboardAndMouse3D {
   private readonly coffeeCupGroup = new THREE.Group();
   private readonly coffeeCupHome = new THREE.Vector3(-1.18, 0.015, 0.44);
   private readonly coffeeCupTopLocal = new THREE.Vector3(0, 0.255, 0);
+  private readonly coffeeVisual = new THREE.Group();
+  private readonly coffeeLatteHeart: THREE.Mesh;
+  private readonly coffeeCrema: THREE.Mesh;
+  private readonly coffeeLiquidMat: StudioToyMaterial;
+  private readonly coffeeEmblemMat: StudioToyMaterial;
+  private readonly coffeeHitMesh: THREE.Mesh;
+  private readonly coffeeColorCalm = new THREE.Color('#2b170d');
+  private readonly coffeeColorHot = new THREE.Color('#3d2011');
+  private readonly emblemColorCalm = new THREE.Color('#bfa678');
+  private readonly emblemColorHot = new THREE.Color('#ffd65c');
+  private readonly piggyBank: PiggyBank3D;
+  private readonly piggyBankHome = new THREE.Vector3(1.22, 0.015, 0.36);
+  private readonly tmpPropCorner = new THREE.Vector3();
+  private readonly tmpPropWorld = new THREE.Vector3();
 
   private readonly capSideGeo: THREE.CylinderGeometry;
   private readonly capTopBaseGeo: THREE.PlaneGeometry;
@@ -1816,9 +1836,15 @@ export class KeyboardAndMouse3D {
     );
     cupRim.rotation.x = Math.PI / 2;
     cupRim.position.y = 0.242;
+    this.coffeeLiquidMat = this.mkToyMat({
+      color: '#361c0f',
+      roughness: 0.10,
+      clearcoat: 0.94,
+      rimStrength: 0.24,
+    });
     const cupLiquid = new THREE.Mesh(
       new THREE.CircleGeometry(0.107, 28),
-      this.mkToyMat({ color: '#361c0f', roughness: 0.10, clearcoat: 0.94, rimStrength: 0.24 }),
+      this.coffeeLiquidMat,
     );
     cupLiquid.rotation.x = -Math.PI / 2;
     cupLiquid.position.y = 0.224;
@@ -1835,11 +1861,11 @@ export class KeyboardAndMouse3D {
       rimStrength: 0.14,
       side: THREE.DoubleSide,
     });
-    const cupLatteHeart = new THREE.Mesh(new THREE.ShapeGeometry(heartShape, 12), latteMat);
-    cupLatteHeart.rotation.x = -Math.PI / 2;
-    cupLatteHeart.rotation.z = -0.22;
-    cupLatteHeart.position.set(0.004, 0.2258, 0.004);
-    const cupCrema = new THREE.Mesh(
+    this.coffeeLatteHeart = new THREE.Mesh(new THREE.ShapeGeometry(heartShape, 12), latteMat);
+    this.coffeeLatteHeart.rotation.x = -Math.PI / 2;
+    this.coffeeLatteHeart.rotation.z = -0.22;
+    this.coffeeLatteHeart.position.set(0.004, 0.2258, 0.004);
+    this.coffeeCrema = new THREE.Mesh(
       new THREE.RingGeometry(0.072, 0.098, 22, 1, 0.35, Math.PI * 1.1),
       this.mkToyMat({
         color: '#a36d44',
@@ -1848,8 +1874,8 @@ export class KeyboardAndMouse3D {
         side: THREE.DoubleSide,
       }),
     );
-    cupCrema.rotation.x = -Math.PI / 2;
-    cupCrema.position.y = 0.2252;
+    this.coffeeCrema.rotation.x = -Math.PI / 2;
+    this.coffeeCrema.position.y = 0.2252;
     const cupHandle = new THREE.Mesh(
       new THREE.TorusGeometry(0.064, 0.015, 10, 22, Math.PI * 1.12),
       this.mkToyMat({
@@ -1862,8 +1888,8 @@ export class KeyboardAndMouse3D {
     );
     cupHandle.position.set(-0.112, 0.132, 0);
     cupHandle.rotation.z = Math.PI * 0.44;
-    const mugGoldMat = this.mkToyMat({
-      color: '#edc258',
+    this.coffeeEmblemMat = this.mkToyMat({
+      color: '#bfa678',
       metalness: 0.82,
       roughness: 0.22,
       clearcoat: 0.60,
@@ -1872,32 +1898,66 @@ export class KeyboardAndMouse3D {
     });
     const emblemFish = new THREE.Mesh(
       new THREE.CircleGeometry(0.022, 12),
-      mugGoldMat,
+      this.coffeeEmblemMat,
     );
     emblemFish.scale.set(1.45, 0.82, 1);
     emblemFish.position.set(0.025, 0.132, 0.114);
     emblemFish.rotation.y = 0.22;
     const emblemTail = new THREE.Mesh(
       new THREE.ConeGeometry(0.016, 0.022, 3),
-      mugGoldMat,
+      this.coffeeEmblemMat,
     );
     emblemTail.rotation.z = Math.PI / 2;
     emblemTail.rotation.y = 0.22;
     emblemTail.position.set(-0.008, 0.132, 0.119);
-    const mugVisual = new THREE.Group();
-    mugVisual.rotation.y = 0.26;
-    mugVisual.add(coaster, cupBody, cupBottom, cupRim, cupLiquid, cupLatteHeart, cupCrema, cupHandle, emblemFish, emblemTail);
-    this.coffeeCupGroup.add(mugShadow, mugVisual);
+    this.coffeeVisual.rotation.y = 0.26;
+    this.coffeeVisual.add(
+      coaster,
+      cupBody,
+      cupBottom,
+      cupRim,
+      cupLiquid,
+      this.coffeeLatteHeart,
+      this.coffeeCrema,
+      cupHandle,
+      emblemFish,
+      emblemTail,
+    );
+    this.coffeeHitMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.175, 0.175, 0.28, 12),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+      }),
+    );
+    this.coffeeHitMesh.position.set(0, 0.14, 0);
+    this.coffeeHitMesh.renderOrder = -1;
+    this.coffeeCupGroup.add(mugShadow, this.coffeeVisual, this.coffeeHitMesh);
     this.coffeeCupGroup.position.copy(this.coffeeCupHome);
     this.coffeeCupGroup.scale.setScalar(0);
     this.coffeeCupGroup.visible = false;
     this.deskGroup.add(this.coffeeCupGroup);
+
+    this.piggyBank = new PiggyBank3D((opts) => this.mkToyMat(opts), this.shadowTex);
+    this.piggyBank.group.position.copy(this.piggyBankHome);
+    this.deskGroup.add(this.piggyBank.group);
 
     scene.add(this.deskGroup);
     this.rebuildBoard('65', 'cat');
   }
 
   public setCoffeeCupScale(scale: number): void {
+    this.setCoffeeCupState(scale, scale, 0, 0);
+  }
+
+  public setCoffeeCupState(
+    scale: number,
+    steamingAmt: number,
+    hoverAmt = 0,
+    bounceOffset = 0,
+  ): void {
     const s = Math.max(0, scale);
     if (s <= 0.005) {
       this.coffeeCupGroup.visible = false;
@@ -1907,16 +1967,122 @@ export class KeyboardAndMouse3D {
     this.coffeeCupGroup.visible = true;
     this.coffeeCupGroup.position.copy(this.coffeeCupHome);
     const t = Math.min(1, s);
-    const bounce = t < 1 ? Math.sin(t * Math.PI) * 0.12 : 0;
-    const sy = s * (1 + bounce);
-    const sxz = s * (1 + bounce * 0.65);
+    const pop = t < 1 ? Math.sin(t * Math.PI) * 0.12 : 0;
+    const hoverScale = 1 + hoverAmt * 0.07;
+    const squashY = clamp(1 + bounceOffset * 0.16, 0.78, 1.24);
+    const squashXZ = clamp(1 - bounceOffset * 0.10, 0.85, 1.18);
+    const sy = s * (1 + pop) * hoverScale * squashY;
+    const sxz = s * (1 + pop * 0.65) * hoverScale * squashXZ;
     this.coffeeCupGroup.scale.set(sxz, sy, sxz);
+    this.coffeeVisual.position.y = hoverAmt * 0.022;
+    this.coffeeVisual.rotation.z = hoverAmt * 0.045;
+
+    const hot = clamp(steamingAmt, 0, 1);
+    const showLatte = hot > 0.04;
+    this.coffeeLatteHeart.visible = showLatte;
+    this.coffeeCrema.visible = showLatte;
+    if (showLatte) {
+      const latteScale = 0.35 + 0.65 * hot;
+      this.coffeeLatteHeart.scale.set(latteScale, latteScale, 1);
+      this.coffeeCrema.scale.set(latteScale, latteScale, 1);
+    }
+    this.coffeeLiquidMat.color.copy(this.coffeeColorCalm).lerp(this.coffeeColorHot, hot);
+    this.coffeeEmblemMat.color.copy(this.emblemColorCalm).lerp(this.emblemColorHot, hot);
+    this.coffeeEmblemMat.setEmissive('#f5c451', hot * 0.34 + hoverAmt * 0.18);
   }
 
   public getCoffeeCupTopWorld(out: THREE.Vector3): THREE.Vector3 {
     this.coffeeCupGroup.updateMatrixWorld(true);
     out.copy(this.coffeeCupTopLocal);
     return this.coffeeCupGroup.localToWorld(out);
+  }
+
+  public isCoffeeCupVisible(): boolean {
+    return this.coffeeCupGroup.visible && this.deskGroup.visible;
+  }
+
+  public setPiggyBankState(
+    scale: number,
+    display: MoyuPiggyDisplayState | null,
+    compact: boolean,
+    hoverAmt = 0,
+    bounceOffset = 0,
+  ): void {
+    if (display) {
+      this.piggyBank.updateDisplay(display, compact, hoverAmt);
+    }
+    this.piggyBank.setState(scale, hoverAmt, bounceOffset);
+  }
+
+  public getPiggyCoinSlotWorld(out: THREE.Vector3): THREE.Vector3 {
+    return this.piggyBank.getCoinSlotWorld(out);
+  }
+
+  public isPiggyBankVisible(): boolean {
+    return this.piggyBank.group.visible && this.deskGroup.visible;
+  }
+
+  public hitTestMoyuProp(raycaster: THREE.Raycaster): MoyuDeskPropId | null {
+    if (!this.deskGroup.visible) return null;
+    let bestProp: MoyuDeskPropId | null = null;
+    let bestDist = Infinity;
+    if (this.piggyBank.group.visible) {
+      const hits = raycaster.intersectObjects(this.piggyBank.hitMeshes, false);
+      if (hits.length > 0 && hits[0].distance < bestDist) {
+        bestDist = hits[0].distance;
+        bestProp = 'piggy';
+      }
+    }
+    if (this.coffeeCupGroup.visible) {
+      const hits = raycaster.intersectObject(this.coffeeHitMesh, false);
+      if (hits.length > 0 && hits[0].distance < bestDist) {
+        bestDist = hits[0].distance;
+        bestProp = 'coffee';
+      }
+    }
+    return bestProp;
+  }
+
+  public getMoyuPropClientRects(camera: THREE.Camera, canvasRect: DOMRect): MoyuPropClientRects {
+    if (!this.deskGroup.visible || canvasRect.width < 4 || canvasRect.height < 4) {
+      return { piggy: null, coffee: null };
+    }
+    const piggy = this.piggyBank.projectClientRect(camera, canvasRect);
+    let coffee: DOMRect | null = null;
+    if (this.coffeeCupGroup.visible) {
+      this.coffeeCupGroup.updateMatrixWorld(true);
+      this.coffeeCupGroup.getWorldPosition(this.tmpPropWorld);
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const lx of [-0.17, 0.16]) {
+        for (const ly of [0.0, 0.27]) {
+          for (const lz of [-0.16, 0.16]) {
+            this.tmpPropCorner
+              .set(
+                this.tmpPropWorld.x + lx,
+                this.tmpPropWorld.y + ly,
+                this.tmpPropWorld.z + lz,
+              )
+              .project(camera);
+            if (!Number.isFinite(this.tmpPropCorner.x) || !Number.isFinite(this.tmpPropCorner.y)) {
+              continue;
+            }
+            const cx = canvasRect.left + (this.tmpPropCorner.x * 0.5 + 0.5) * canvasRect.width;
+            const cy = canvasRect.top + (-this.tmpPropCorner.y * 0.5 + 0.5) * canvasRect.height;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+          }
+        }
+      }
+      if (Number.isFinite(minX) && maxX > minX && maxY > minY) {
+        coffee = new DOMRect(minX, minY, maxX - minX, maxY - minY);
+      }
+    }
+    return { piggy, coffee };
   }
 
   private syncDeskVisibility(): void {
@@ -2306,6 +2472,12 @@ export class KeyboardAndMouse3D {
     );
     this.coffeeCupHome.set(this.mouseHome.x - 0.02, 0.015, 0.44);
     this.coffeeCupGroup.position.copy(this.coffeeCupHome);
+    this.piggyBankHome.set(
+      layoutId === '108' ? 1.50 : layoutId === '98' ? 1.36 : 1.22,
+      0.015,
+      0.36,
+    );
+    this.piggyBank.group.position.copy(this.piggyBankHome);
     this.tabletHome.set(
       layoutId === '108' ? -1.56 : layoutId === '98' ? -1.42 : -1.26,
       0.015,
@@ -2926,6 +3098,7 @@ export class KeyboardAndMouse3D {
   }
 
   public dispose(): void {
+    this.piggyBank.dispose();
     this.clickMarker.material.map?.dispose();
     this.deskGroup.traverse((obj: THREE.Object3D) => {
       const mesh = obj as THREE.Mesh;
