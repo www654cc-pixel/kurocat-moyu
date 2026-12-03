@@ -1,9 +1,7 @@
 import './pet.css';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke, listen, getCurrentWindow } from './tauriBridge';
 import {
   DEFAULT_TAIL_KEY_IDS,
   type KeyboardOrientation,
@@ -3162,7 +3160,7 @@ async function bootstrap(): Promise<void> {
 
   // Pure-Wayland / XWayland local pointer fallback: when backend global cursor polling
   // (`kuro-cursor`) is silent for >500ms, keep eye tracking and hover petting responsive via DOM events.
-  if (!isWindowsPlatform() && !isMacPlatform()) {
+  if (!isTauriRuntime || (!isWindowsPlatform() && !isMacPlatform())) {
     window.addEventListener('mousemove', (e) => {
       if (tailPickerOpen || performance.now() - lastBackendCursorAt < 500) return;
       const target = active3d && engine3d ? canvas3d : canvas;

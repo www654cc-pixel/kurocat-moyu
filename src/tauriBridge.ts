@@ -1,0 +1,627 @@
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow as tauriGetCurrentWindow } from '@tauri-apps/api/window';
+import { BUILTIN_WEB_CATS } from './builtinCats';
+import { isMacPlatform } from './i18n';
+import type { MoyuMode, MoyuSettings } from './moyuTypes';
+import {
+  WEB_DEFAULT_MOYU_SETTINGS,
+  buildMoyuDailyReport,
+  buildMoyuSnapshot,
+  createDefaultWebSettings,
+  createMoyuDayRecord,
+  formatLocalDateISO,
+  isInPaidWindow,
+  mapDomCodeToVk,
+  mergeWebSettings,
+  normalizeMoyuSettings,
+  type MoyuDayRecord,
+  type WebAppSettings,
+} from './webRuntimeState';
+
+export const isTauriRuntime =
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+const SETTINGS_STORAGE_KEY = 'moyubox_web_settings_v1';
+const MOYU_SETTINGS_STORAGE_KEY = 'moyubox_web_moyu_settings_v1';
+const MOYU_DAYS_STORAGE_KEY = 'moyubox_web_moyu_days_v1';
+const BROADCAST_CHANNEL_NAME = 'moyubox_web_bridge_v1';
+
+type EventHandler<T = unknown> = (event: Event<T>) => void;
+
+const localListeners = new Map<string, Set<EventHandler>>();
+let broadcastChannel: BroadcastChannel | null = null;
+let bridgeInitialized = false;
+
+let webSettings: WebAppSettings = loadWebSettings();
+let moyuSettings: MoyuSettings = loadMoyuSettings();
+let moyuDays: Record<string, MoyuDayRecord> = loadMoyuDays();
+let moyuMode: MoyuMode = 'working';
+let moyuBossConcealed = false;
+let moyuTickerStarted = false;
+let petVisible = true;
+let pauseGuardActive = false;
+
+function readStorageJson<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageJson(key: string, value: unknown): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function loadWebSettings(): WebAppSettings {
+  const defaults = createDefaultWebSettings(isMacPlatform());
+  const saved = readStorageJson<Partial<WebAppSettings>>(SETTINGS_STORAGE_KEY);
+  return mergeWebSettings(defaults, saved);
+}
+
+function saveWebSettings(next: WebAppSettings): void {
+  webSettings = next;
+  writeStorageJson(SETTINGS_STORAGE_KEY, next);
+}
+
+function loadMoyuSettings(): MoyuSettings {
+  const saved = readStorageJson<Partial<MoyuSettings>>(MOYU_SETTINGS_STORAGE_KEY);
+  return normalizeMoyuSettings(saved, WEB_DEFAULT_MOYU_SETTINGS);
+}
+
+function saveMoyuSettings(next: MoyuSettings): void {
+  moyuSettings = next;
+  writeStorageJson(MOYU_SETTINGS_STORAGE_KEY, next);
+}
+
+function loadMoyuDays(): Record<string, MoyuDayRecord> {
+  const saved = readStorageJson<Record<string, MoyuDayRecord>>(MOYU_DAYS_STORAGE_KEY);
+  return saved && typeof saved === 'object' ? saved : {};
+}
+
+function saveMoyuDays(): void {
+  writeStorageJson(MOYU_DAYS_STORAGE_KEY, moyuDays);
+}
+
+function currentSecOfDay(now: Date = new Date()): number {
+  return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+}
+
+function ensureTodayMoyuRecord(now: Date = new Date()): MoyuDayRecord {
+  const today = formatLocalDateISO(now);
+  let rec = moyuDays[today];
+  if (!rec) {
+    rec = createMoyuDayRecord(today, moyuSettings);
+    moyuDays[today] = rec;
+    saveMoyuDays();
+  }
+  return rec;
+}
+
+function currentMoyuSnapshot(now: Date = new Date()) {
+  const day = ensureTodayMoyuRecord(now);
+  return buildMoyuSnapshot({
+    settings: moyuSettings,
+    day,
+    mode: moyuMode,
+    bossConcealed: moyuBossConcealed,
+    secOfDay: currentSecOfDay(now),
+  });
+}
+
+function dispatchLocalEvent<T>(eventName: string, payload: T): void {
+  const set = localListeners.get(eventName);
+  if (!set || set.size === 0) return;
+  const ev: Event<T> = {
+    event: eventName,
+    id: Math.floor(Math.random() * 1_000_000),
+    payload,
+  };
+  for (const handler of Array.from(set)) {
+    try {
+      handler(ev as Event<unknown>);
+    } catch (err) {
+      console.error(`[web-bridge] event listener failed for "${eventName}":`, err);
+    }
+  }
+}
+
+function emitWebEvent<T>(eventName: string, payload: T, broadcast = true): void {
+  dispatchLocalEvent(eventName, payload);
+  if (broadcast && broadcastChannel) {
+    try {
+      broadcastChannel.postMessage({ eventName, payload });
+    } catch {
+      // Ignore postMessage failures
+    }
+  }
+}
+
+function ensureMoyuTicker(): void {
+  if (moyuTickerStarted || typeof window === 'undefined') return;
+  moyuTickerStarted = true;
+  window.setInterval(() => {
+    if (moyuBossConcealed) return;
+    const now = new Date();
+    const day = ensureTodayMoyuRecord(now);
+    const sec = currentSecOfDay(now);
+    const shouldAccrue =
+      moyuMode !== 'working' || (moyuSettings.annualSalaryCents > 0 && isInPaidWindow(sec, moyuSettings));
+    if (!shouldAccrue) return;
+
+    const prevTotal = day.workSeconds + day.fishSeconds;
+    if (prevTotal >= day.rate.dailyStandardSeconds) return;
+
+    if (moyuMode !== 'working') {
+      day.fishSeconds += 1;
+    } else {
+      day.workSeconds += 1;
+    }
+    if ((day.workSeconds + day.fishSeconds) % 5 === 0) {
+      saveMoyuDays();
+    }
+    emitWebEvent('kuro-moyu-state', currentMoyuSnapshot(now), false);
+  }, 1000);
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+function isUiOverlayTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(
+    target.closest(
+      '#context-menu, #moyu-hud, #moyu-report-modal, #tail-picker-bar, #update-toast, button, input, select, textarea',
+    ),
+  );
+}
+
+function ensureWebBridgeInitialized(): void {
+  if (bridgeInitialized || isTauriRuntime || typeof window === 'undefined') return;
+  bridgeInitialized = true;
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      broadcastChannel.onmessage = (msg) => {
+        const data = msg.data as { eventName?: string; payload?: unknown } | null;
+        if (!data || typeof data.eventName !== 'string') return;
+        if (data.eventName === 'kuro-settings' && data.payload && typeof data.payload === 'object') {
+          webSettings = mergeWebSettings(webSettings, data.payload as Partial<WebAppSettings>);
+        } else if (data.eventName === 'kuro-moyu-state') {
+          moyuSettings = loadMoyuSettings();
+          moyuDays = loadMoyuDays();
+        }
+        dispatchLocalEvent(data.eventName, data.payload);
+      };
+    } catch {
+      broadcastChannel = null;
+    }
+  }
+
+  ensureMoyuTicker();
+
+  // Only install live DOM -> kuro-input/kuro-cursor bridge on the main pet viewport.
+  if (document.getElementById('pet-stage')) {
+    window.addEventListener('keydown', (e) => {
+      if (isEditableTarget(e.target)) return;
+      const vk = mapDomCodeToVk(e.code, e.keyCode);
+      if (vk === null) return;
+      emitWebEvent('kuro-input', { kind: 'keyDown', vk, scan: 0, repeat: e.repeat }, false);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (isEditableTarget(e.target)) return;
+      const vk = mapDomCodeToVk(e.code, e.keyCode);
+      if (vk === null) return;
+      emitWebEvent('kuro-input', { kind: 'keyUp', vk, scan: 0 }, false);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      emitWebEvent(
+        'kuro-input',
+        {
+          kind: 'mouseMove',
+          x: e.clientX,
+          y: e.clientY,
+          nx: Math.max(0, Math.min(1, e.clientX / w)),
+          ny: Math.max(0, Math.min(1, e.clientY / h)),
+        },
+        false,
+      );
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (isUiOverlayTarget(e.target)) return;
+      const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+      emitWebEvent('kuro-input', { kind: 'mouseDown', button }, false);
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (isUiOverlayTarget(e.target)) return;
+      const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+      emitWebEvent('kuro-input', { kind: 'mouseUp', button }, false);
+    });
+
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (isUiOverlayTarget(e.target)) return;
+        const delta = e.deltaY === 0 ? 0 : e.deltaY > 0 ? -1 : 1;
+        if (delta !== 0) {
+          emitWebEvent('kuro-input', { kind: 'mouseWheel', delta }, false);
+        }
+      },
+      { passive: true },
+    );
+  }
+}
+
+function triggerPngDownload(date: string, pngBase64: string): string {
+  const filename = `moyubox-receipt-${date || formatLocalDateISO()}.png`;
+  if (typeof document === 'undefined') return filename;
+  const href = pngBase64.startsWith('data:') ? pngBase64 : `data:image/png;base64,${pngBase64}`;
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  return filename;
+}
+
+async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  ensureWebBridgeInitialized();
+
+  switch (cmd) {
+    case 'get_settings':
+      webSettings = loadWebSettings();
+      return { ...webSettings } as unknown as T;
+
+    case 'update_settings': {
+      const patch = (args?.patch ?? args) as Partial<WebAppSettings> | undefined;
+      const updated = mergeWebSettings(webSettings, patch);
+      saveWebSettings(updated);
+      emitWebEvent('kuro-settings', updated);
+      return { ...updated } as unknown as T;
+    }
+
+    case 'save_tail_picker_selection': {
+      const keyIds = Array.isArray(args?.keyIds) ? (args.keyIds as string[]) : [];
+      const updated = mergeWebSettings(webSettings, {
+        tailKeyIds: keyIds,
+        tailKeyMode: 'custom',
+      });
+      saveWebSettings(updated);
+      emitWebEvent('kuro-settings', updated);
+      return { ...updated } as unknown as T;
+    }
+
+    case 'set_autostart_mode': {
+      const updated = mergeWebSettings(webSettings, {
+        autostart: Boolean(args?.autostart),
+        autostartAdmin: Boolean(args?.autostartAdmin),
+      });
+      saveWebSettings(updated);
+      emitWebEvent('kuro-settings', updated);
+      return { ...updated } as unknown as T;
+    }
+
+    case 'get_cats':
+      return BUILTIN_WEB_CATS.map((c) => ({ ...c })) as unknown as T;
+
+    case 'get_app_version':
+      return '1.0.0' as unknown as T;
+
+    case 'get_resolved_locale': {
+      const loc =
+        (typeof navigator !== 'undefined' && (navigator.languages?.[0] || navigator.language)) ||
+        'zh-CN';
+      return loc as unknown as T;
+    }
+
+    case 'get_admin_status':
+      return { supported: false, elevated: false, linuxWaylandInputHint: false } as unknown as T;
+
+    case 'get_cached_update_info':
+      return null as unknown as T;
+
+    case 'check_for_update':
+      return {
+        currentVersion: '1.0.0',
+        latestVersion: '1.0.0',
+        hasUpdate: false,
+        releaseUrl: 'https://github.com/www654cc-pixel/kurocat-moyu/releases/latest',
+        assetName: null,
+        downloadUrl: null,
+        assetSha256: null,
+        assetSize: null,
+        installKind: 'none',
+        notesSummary: '',
+      } as unknown as T;
+
+    case 'get_pet_runtime_status':
+      return {
+        visible: petVisible,
+        paused: pauseGuardActive,
+        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+      } as unknown as T;
+
+    case 'set_pet_visible_from_menu':
+      petVisible = Boolean(args?.visible);
+      emitWebEvent('kuro-pet-visibility', petVisible);
+      return {
+        visible: petVisible,
+        paused: pauseGuardActive,
+        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+      } as unknown as T;
+
+    case 'toggle_pause_guard_from_menu':
+      pauseGuardActive = !pauseGuardActive;
+      emitWebEvent('kuro-pause-guard', pauseGuardActive);
+      return {
+        visible: petVisible,
+        paused: pauseGuardActive,
+        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+      } as unknown as T;
+
+    case 'get_display_selector_state':
+    case 'select_display_from_menu':
+      return { supported: false, displays: [], activeDisplayId: null } as unknown as T;
+
+    case 'get_pause_hotkey_status':
+      return 'active' as unknown as T;
+
+    case 'is_win7_ulw_mode':
+    case 'get_game_active':
+    case 'get_gpu_eco_active':
+    case 'get_tablet_active':
+    case 'get_gamepad_active':
+    case 'start_pet_drag':
+    case 'wait_linux_drag_end':
+      return false as unknown as T;
+
+    case 'trackpad_unavailable':
+      return true as unknown as T;
+
+    case 'sync_peek_edge_after_drag':
+      return 'none' as unknown as T;
+
+    case 'open_context_menu':
+      // Signal main.ts to mount and show its built-in inline dark-glass context menu
+      return Promise.reject(new Error('web-inline-menu-fallback'));
+
+    case 'close_context_menu':
+      return undefined as unknown as T;
+
+    case 'open_tail_picker_from_menu':
+      emitWebEvent('kuro-open-tail-picker', undefined);
+      return undefined as unknown as T;
+
+    case 'start_treat_feed_from_menu':
+      emitWebEvent('kuro-treat-feed', { action: 'start', flavor: args?.flavor });
+      return undefined as unknown as T;
+
+    case 'record_treat_fed': {
+      const updated = mergeWebSettings(webSettings, {
+        treatFlavor: (args?.flavor as WebAppSettings['treatFlavor']) ?? webSettings.treatFlavor,
+        treatFedCount: (webSettings.treatFedCount ?? 0) + 1,
+      });
+      saveWebSettings(updated);
+      emitWebEvent('kuro-settings', updated);
+      return undefined as unknown as T;
+    }
+
+    case 'trigger_pet_emotion': {
+      const emotion = typeof args?.emotion === 'string' ? args.emotion : 'happy';
+      emitWebEvent('kuro-pet-interaction', { kind: 'emotion', emotion });
+      return undefined as unknown as T;
+    }
+
+    case 'broadcast_pet_interaction':
+      if (args?.payload) {
+        emitWebEvent('kuro-pet-interaction', args.payload);
+      }
+      return undefined as unknown as T;
+
+    case 'preview_scale':
+      if (typeof args?.scale === 'number') {
+        emitWebEvent('kuro-scale-preview', args.scale);
+      }
+      return undefined as unknown as T;
+
+    case 'preview_opacity':
+      if (typeof args?.opacity === 'number') {
+        emitWebEvent('kuro-opacity-preview', args.opacity);
+      }
+      return undefined as unknown as T;
+
+    case 'preview_sound_volume':
+      emitWebEvent('kuro-volume-preview', {
+        volume: args?.volume,
+        muted: args?.muted,
+      });
+      return undefined as unknown as T;
+
+    case 'open_moyu_report_from_menu':
+      emitWebEvent('kuro-moyu-open-report', undefined);
+      return undefined as unknown as T;
+
+    case 'get_moyu_state':
+      return currentMoyuSnapshot() as unknown as T;
+
+    case 'update_moyu_settings': {
+      const patch = (args?.patch ?? args) as Partial<MoyuSettings> | undefined;
+      const next = normalizeMoyuSettings(patch, moyuSettings);
+      saveMoyuSettings(next);
+      const day = ensureTodayMoyuRecord();
+      day.rate = {
+        annualSalaryCents: next.annualSalaryCents,
+        monthlyPaidDaysHundredths: next.monthlyPaidDaysHundredths,
+        dailyStandardSeconds: next.dailyStandardSeconds,
+      };
+      saveMoyuDays();
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'toggle_moyu_mode': {
+      moyuBossConcealed = false;
+      moyuMode = moyuMode === 'working' ? 'fishing_manual' : 'working';
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'trigger_moyu_boss_key': {
+      moyuBossConcealed = !moyuBossConcealed;
+      if (moyuBossConcealed) {
+        moyuMode = 'working';
+      }
+      emitWebEvent('kuro-moyu-boss', { concealed: moyuBossConcealed });
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'set_moyu_boss_concealed': {
+      moyuBossConcealed = Boolean(args?.concealed);
+      if (moyuBossConcealed) {
+        moyuMode = 'working';
+      }
+      emitWebEvent('kuro-moyu-boss', { concealed: moyuBossConcealed });
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'reset_moyu_today': {
+      const today = formatLocalDateISO();
+      moyuDays[today] = createMoyuDayRecord(today, moyuSettings);
+      saveMoyuDays();
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'list_moyu_history_dates': {
+      ensureTodayMoyuRecord();
+      const dates = Object.keys(moyuDays).sort((a, b) => b.localeCompare(a));
+      return dates as unknown as T;
+    }
+
+    case 'get_moyu_daily_report': {
+      const todayRec = ensureTodayMoyuRecord();
+      const reqDate = typeof args?.date === 'string' && args.date.trim() ? args.date.trim() : todayRec.date;
+      const targetRec = moyuDays[reqDate] ?? todayRec;
+      return buildMoyuDailyReport(targetRec, 0) as unknown as T;
+    }
+
+    case 'save_moyu_report_png': {
+      const date = typeof args?.date === 'string' ? args.date : formatLocalDateISO();
+      const pngBase64 = typeof args?.pngBase64 === 'string' ? args.pngBase64 : '';
+      return triggerPngDownload(date, pngBase64) as unknown as T;
+    }
+
+    case 'get_mcp_config':
+      return JSON.stringify(
+        {
+          mcpServers: {
+            moyubox: {
+              url: `http://127.0.0.1:${webSettings.mcpPort || 27420}/mcp`,
+            },
+          },
+        },
+        null,
+        2,
+      ) as unknown as T;
+
+    case 'get_agent_hooks_config':
+      return JSON.stringify(
+        {
+          hooks: {
+            moyubox: `http://127.0.0.1:${webSettings.mcpPort || 27420}/hooks`,
+          },
+        },
+        null,
+        2,
+      ) as unknown as T;
+
+    case 'get_obs_url':
+      return `${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}/obs.html` as unknown as T;
+
+    case 'set_agent_bubble_headroom':
+      return { top: 0, left: 0, right: 0 } as unknown as T;
+
+    default:
+      return undefined as unknown as T;
+  }
+}
+
+export function invoke<T>(
+  cmd: string,
+  args?: Record<string, unknown> | Uint8Array | ArrayBuffer | number[],
+  options?: unknown,
+): Promise<T> {
+  if (isTauriRuntime) {
+    return tauriInvoke<T>(
+      cmd,
+      args as Parameters<typeof tauriInvoke>[1],
+      options as Parameters<typeof tauriInvoke>[2],
+    );
+  }
+  const objArgs =
+    args && typeof args === 'object' && !(args instanceof Uint8Array) && !(args instanceof ArrayBuffer) && !Array.isArray(args)
+      ? (args as Record<string, unknown>)
+      : undefined;
+  return webInvoke<T>(cmd, objArgs);
+}
+
+export async function listen<T>(
+  eventName: string,
+  handler: (event: Event<T>) => void,
+): Promise<UnlistenFn> {
+  if (isTauriRuntime) {
+    return tauriListen<T>(eventName, handler);
+  }
+  ensureWebBridgeInitialized();
+  let set = localListeners.get(eventName);
+  if (!set) {
+    set = new Set();
+    localListeners.set(eventName, set);
+  }
+  const wrapped = handler as EventHandler;
+  set.add(wrapped);
+  return () => {
+    set?.delete(wrapped);
+  };
+}
+
+export function getCurrentWindow(): {
+  startDragging: () => Promise<void>;
+  close?: () => Promise<void>;
+} {
+  if (isTauriRuntime) {
+    return tauriGetCurrentWindow();
+  }
+  return {
+    startDragging: async () => {},
+    close: async () => {},
+  };
+}

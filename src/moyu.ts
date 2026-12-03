@@ -1,5 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { invoke, listen } from './tauriBridge';
 import { catAudio } from './audio';
 import { t, onLocaleLoaded } from './i18n';
 import { renderMoyuReceiptPngDataUrl } from './moyuReceipt';
