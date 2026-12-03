@@ -63,7 +63,7 @@ MoyuBox 摸鱼盲盒 · Windows x64 绿色便携版
 - ZIP 不含任何个人薪资或计时数据。
 "@
     [System.IO.File]::WriteAllText(
-        (Join-Path $AppDirectory '使用说明.txt'),
+        (Join-Path $AppDirectory 'README.txt'),
         $Readme,
         [System.Text.UTF8Encoding]::new($true)
     )
@@ -77,7 +77,7 @@ MoyuBox 摸鱼盲盒 · Windows x64 绿色便携版
     $Archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
         $EntryNames = @($Archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-        foreach ($RequiredEntry in @('MoyuBox/MoyuBox.exe', 'MoyuBox/使用说明.txt')) {
+        foreach ($RequiredEntry in @('MoyuBox/MoyuBox.exe', 'MoyuBox/README.txt')) {
             if ($EntryNames -notcontains $RequiredEntry) {
                 throw "Portable ZIP is missing required entry: $RequiredEntry"
             }
