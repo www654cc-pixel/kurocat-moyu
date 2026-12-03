@@ -51,6 +51,9 @@ jobs:
       - name: Frontend typecheck and build
         run: npx tsc --noEmit && npm run build
 
+      - name: Run frontend unit tests
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs
+
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -136,6 +139,9 @@ jobs:
 
       - name: Frontend typecheck and build
         run: npx tsc --noEmit && npm run build
+
+      - name: Run frontend unit tests
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

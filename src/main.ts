@@ -1307,7 +1307,11 @@ function activateRenderEngine(): void {
           canvas3d.width = initW;
           canvas3d.height = initH;
         }
-        const created = new KuroCatEngine3D(canvas3d, { embedded: false, stageHost });
+        const created = new KuroCatEngine3D(canvas3d, {
+          embedded: false,
+          stageHost,
+          nativeWindowScaleHandled: true,
+        });
         if (created.isContextLost()) {
           created.dispose();
           replaceCanvas3d();

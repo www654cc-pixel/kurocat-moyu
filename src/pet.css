@@ -858,6 +858,24 @@ html.win7-ulw-mode .treat-hud-pill {
   }
 }
 
+@media (max-width: 149px) {
+  /* At the native 20% minimum (100px), three buttons cannot fit without escaping the window. */
+  .moyu-hud {
+    gap: 4px;
+    padding: 3px 6px;
+  }
+
+  .moyu-hud-dot,
+  #btn-moyu-report,
+  #btn-moyu-boss {
+    display: none !important;
+  }
+
+  .moyu-hud-amount {
+    font-size: 10.5px;
+  }
+}
+
 .moyu-report-modal {
   position: fixed;
   inset: 0;
@@ -1127,4 +1145,91 @@ html.win7-ulw-mode .treat-hud-pill {
   cursor: default;
 }
 
+@media (max-width: 180px) {
+  .moyu-report-modal {
+    padding: 6px;
+  }
+
+  .moyu-receipt-card {
+    max-height: calc(100vh - 12px);
+    padding: 9px 9px 10px;
+    overflow-x: hidden;
+  }
+
+  .moyu-receipt-brand {
+    min-width: 0;
+    letter-spacing: 0.03em;
+    overflow-wrap: anywhere;
+  }
+
+  .moyu-receipt-close {
+    flex-shrink: 0;
+  }
+
+  .moyu-receipt-title {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .moyu-receipt-hero-value {
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  .moyu-receipt-row {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .moyu-receipt-row > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .moyu-receipt-val {
+    max-width: 100%;
+    margin-left: auto;
+  }
+
+  .moyu-receipt-rank-box {
+    display: none;
+  }
+
+  .moyu-receipt-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .moyu-receipt-btn {
+    line-height: 1.35;
+  }
+}
+
+@media (max-width: 120px) {
+  .moyu-receipt-card {
+    position: relative;
+    padding: 7px;
+  }
+
+  .moyu-receipt-brand,
+  .moyu-receipt-code,
+  .moyu-receipt-sub {
+    display: none;
+  }
+
+  .moyu-receipt-top {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+
+  .moyu-receipt-title {
+    margin-top: 0;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .moyu-receipt-hero-value {
+    font-size: 17px;
+  }
+}
 

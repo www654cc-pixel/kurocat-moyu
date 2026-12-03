@@ -44,6 +44,7 @@ import {
   type StudioToyMaterial,
   type StudioToyMaterialOptions,
 } from './designerMaterials3d';
+import { compute3DCameraDistance, computeNativeWindowScale } from './cat3dMath';
 import {
   AnimDirector3D,
   anticipatePop,
@@ -1663,6 +1664,7 @@ export class KuroCatEngine3D {
   private collarId: CollarColorId = 'none';
   private chromaKeyBg: string | null = null;
   private embedded = false;
+  private readonly nativeWindowScaleHandled: boolean;
   private renderScale = 1.0;
   private tailKeyMode: TailKeyMode = 'smart';
   private tailKeyIdSet = new Set<string>(DEFAULT_TAIL_KEY_IDS);
@@ -1914,9 +1916,10 @@ export class KuroCatEngine3D {
     this.wakeRendering();
   };
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; stageHost?: HandoverStageHost }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; stageHost?: HandoverStageHost; nativeWindowScaleHandled?: boolean }) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
+    this.nativeWindowScaleHandled = Boolean(options?.nativeWindowScaleHandled);
     if (!this.embedded && options?.stageHost) {
       this.desktopStage = new HandoverStage(options.stageHost, canvas, () => {
         if (!this.disposed) this.resize();
@@ -6456,14 +6459,25 @@ export class KuroCatEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}`;
+    const nativeWindowScale = computeNativeWindowScale(
+      layoutId,
+      this.canvas.parentElement?.clientWidth ?? 420,
+      this.canvas.parentElement?.clientHeight ?? 440,
+    );
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${nativeWindowScale.toFixed(4)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
       const reqHalfW = (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) + tabletPad * 0.12;
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
-      const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);
+      const dist = compute3DCameraDistance({
+        baseDistance: baseDist,
+        aspectFitDistance: aspectFitDist,
+        renderScale: this.renderScale,
+        nativeWindowScaleHandled: this.nativeWindowScaleHandled,
+        nativeWindowScale,
+      });
       this.camera.position.set(
         this.camAnchor.x + Math.sin(effAz) * Math.cos(el) * dist,
         this.camAnchor.y + Math.sin(el) * dist,

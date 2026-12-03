@@ -87,6 +87,12 @@ pub fn window_dimensions(layout: &str, scale: f64) -> (f64, f64) {
     )
 }
 
+fn moyu_report_target_scale(layout: &str, current_scale: f64) -> f64 {
+    let (bw, bh) = base_dimensions(layout);
+    let readable_scale = (336.0 / bw).max(440.0 / bh);
+    current_scale.clamp(0.20, 1.50).max(readable_scale).min(1.50)
+}
+
 /// Clamps a dragged pet window's top-left physical position against the virtual desktop bounds
 /// while explicitly allowing the transparent headspace above the cat's ears (~17% of window height)
 /// to slide above the screen top edge (`y < v_top`), so the cat itself can reach the very top bezel
@@ -1104,6 +1110,7 @@ pub struct AppState {
     tail_picker_bounds: Arc<Mutex<Option<TailPickerBounds>>>,
     pub moyu_hud_bounds: Arc<Mutex<Option<[f64; 4]>>>,
     pub moyu_report_open: Arc<AtomicBool>,
+    moyu_report_restore_scale: Arc<Mutex<Option<f64>>>,
     pub menu_creating: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
@@ -2794,8 +2801,37 @@ fn set_moyu_hud_bounds(state: State<'_, AppState>, bounds: Option<[f64; 4]>) {
 }
 
 #[tauri::command]
-fn set_moyu_report_open(state: State<'_, AppState>, open: bool) {
+fn set_moyu_report_open(app: AppHandle, open: bool) {
+    let state = app.state::<AppState>();
     state.moyu_report_open.store(open, Ordering::Relaxed);
+    let (layout, current_scale) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.keyboard_layout.clone(), settings.scale)
+    };
+
+    if open {
+        let target = moyu_report_target_scale(&layout, current_scale);
+        if target > current_scale + 0.005 {
+            let mut restore = state.moyu_report_restore_scale.lock().unwrap();
+            if restore.is_none() {
+                *restore = Some(current_scale);
+            }
+            drop(restore);
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = resize_window_anchored_bottom_right(&win, &layout, target);
+            }
+        }
+    } else {
+        let restore = state.moyu_report_restore_scale.lock().unwrap().take();
+        if let Some(original_scale) = restore {
+            // Do not undo a deliberate scale change the user made while the report was open.
+            if (current_scale - original_scale).abs() <= 0.005 {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = resize_window_anchored_bottom_right(&win, &layout, original_scale);
+                }
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -8924,6 +8960,7 @@ pub fn run() {
             tail_picker_bounds: Arc::new(Mutex::new(None)),
             moyu_hud_bounds: Arc::new(Mutex::new(None)),
             moyu_report_open: Arc::new(AtomicBool::new(false)),
+            moyu_report_restore_scale: Arc::new(Mutex::new(None)),
             menu_creating,
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
@@ -10001,6 +10038,20 @@ mod side_menu_layout_tests {
         // 20% mini scale (~95px tall): clamped at 55% so toast never steals the whole cat
         let lim20 = super::banner_hit_ry_limit(95.0);
         assert!((lim20 - 0.55).abs() < 1e-6);
+    }
+
+    #[test]
+    fn moyu_report_expands_only_for_readability_without_exceeding_user_scale() {
+        assert_eq!(super::moyu_report_target_scale("65", 0.20), 1.0);
+        assert_eq!(super::moyu_report_target_scale("65", 0.56), 1.0);
+        assert_eq!(super::moyu_report_target_scale("65", 1.25), 1.25);
+        assert!((super::moyu_report_target_scale("98", 0.40) - 440.0 / 450.0).abs() < 1e-9);
+        assert!((super::moyu_report_target_scale("108", 0.40) - 440.0 / 456.0).abs() < 1e-9);
+        for layout in ["65", "98", "108", "macbook"] {
+            let scale = super::moyu_report_target_scale(layout, 0.20);
+            let (w, h) = super::window_dimensions(layout, scale);
+            assert!(w >= 336.0 && h >= 440.0, "{layout}: {w}x{h}");
+        }
     }
 
     #[test]
