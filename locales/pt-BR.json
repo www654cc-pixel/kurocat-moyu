@@ -192,7 +192,10 @@
     "offline_edition": "Offline v{ver}",
     "series_badge": "SÉRIE 01",
     "guide_title": "Guia de Unboxing",
-    "guide_reopen_btn": "Guia rápido"
+    "guide_reopen_btn": "Guia rápido",
+    "check_update_title": "Verificar atualizações",
+    "toggle_auto_update": "Verificar atualizações automaticamente",
+    "toggle_auto_update_desc": "Desativado por padrão. Quando ativado, o MoyuBox consulta periodicamente moyu.wangchangyu.cn para obter a versão; nenhum dado de uso é enviado."
   },
   "privacy": {
     "keys_hidden": "🔒 Senha · teclas ocultas",

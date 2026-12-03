@@ -192,7 +192,10 @@
     "offline_edition": "Sin red v{ver}",
     "series_badge": "SERIE 01",
     "guide_title": "Guía de Unboxing",
-    "guide_reopen_btn": "Guía rápida"
+    "guide_reopen_btn": "Guía rápida",
+    "check_update_title": "Buscar actualizaciones",
+    "toggle_auto_update": "Buscar actualizaciones automáticamente",
+    "toggle_auto_update_desc": "Desactivado por defecto. Si se activa, MoyuBox consulta periódicamente moyu.wangchangyu.cn para obtener la versión; no se suben datos de uso."
   },
   "privacy": {
     "keys_hidden": "🔒 Contraseña · teclas ocultas",

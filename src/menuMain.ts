@@ -83,6 +83,7 @@ interface AppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  autoCheckUpdate?: boolean;
 }
 
 interface UpdateInfo {
@@ -230,6 +231,7 @@ let settings: AppSettings = {
   treatFlavor: 'tuna',
   treatFedCount: 0,
   onboardingSeen: false,
+  autoCheckUpdate: false,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -547,11 +549,34 @@ async function applyPendingMenuTab(): Promise<MenuTabId | null> {
   return tab;
 }
 
-function renderFooterUpdateState(_customLabel?: string, _ready = false): void {
-  if (offlineVersionPillEl) {
-    offlineVersionPillEl.textContent = t('menu.offline_edition', { ver: currentAppVersion });
+function renderFooterUpdateState(customLabel?: string, ready = false): void {
+  if (!offlineVersionPillEl) return;
+  let label = customLabel;
+  let isReady = ready;
+  if (!label) {
+    if (cachedUpdateInfo?.hasUpdate) {
+      label = `⬆ ${t('menu.update_ready', { ver: cachedUpdateInfo.latestVersion })}`;
+      isReady = true;
+    } else {
+      label = t('menu.check_update', { ver: currentAppVersion });
+    }
   }
+  offlineVersionPillEl.textContent = label;
+  offlineVersionPillEl.classList.toggle('is-update-ready', isReady);
+  offlineVersionPillEl.setAttribute('role', 'button');
+  offlineVersionPillEl.setAttribute('tabindex', '0');
+  offlineVersionPillEl.title = t('menu.check_update_title');
 }
+
+offlineVersionPillEl?.addEventListener('click', () => {
+  void triggerManualUpdateCheck();
+});
+offlineVersionPillEl?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    void triggerManualUpdateCheck();
+  }
+});
 
 function renderOnboardingUI(): void {
   if (!onboardingOverlayEl) return;
@@ -1210,6 +1235,7 @@ function syncUI(): void {
   setToggleSwitch('sw-lock', settings.clickThroughLocked);
   setToggleSwitch('sw-sound', settings.soundEnabled);
   setToggleSwitch('sw-idle-purr', Boolean(settings.idlePurrEnabled));
+  setToggleSwitch('sw-auto-update', Boolean(settings.autoCheckUpdate));
   setToggleSwitch('sw-typing-sound', Boolean(settings.typingSoundEnabled));
   setToggleSwitch('sw-switch-animation', settings.laoWuHandover !== false);
   setToggleSwitch('sw-emotion-hotkeys', settings.expressionHotkeys !== false);
@@ -1218,10 +1244,6 @@ function syncUI(): void {
   setToggleSwitch('sw-autostart', settings.autostart);
   setToggleSwitch('sw-autostart-admin', Boolean(settings.autostart && settings.autostartAdmin));
   renderPauseHotkeyUI();
-  if (btnCheckUpdateEl) {
-    // Pure offline edition disables remote update checks.
-    btnCheckUpdateEl.classList.add('hidden');
-  }
   if (autostartAdminWrapEl) {
     autostartAdminWrapEl.classList.toggle('hidden', !adminStatus.supported);
   }
@@ -1898,6 +1920,9 @@ async function bootstrap(): Promise<void> {
           break;
         case 'toggle-idle-purr':
           void applySettingsPatch({ idlePurrEnabled: !settings.idlePurrEnabled });
+          break;
+        case 'toggle-auto-update':
+          void applySettingsPatch({ autoCheckUpdate: !settings.autoCheckUpdate });
           break;
         case 'toggle-typing-sound':
           void applySettingsPatch({ typingSoundEnabled: !settings.typingSoundEnabled });

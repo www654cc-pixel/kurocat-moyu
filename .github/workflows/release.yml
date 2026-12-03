@@ -27,6 +27,9 @@ jobs:
   build-windows:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.macos_only) }}
     runs-on: windows-latest
+    env:
+      WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      MOYU_UPDATE_PUBKEY: ${{ vars.MOYU_UPDATE_PUBKEY }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -86,6 +89,26 @@ jobs:
             -OutputDirectory (Get-Location).Path
           Write-Host "Prepared portable update executable: MoyuBox-$ver-windows-x64.exe"
 
+      - name: Sign Windows executables (Authenticode, optional)
+        if: ${{ env.WINDOWS_SIGNING_PFX_BASE64 != '' }}
+        shell: pwsh
+        env:
+          PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "moyubox-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { Write-Error "signtool.exe not found"; exit 1 }
+          Get-ChildItem "MoyuBox-*-x64-setup.exe","MoyuBox-*-windows-x64.exe" | ForEach-Object {
+            Write-Host "Signing $($_.Name)"
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Remove-Item -Force $pfx
+
       - name: Upload Windows installer and update artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -114,6 +137,8 @@ jobs:
   build-macos:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.windows_only) }}
     runs-on: macos-latest
+    env:
+      MOYU_UPDATE_PUBKEY: ${{ vars.MOYU_UPDATE_PUBKEY }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -198,3 +223,66 @@ jobs:
           files: |
             MoyuBox-*-macos-universal.dmg
             MoyuBox-*-macos-universal.app.tar.gz
+
+  publish-update-manifest:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: moyubox-windows-x64
+          path: artifacts
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: moyubox-macos-universal
+          path: artifacts
+
+      - name: Generate and sign update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node scripts/sign-update-manifest.mjs "$VERSION" "artifacts/latest.json" artifacts
+          echo "=== manifest ==="
+          cat "artifacts/latest.json"
+
+      - name: Upload signed manifest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: moyubox-update-manifest
+          path: artifacts/latest.json
+
+      - name: Deploy manifest and downloads to VPS (optional)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_TARGET_DIR: ${{ secrets.VPS_TARGET_DIR }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "WARNING: VPS_HOST/VPS_SSH_KEY not configured; skipping deployment."
+            exit 0
+          fi
+          USER_NAME="${VPS_USER:-root}"
+          TARGET_DIR="${VPS_TARGET_DIR:-/var/www/moyu.wangchangyu.cn}"
+          install -m 600 <(printf '%s' "$VPS_SSH_KEY") "$RUNNER_TEMP/deploy_key"
+          ssh-keyscan -H "$VPS_HOST" >> "$RUNNER_TEMP/known_hosts" 2>/dev/null
+          SSH_OPTS="-i $RUNNER_TEMP/deploy_key -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+          ssh $SSH_OPTS "$USER_NAME@$VPS_HOST" "mkdir -p '$TARGET_DIR/downloads' '$TARGET_DIR/updates'"
+          rsync -az --chmod=F644 -e "ssh $SSH_OPTS" artifacts/*.exe artifacts/*.app.tar.gz artifacts/*.dmg "$USER_NAME@$VPS_HOST:$TARGET_DIR/downloads/" || true
+          scp $SSH_OPTS artifacts/latest.json "$USER_NAME@$VPS_HOST:$TARGET_DIR/updates/latest.json.tmp"
+          ssh $SSH_OPTS "$USER_NAME@$VPS_HOST" "mv '$TARGET_DIR/updates/latest.json.tmp' '$TARGET_DIR/updates/latest.json'"
+          echo "Deployed manifest to $VPS_HOST:$TARGET_DIR/updates/latest.json"

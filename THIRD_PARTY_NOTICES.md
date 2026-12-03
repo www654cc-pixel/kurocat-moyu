@@ -53,3 +53,8 @@ MoyuBox 是基于开源项目 [KuroCat](https://github.com/qianyiai/KuroCat) 的
 ## 8. MIT 许可文本
 
 覆盖 KuroCat、BigFish/dsh-pet、three.js、Tauri 的 MIT 许可文本已收录在根目录 [`LICENSE`](./LICENSE)，官网部署为 `/LICENSE.txt`。
+
+## 9. 更新清单签名依赖
+
+- **ed25519-dalek** — Copyright (c) 2017-2024 isis lovecruft, Henry de Valence et al. — BSD-3-Clause — https://github.com/dalek-cryptography/ed25519-dalek
+- **hex** — Copyright (c) 2014 The Rust Project Developers — MIT OR Apache-2.0 — https://github.com/KokaKiwi/rust-hex

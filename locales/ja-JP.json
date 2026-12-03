@@ -192,7 +192,10 @@
     "offline_edition": "オフライン v{ver}",
     "series_badge": "SERIES 01",
     "guide_title": "ブラインドボックス開封ガイド",
-    "guide_reopen_btn": "遊び方図鑑"
+    "guide_reopen_btn": "遊び方図鑑",
+    "check_update_title": "アップデートを確認",
+    "toggle_auto_update": "自動的にアップデートを確認",
+    "toggle_auto_update_desc": "既定ではオフ。有効にすると moyu.wangchangyu.cn に定期的に接続してバージョンを確認します。利用データは送信しません。"
   },
   "privacy": {
     "keys_hidden": "🔒 パスワード入力中 · キー非表示",

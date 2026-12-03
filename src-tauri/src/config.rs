@@ -667,6 +667,8 @@ pub struct AppSettings {
     pub treat_fed_count: u32,
     #[serde(default)]
     pub onboarding_seen: bool,
+    #[serde(default)]
+    pub auto_check_update: bool,
 }
 
 impl Default for AppSettings {
@@ -726,6 +728,7 @@ impl Default for AppSettings {
             treat_flavor: default_treat_flavor(),
             treat_fed_count: 0,
             onboarding_seen: false,
+            auto_check_update: false,
         }
     }
 }

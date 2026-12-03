@@ -1,20 +1,34 @@
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "linux"))]
 use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
 const REPO_API_LATEST: &str = "https://api.github.com/repos/www654cc-pixel/kurocat-moyu/releases/latest";
 const REPO_RELEASES_PAGE: &str = "https://github.com/www654cc-pixel/kurocat-moyu/releases/latest";
+const REPO_RELEASE_ASSET_PREFIX: &str =
+    "https://github.com/www654cc-pixel/kurocat-moyu/releases/";
+const MANIFEST_URL: &str = "https://moyu.wangchangyu.cn/updates/latest.json";
+const MANIFEST_SITE: &str = "https://moyu.wangchangyu.cn/";
+
+/// Hard ceiling for any update payload (200 MiB).
+const MAX_UPDATE_BYTES: u64 = 200 * 1024 * 1024;
+/// Allow 10% slack on top of the manifest-declared size before rejecting.
+const MAX_SIZE_SLACK_NUM: u64 = 11;
+const MAX_SIZE_SLACK_DEN: u64 = 10;
 
 const BG_UPDATE_INITIAL_DELAY_SECS: u64 = 8;
-const BG_UPDATE_BASE_INTERVAL_SECS: u64 = 30 * 60;
-const BG_UPDATE_JITTER_SECS: u64 = 3 * 60;
+const BG_UPDATE_BASE_INTERVAL_SECS: u64 = 24 * 60 * 60;
+const BG_UPDATE_JITTER_SECS: u64 = 30 * 60;
 const BG_UPDATE_SLEEP_STEP_SECS: u64 = 60;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static LATEST_UPDATE_CACHE: OnceLock<Mutex<Option<UpdateInfo>>> = OnceLock::new();
+static BG_CHECKER_STARTED: AtomicBool = AtomicBool::new(false);
+static BG_CHECKER_ENABLED: AtomicBool = AtomicBool::new(false);
 
 pub fn get_cached_update_info() -> Option<UpdateInfo> {
     LATEST_UPDATE_CACHE
@@ -92,6 +106,134 @@ fn extract_sha256(digest: &Option<String>) -> Option<String> {
     } else {
         None
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct Manifest {
+    schema: u32,
+    version: String,
+    #[serde(default)]
+    pub_date: String,
+    #[serde(default)]
+    channel: String,
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    assets: BTreeMap<String, ManifestAsset>,
+    #[serde(default)]
+    sig: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+struct ManifestAsset {
+    url: String,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    sha256: Option<String>,
+    #[serde(default)]
+    sig: Option<String>,
+}
+
+fn canonical_manifest_payload(manifest: &Manifest) -> String {
+    let mut assets = BTreeMap::new();
+    for (key, asset) in &manifest.assets {
+        assets.insert(
+            key.clone(),
+            serde_json::json!({
+                "url": asset.url,
+                "size": asset.size,
+                "sha256": asset.sha256,
+            }),
+        );
+    }
+    serde_json::json!({
+        "schema": manifest.schema,
+        "version": manifest.version,
+        "pub_date": manifest.pub_date,
+        "channel": manifest.channel,
+        "assets": assets,
+    })
+    .to_string()
+}
+
+/// Compile-time Ed25519 public key (hex). Set `MOYU_UPDATE_PUBKEY` when building.
+fn manifest_public_key() -> Option<String> {
+    option_env!("MOYU_UPDATE_PUBKEY")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn decode_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
+    let bytes = hex::decode(value.trim()).ok()?;
+    bytes.try_into().ok()
+}
+
+fn verify_ed25519(public_key_hex: &str, message: &[u8], signature_hex: &str) -> bool {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let Some(public_key) = decode_hex::<32>(public_key_hex) else {
+        return false;
+    };
+    let Some(signature) = decode_hex::<64>(signature_hex) else {
+        return false;
+    };
+    let Ok(verifying_key) = VerifyingKey::from_bytes(&public_key) else {
+        return false;
+    };
+    verifying_key
+        .verify(message, &Signature::from_bytes(&signature))
+        .is_ok()
+}
+
+fn url_host(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() { None } else { Some(host) }
+}
+
+fn url_path(url: &str) -> &str {
+    let rest = url.strip_prefix("https://").unwrap_or(url);
+    match rest.find('/') {
+        Some(index) => &rest[index..],
+        None => "/",
+    }
+}
+
+/// Only HTTPS on allow-listed hosts. Content integrity is still enforced by the
+/// signed manifest digest afterwards, so a redirect cannot smuggle other bytes in.
+fn is_allowed_update_url(url: &str) -> bool {
+    if !url.starts_with("https://") {
+        return false;
+    }
+    match url_host(url) {
+        Some("moyu.wangchangyu.cn") => {
+            let path = url_path(url);
+            path.starts_with("/downloads/") || path.starts_with("/updates/")
+        }
+        Some("github.com") => url.starts_with(REPO_RELEASE_ASSET_PREFIX),
+        Some("objects.githubusercontent.com") => true,
+        Some("release-assets.githubusercontent.com") => true,
+        _ => false,
+    }
+}
+
+fn ensure_allowed_download_url(url: &str) -> Result<(), String> {
+    if is_allowed_update_url(url) {
+        Ok(())
+    } else {
+        Err(format!("更新包地址不在白名单内: {}", url))
+    }
+}
+
+fn declared_size_limit(expected: Option<u64>) -> u64 {
+    let hard = MAX_UPDATE_BYTES;
+    match expected {
+        Some(size) if size > 0 => {
+            size.saturating_mul(MAX_SIZE_SLACK_NUM) / MAX_SIZE_SLACK_DEN + 1024 * 1024
+        }
+        _ => hard,
+    }
+    .min(hard)
 }
 
 fn detect_install_kind() -> &'static str {
@@ -728,7 +870,67 @@ fn fetch_latest_release_json() -> Result<String, String> {
     fetch_json_from_url(REPO_API_LATEST, "Accept: application/vnd.github+json", "10", "20")
 }
 
-pub fn check_latest_update() -> Result<UpdateInfo, String> {
+fn manifest_asset_key(install_kind: &str) -> Option<&'static str> {
+    match install_kind {
+        "windows-nsis" => Some("windows-nsis"),
+        "windows-portable" => Some("windows-portable"),
+        "macos-app" => Some("macos-universal"),
+        _ => None,
+    }
+}
+
+fn check_manifest_update() -> Result<UpdateInfo, String> {
+    let public_key =
+        manifest_public_key().ok_or_else(|| "未配置更新清单签名公钥".to_string())?;
+    let raw_json = fetch_json_from_url(MANIFEST_URL, "Accept: application/json", "10", "20")?;
+    let manifest: Manifest = serde_json::from_str(&raw_json)
+        .map_err(|e| format!("解析更新清单失败: {}", e))?;
+    if manifest.schema != 1 {
+        return Err(format!("不支持的更新清单 schema: {}", manifest.schema));
+    }
+    if !manifest.channel.is_empty() && manifest.channel != "stable" {
+        return Err(format!("忽略非 stable 渠道: {}", manifest.channel));
+    }
+    let signature = manifest
+        .sig
+        .as_deref()
+        .ok_or_else(|| "更新清单缺少签名".to_string())?;
+    let canonical = canonical_manifest_payload(&manifest);
+    if !verify_ed25519(&public_key, canonical.as_bytes(), signature) {
+        return Err("更新清单签名校验失败".to_string());
+    }
+
+    let install_kind = detect_install_kind();
+    let key = manifest_asset_key(install_kind);
+    let asset = key.and_then(|key| manifest.assets.get(key));
+    if let Some(asset) = asset {
+        ensure_allowed_download_url(&asset.url)?;
+    }
+
+    let latest_clean = manifest
+        .version
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .to_string();
+    let has_update = is_newer_version(&latest_clean, CURRENT_VERSION);
+
+    let info = UpdateInfo {
+        current_version: CURRENT_VERSION.to_string(),
+        latest_version: latest_clean,
+        has_update,
+        release_url: MANIFEST_SITE.to_string(),
+        asset_name: key.map(|key| key.to_string()),
+        download_url: asset.map(|asset| asset.url.clone()),
+        asset_sha256: asset.and_then(|asset| asset.sha256.clone()),
+        asset_size: asset.and_then(|asset| asset.size),
+        install_kind: install_kind.to_string(),
+        notes_summary: summarize_notes(Some(&manifest.notes)),
+    };
+    store_cached_update_info(&info);
+    Ok(info)
+}
+
+fn check_github_update() -> Result<UpdateInfo, String> {
     let raw_json = fetch_latest_release_json()?;
     let rel: GhRelease = serde_json::from_str(&raw_json)
         .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
@@ -741,6 +943,9 @@ pub fn check_latest_update() -> Result<UpdateInfo, String> {
     let has_update = is_newer_version(&latest_clean, CURRENT_VERSION);
     let install_kind = detect_install_kind();
     let asset = select_asset(&rel.assets, install_kind);
+    if let Some(asset) = asset {
+        ensure_allowed_download_url(&asset.browser_download_url)?;
+    }
 
     let info = UpdateInfo {
         current_version: CURRENT_VERSION.to_string(),
@@ -758,6 +963,20 @@ pub fn check_latest_update() -> Result<UpdateInfo, String> {
     };
     store_cached_update_info(&info);
     Ok(info)
+}
+
+/// Self-hosted signed manifest first, then the GitHub release API.
+pub fn check_latest_update() -> Result<UpdateInfo, String> {
+    match check_manifest_update() {
+        Ok(info) => Ok(info),
+        Err(manifest_error) => match check_github_update() {
+            Ok(info) => Ok(info),
+            Err(github_error) => Err(format!(
+                "检查更新失败（清单: {}；GitHub: {}）",
+                manifest_error, github_error
+            )),
+        },
+    }
 }
 
 fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, info: Option<UpdateInfo>) {
@@ -802,7 +1021,12 @@ pub fn open_url_in_browser(url: &str) {
 }
 
 #[cfg(windows)]
-fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Option<&str>) -> Result<(), String> {
+fn download_and_verify_windows(
+    url: &str,
+    dest: &PathBuf,
+    expected_sha256: Option<&str>,
+    size_limit: u64,
+) -> Result<(), String> {
     use std::io::Write;
 
     let part_path = dest.with_extension("part");
@@ -819,6 +1043,9 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
             .map_err(|e| format!("写入安装包失败: {}", e))?;
         hasher.update(chunk);
         total_bytes += chunk.len() as u64;
+        if total_bytes > size_limit {
+            return Err("更新包超出大小上限，已中止下载".to_string());
+        }
         Ok(())
     });
 
@@ -926,12 +1153,15 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         Some(info.clone()),
     );
 
+    ensure_allowed_download_url(url)?;
+    let size_limit = declared_size_limit(info.asset_size);
+
     let temp_dir = std::env::temp_dir().join("moyubox-updates");
     let _ = std::fs::create_dir_all(&temp_dir);
     let safe_name = asset_name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
     let target_file = temp_dir.join(safe_name);
 
-    download_and_verify_windows(url, &target_file, info.asset_sha256.as_deref())?;
+    download_and_verify_windows(url, &target_file, info.asset_sha256.as_deref(), size_limit)?;
 
     emit_progress(
         app,
@@ -1003,6 +1233,45 @@ fn find_current_macos_app_bundle() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
+fn macos_designated_requirement(app_path: &std::path::Path) -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/codesign")
+        .args(["-d", "-r-", app_path.to_str()?])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stderr);
+    let line = text
+        .lines()
+        .find(|line| line.contains("designated =>"))?
+        .split("designated =>")
+        .nth(1)?
+        .trim();
+    if line.is_empty() { None } else { Some(line.to_string()) }
+}
+
+/// Refuse a macOS update whose signature is invalid, or whose stable designated
+/// requirement no longer matches the running app (that would silently drop TCC grants).
+#[cfg(target_os = "macos")]
+fn verify_macos_update_signature(new_app: &std::path::Path, current_app: &std::path::Path) -> Result<(), String> {
+    let verify = std::process::Command::new("/usr/bin/codesign")
+        .args(["--verify", "--strict", "--all-architectures", new_app.to_str().unwrap_or("")])
+        .status()
+        .map_err(|e| format!("无法校验新版本签名: {}", e))?;
+    if !verify.success() {
+        return Err("新版本签名校验未通过，已取消更新".to_string());
+    }
+    if let Some(current) = macos_designated_requirement(current_app) {
+        if !current.contains("cdhash") {
+            let next = macos_designated_requirement(new_app)
+                .ok_or_else(|| "无法读取新版本的 designated requirement".to_string())?;
+            if next != current {
+                return Err("新版本签名身份与当前版本不一致，已取消更新".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
     use std::process::Command;
 
@@ -1019,6 +1288,8 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         open_url_in_browser(url);
         return Ok(());
     }
+    ensure_allowed_download_url(url)?;
+    let size_limit = declared_size_limit(info.asset_size);
 
     let app_bundle = find_current_macos_app_bundle()
         .unwrap_or_else(|| PathBuf::from("/Applications/MoyuBox.app"));
@@ -1053,6 +1324,12 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 
     if !dl.status.success() {
         return Err("下载 macOS 更新包失败".to_string());
+    }
+    if let Ok(meta) = std::fs::metadata(&archive_path) {
+        if meta.len() > size_limit {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err("更新包超出大小上限".to_string());
+        }
     }
 
     // Verify SHA-256 if GitHub Release provided a digest
@@ -1103,6 +1380,8 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             })
         })
         .ok_or_else(|| "更新包内未找到 .app 程序".to_string())?;
+
+    verify_macos_update_signature(&new_app, &app_bundle)?;
 
     // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated open-source app
     let _ = Command::new("/usr/bin/xattr")
@@ -1235,7 +1514,17 @@ fn sleep_interval_with_wake_detect(target_secs: u64) {
     }
 }
 
+/// Enables or disables *checks* in the already-running background thread.
+/// Disabling never performs network requests and lets the app go fully offline again.
+pub fn set_background_update_checker_enabled(enabled: bool) {
+    BG_CHECKER_ENABLED.store(enabled, Ordering::SeqCst);
+}
+
 pub fn start_background_update_checker(app: AppHandle) {
+    BG_CHECKER_ENABLED.store(true, Ordering::SeqCst);
+    if BG_CHECKER_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
     std::thread::spawn(move || {
         // Gentle initial delay after launch so startup stays instant & quiet
         std::thread::sleep(std::time::Duration::from_secs(BG_UPDATE_INITIAL_DELAY_SECS));
@@ -1247,6 +1536,10 @@ pub fn start_background_update_checker(app: AppHandle) {
         let mut last_notified_ver: Option<String> = None;
 
         loop {
+            if !BG_CHECKER_ENABLED.load(Ordering::SeqCst) {
+                sleep_interval_with_wake_detect(BG_UPDATE_SLEEP_STEP_SECS);
+                continue;
+            }
             if let Ok(info) = check_latest_update() {
                 if info.has_update
                     && should_notify_background_update(&mut last_notified_ver, &info.latest_version)
@@ -1503,6 +1796,95 @@ mod tests {
         assert!(!should_notify_background_update(&mut last, "5.2.0"));
         assert!(should_notify_background_update(&mut last, "5.2.1"));
         assert!(!should_notify_background_update(&mut last, "5.2.1"));
+    }
+
+    fn sample_manifest() -> Manifest {
+        let mut assets = BTreeMap::new();
+        assets.insert(
+            "windows-nsis".to_string(),
+            ManifestAsset {
+                url: "https://moyu.wangchangyu.cn/downloads/MoyuBox-9.9.9-x64-setup.exe"
+                    .to_string(),
+                size: Some(1234),
+                sha256: Some("a".repeat(64)),
+                sig: None,
+            },
+        );
+        assets.insert(
+            "macos-universal".to_string(),
+            ManifestAsset {
+                url: "https://moyu.wangchangyu.cn/downloads/MoyuBox-9.9.9-macos-universal.app.tar.gz"
+                    .to_string(),
+                size: Some(5678),
+                sha256: Some("b".repeat(64)),
+                sig: None,
+            },
+        );
+        Manifest {
+            schema: 1,
+            version: "9.9.9".to_string(),
+            pub_date: "2026-12-10T10:00:00Z".to_string(),
+            channel: "stable".to_string(),
+            notes: "test".to_string(),
+            assets,
+            sig: None,
+        }
+    }
+
+    #[test]
+    fn canonical_manifest_is_deterministic_and_sorted() {
+        let manifest = sample_manifest();
+        let canonical = canonical_manifest_payload(&manifest);
+        assert!(canonical.starts_with("{\"assets\":{"));
+        assert!(canonical.contains("\"macos-universal\""));
+        assert!(canonical.contains("\"windows-nsis\""));
+        assert!(canonical.find("macos-universal") < canonical.find("windows-nsis"));
+        assert!(canonical.contains("\"schema\":1"));
+        assert_eq!(canonical, canonical_manifest_payload(&manifest));
+    }
+
+    #[test]
+    fn ed25519_signature_round_trip() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let public_hex = hex::encode(signing_key.verifying_key().to_bytes());
+        let message = b"moyubox-manifest";
+        let signature_hex = hex::encode(signing_key.sign(message).to_bytes());
+        assert!(verify_ed25519(&public_hex, message, &signature_hex));
+        assert!(!verify_ed25519(&public_hex, b"tampered", &signature_hex));
+        assert!(!verify_ed25519(&public_hex, message, "not-hex"));
+    }
+
+    #[test]
+    fn update_url_whitelist_rejects_http_and_foreign_hosts() {
+        assert!(is_allowed_update_url(
+            "https://moyu.wangchangyu.cn/downloads/MoyuBox-1.2.2-x64-setup.exe"
+        ));
+        assert!(is_allowed_update_url(
+            "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v1.2.2/a.exe"
+        ));
+        assert!(is_allowed_update_url(
+            "https://objects.githubusercontent.com/github-production-release-asset/x"
+        ));
+        assert!(!is_allowed_update_url(
+            "http://moyu.wangchangyu.cn/downloads/MoyuBox.exe"
+        ));
+        assert!(!is_allowed_update_url(
+            "https://evil.example.com/downloads/MoyuBox.exe"
+        ));
+        assert!(!is_allowed_update_url(
+            "https://moyu.wangchangyu.cn/other/MoyuBox.exe"
+        ));
+        assert!(!is_allowed_update_url(
+            "https://github.com/other/repo/releases/download/v1/a.exe"
+        ));
+    }
+
+    #[test]
+    fn declared_size_limit_is_bounded() {
+        assert!(declared_size_limit(None) <= MAX_UPDATE_BYTES);
+        assert!(declared_size_limit(Some(10 * 1024 * 1024)) < MAX_UPDATE_BYTES);
+        assert_eq!(declared_size_limit(Some(MAX_UPDATE_BYTES * 2)), MAX_UPDATE_BYTES);
     }
 
     #[test]

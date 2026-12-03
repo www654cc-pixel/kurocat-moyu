@@ -1821,6 +1821,11 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             s.clone()
         };
         save_settings(&to_save);
+        if to_save.auto_check_update {
+            updater::start_background_update_checker(app.clone());
+        } else {
+            updater::set_background_update_checker_enabled(false);
+        }
 
         let live_needs_sync = patch.live_capture_enabled != prev_live_enabled
             || (patch.live_capture_enabled && patch.keyboard_layout != prev_layout)
@@ -4354,17 +4359,21 @@ fn get_app_version() -> String {
 
 #[tauri::command]
 fn get_cached_update_info() -> Option<updater::UpdateInfo> {
-    None
+    updater::get_cached_update_info()
 }
 
 #[tauri::command]
 async fn check_for_update() -> Result<updater::UpdateInfo, String> {
-    Err("Offline edition: updates disabled".to_string())
+    tauri::async_runtime::spawn_blocking(updater::check_latest_update)
+        .await
+        .map_err(|e| format!("更新检查任务失败: {e}"))?
 }
 
 #[tauri::command]
-async fn install_update(_app: AppHandle, _info: updater::UpdateInfo) -> Result<(), String> {
-    Err("Offline edition: updates disabled".to_string())
+async fn install_update(app: AppHandle, info: updater::UpdateInfo) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || updater::perform_update_install(&app, info))
+        .await
+        .map_err(|e| format!("更新安装任务失败: {e}"))?
 }
 
 #[tauri::command]
@@ -9044,6 +9053,9 @@ pub fn run() {
             let handle = app.handle().clone();
             let _ = APP_HANDLE_FOR_SHUTDOWN.set(handle.clone());
             let s = settings_for_setup.lock().unwrap().clone();
+            if s.auto_check_update {
+                updater::start_background_update_checker(handle.clone());
+            }
 
             #[cfg(target_os = "macos")]
             {

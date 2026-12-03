@@ -192,7 +192,10 @@
     "offline_edition": "오프라인 v{ver}",
     "series_badge": "SERIES 01",
     "guide_title": "블라인드 박스 언박싱 가이드",
-    "guide_reopen_btn": "플레이 북"
+    "guide_reopen_btn": "플레이 북",
+    "check_update_title": "업데이트 확인",
+    "toggle_auto_update": "자동으로 업데이트 확인",
+    "toggle_auto_update_desc": "기본값은 꺼짐. 켜면 moyu.wangchangyu.cn 에 주기적으로 접속해 버전을 확인하며 사용 데이터는 전송하지 않습니다."
   },
   "privacy": {
     "keys_hidden": "🔒 비밀번호 입력 중 · 키 숨김",

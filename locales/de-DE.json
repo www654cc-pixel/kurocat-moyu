@@ -192,7 +192,10 @@
     "offline_edition": "Offline v{ver}",
     "series_badge": "SERIE 01",
     "guide_title": "Blind-Box Unboxing-Guide",
-    "guide_reopen_btn": "Spielhandbuch"
+    "guide_reopen_btn": "Spielhandbuch",
+    "check_update_title": "Nach Updates suchen",
+    "toggle_auto_update": "Automatisch nach Updates suchen",
+    "toggle_auto_update_desc": "Standardmäßig aus. Wenn aktiviert, prüft MoyuBox regelmäßig moyu.wangchangyu.cn auf Versionsinformationen; es werden keine Nutzungsdaten hochgeladen."
   },
   "privacy": {
     "keys_hidden": "🔒 Passwort · Tasten verborgen",

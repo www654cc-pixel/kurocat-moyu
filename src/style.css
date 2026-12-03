@@ -1635,6 +1635,20 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   min-width: 0;
 }
 
+.toggle-label-wrap.is-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.toggle-desc {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text-secondary, rgba(235, 224, 204, 0.62));
+  white-space: normal;
+  overflow: visible;
+}
+
 .section-icon {
   flex-shrink: 0;
   color: #a9b2c2;
@@ -2555,6 +2569,22 @@ html.win7-ulw-mode .scheme-a-menu #render-mode-row {
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.footer-offline-pill:hover,
+.footer-offline-pill:focus-visible {
+  border-color: rgba(242, 207, 124, 0.42);
+  background: rgba(242, 207, 124, 0.1);
+  color: rgba(255, 244, 220, 0.95);
+  outline: none;
+}
+
+.footer-offline-pill.is-update-ready {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(74, 222, 128, 0.14);
+  color: rgb(187, 247, 208);
 }
 
 /* ==========================================================================

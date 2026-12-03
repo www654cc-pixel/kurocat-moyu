@@ -192,7 +192,10 @@
     "offline_edition": "纯离线版 v{ver}",
     "series_badge": "盲盒 S1",
     "guide_title": "盲盒开箱说明书（新手指引）",
-    "guide_reopen_btn": "玩法图鉴"
+    "guide_reopen_btn": "玩法图鉴",
+    "check_update_title": "检查更新",
+    "toggle_auto_update": "自动检查更新",
+    "toggle_auto_update_desc": "默认关闭；开启后定期连接 moyu.wangchangyu.cn 检查版本，不上传使用数据。"
   },
   "privacy": {
     "keys_hidden": "🔒 密码输入中 · 已隐藏按键",
