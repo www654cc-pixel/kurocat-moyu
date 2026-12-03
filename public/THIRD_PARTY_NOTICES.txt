@@ -1,0 +1,84 @@
+MoyuBox — Third-Party Notices / 第三方组件与素材声明
+Last updated: 2026-12-03
+
+MoyuBox is a derivative work based on the open-source project KuroCat.
+MoyuBox 是基于开源项目 KuroCat 的第三方衍生版，与 KuroCat 官方无隶属关系。
+
+This file is distributed with the MoyuBox website and source repository. It
+lists the third-party components and assets used by the MoyuBox website and
+desktop application; the next desktop release will bundle this file as well.
+The full MIT license text is included in the root LICENSE file and at
+/LICENSE.txt on this website.
+
+--------------------------------------------------------------------------------
+1. KuroCat (upstream project)
+--------------------------------------------------------------------------------
+Copyright (c) 2026 KuroCat Contributors
+License: MIT
+Source: https://github.com/qianyiai/KuroCat
+
+--------------------------------------------------------------------------------
+2. BigFish / dafeiyu runtime assets
+--------------------------------------------------------------------------------
+Copyright (c) PC2005-cloud / dsh-pet contributors
+License: MIT
+Source: https://github.com/PC2005-cloud/dsh-pet
+Derived from: https://github.com/QCYTSN/dsh-dafeiyu
+Full license text: src/assets/dafeiyu/LICENSE-MIT.txt
+
+--------------------------------------------------------------------------------
+3. three.js
+--------------------------------------------------------------------------------
+Copyright © 2010-2025 three.js authors
+License: MIT
+Source: https://github.com/mrdoob/three.js
+
+--------------------------------------------------------------------------------
+4. Tauri
+--------------------------------------------------------------------------------
+Copyright (c) 2017-2025 Tauri Programme within the Commons Conservancy
+License: MIT or Apache-2.0
+Source: https://github.com/tauri-apps/tauri
+
+--------------------------------------------------------------------------------
+5. @tauri-apps/api
+--------------------------------------------------------------------------------
+Copyright (c) 2019-2025 Tauri Programme within the Commons Conservancy
+License: MIT or Apache-2.0
+Source: https://github.com/tauri-apps/tauri
+
+--------------------------------------------------------------------------------
+6. Website fonts
+--------------------------------------------------------------------------------
+Bricolage Grotesque
+  Copyright 2022 The Bricolage Grotesque Project Authors
+  License: SIL Open Font License 1.1
+  Source: https://github.com/ateliertriay/bricolage
+
+JetBrains Mono
+  Copyright 2020 The JetBrains Mono Project Authors
+  License: SIL Open Font License 1.1
+  Source: https://github.com/JetBrains/JetBrainsMono
+
+Plus Jakarta Sans
+  Copyright 2020 The Plus Jakarta Sans Project Authors
+  License: SIL Open Font License 1.1
+  Source: https://github.com/tokotype/PlusJakartaSans
+
+Full OFL texts are deployed at:
+  /fonts/OFL-BricolageGrotesque.txt
+  /fonts/OFL-JetBrainsMono.txt
+  /fonts/OFL-PlusJakartaSans.txt
+
+--------------------------------------------------------------------------------
+7. Website images
+--------------------------------------------------------------------------------
+The three website_*.jpg images bundled with this site were generated with AI
+image tools and are used for product presentation only.
+官网部分配图由 AI 生成，仅用于产品展示。
+
+--------------------------------------------------------------------------------
+8. MIT License text
+--------------------------------------------------------------------------------
+The MIT License text covering KuroCat, BigFish/dsh-pet, three.js and Tauri is
+reproduced in the root LICENSE file and at /LICENSE.txt on this website.

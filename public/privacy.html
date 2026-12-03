@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MoyuBox 隐私说明</title>
+    <meta
+      name="description"
+      content="MoyuBox 官网与桌面应用的隐私说明：不设账号、不做用户追踪、试玩数据仅保存在浏览器本地、桌面应用不联网不上传。"
+    />
+    <style>
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 200 800;
+        font-display: swap;
+        src: url('/fonts/plus-jakarta-sans-latin-var.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-style: normal;
+        font-weight: 100 800;
+        font-display: swap;
+        src: url('/fonts/jetbrains-mono-latin-var.woff2') format('woff2');
+      }
+      :root {
+        --bg: #0a0b0f;
+        --surface: #12141b;
+        --border: rgba(255, 255, 255, 0.09);
+        --text: #f3f5f8;
+        --text-secondary: #a4acb9;
+        --text-muted: #767f8f;
+        --accent: #f2b94b;
+        --accent-hover: #ffcc66;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--bg);
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'Plus Jakarta Sans', 'PingFang SC', 'Hiragino Sans GB',
+          'Microsoft YaHei', system-ui, sans-serif;
+        line-height: 1.75;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        color: var(--accent-hover);
+        text-decoration: underline;
+      }
+      .page {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 48px 24px 72px;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+      }
+      .back {
+        font-size: 14px;
+      }
+      h1 {
+        margin: 40px 0 8px;
+        font-size: clamp(28px, 5vw, 40px);
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      .meta {
+        margin: 0 0 32px;
+        color: var(--text-muted);
+        font-size: 14px;
+      }
+      .lede {
+        margin: 0 0 32px;
+        padding: 18px 20px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--text-secondary);
+        font-size: 15px;
+      }
+      h2 {
+        margin: 36px 0 12px;
+        font-size: 20px;
+        letter-spacing: -0.01em;
+      }
+      p,
+      li {
+        color: var(--text-secondary);
+        font-size: 15px;
+      }
+      ul {
+        padding-left: 22px;
+      }
+      li + li {
+        margin-top: 8px;
+      }
+      code {
+        padding: 2px 6px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--text);
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo,
+          Consolas, monospace;
+        font-size: 0.9em;
+      }
+      .footer {
+        margin-top: 48px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border);
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        margin-bottom: 12px;
+      }
+      .note {
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <div class="topbar">
+        <div class="brand">MoyuBox</div>
+        <a class="back" href="/">← 返回首页</a>
+      </div>
+
+      <h1>隐私说明</h1>
+      <p class="meta">Privacy Notice · 生效日期：2026-12-03</p>
+
+      <p class="lede">
+        MoyuBox 是基于开源项目
+        <a href="https://github.com/qianyiai/KuroCat" target="_blank" rel="noopener">KuroCat</a>
+        （MIT）的第三方衍生版，与 KuroCat 官方无隶属关系。本页说明
+        <strong>moyu.wangchangyu.cn</strong> 官网与 MoyuBox 桌面应用如何处理数据。
+      </p>
+
+      <h2>1. 本站不设账号、不做用户追踪</h2>
+      <ul>
+        <li>本站不提供账号注册或登录，不投放广告。</li>
+        <li>本站不使用第三方统计、埋点、广告或追踪脚本。</li>
+        <li>本站字体已改为本地自托管，不向 Google Fonts 等第三方发起字体请求。</li>
+      </ul>
+
+      <h2>2. 在线试玩数据只保存在你的浏览器</h2>
+      <p>
+        首页预览小猫与「实时秒薪试算器」中的年薪、月计薪天数、日标准工时、摸鱼状态、3D / 2D
+        切换等设置，仅保存在你浏览器的 <code>localStorage</code> 中，用于刷新后恢复体验，
+        <strong>不会上传到本站服务器</strong>。清除浏览器站点数据即可删除。
+      </p>
+
+      <h2>3. 服务器访问日志</h2>
+      <p>
+        本站服务器及可能使用的 CDN / 安全防护服务会记录常规访问日志，例如 IP
+        地址、访问时间、User-Agent、请求路径与状态码。这些日志仅用于安全防护、故障排查和流量统计，
+        不用于用户画像或广告投放。下载安装包时也会产生同样的常规下载日志。
+      </p>
+
+      <h2>4. 桌面应用 MoyuBox</h2>
+      <ul>
+        <li>
+          全局键盘 / 鼠标钩子仅用于驱动桌面小猫的动画与互动，
+          <strong>不记录按键内容、不写入磁盘、不上传网络</strong>。
+        </li>
+        <li>
+          检测到密码输入框时，应用只在本地切换「捂眼」动画与暂停监听，不读取、不记录输入内容。
+        </li>
+        <li>
+          年薪、工时、摸鱼状态、设置与历史流水仅保存在本机用户目录，不进行云同步。
+        </li>
+        <li>应用无账号体系、无遥测、无广告；应用运行时不发起外部网络请求。</li>
+        <li>
+          Windows 安装说明：应用本身运行时不联网；仅当系统缺少 Microsoft Edge WebView2 Runtime
+          时，安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
+        </li>
+      </ul>
+
+      <h2>5. 官网配图说明</h2>
+      <p>
+        官网部分配图由 AI 图像工具生成，仅用于产品展示，不代表真实拍摄场景。
+      </p>
+
+      <h2>6. 第三方组件与许可</h2>
+      <p>
+        本站与桌面应用包含 MIT / OFL 等宽松许可的第三方组件。完整清单见
+        <a href="/THIRD_PARTY_NOTICES.txt">第三方组件与素材声明</a>，
+        MIT 许可全文见 <a href="/LICENSE.txt">开源许可</a>。
+      </p>
+
+      <h2>7. 联系与变更</h2>
+      <p>
+        如对本说明有疑问，可通过
+        <a href="https://github.com/www654cc-pixel/kurocat-moyu/issues" target="_blank" rel="noopener">GitHub Issues</a>
+        联系我们。本说明如有更新，会在本页发布并更新生效日期。
+      </p>
+
+      <div class="footer">
+        <div class="footer-links">
+          <a href="/">首页</a>
+          <a href="/LICENSE.txt">开源许可</a>
+          <a href="/THIRD_PARTY_NOTICES.txt">第三方声明</a>
+          <a href="https://github.com/www654cc-pixel/kurocat-moyu" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <div>MoyuBox · 基于 KuroCat（MIT）的第三方衍生版，非 KuroCat 官方项目。</div>
+      </div>
+    </main>
+  </body>
+</html>

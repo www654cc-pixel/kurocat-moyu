@@ -13,12 +13,6 @@
       property="og:description"
       content="七款潮玩桌面猫陪你敲键盘，桌角存钱罐实时算薪、冰拿铁一键带薪摸鱼，下班导出热敏小票战报。纯本地运行，支持 macOS 与 Windows。"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
     <header class="site-header">
@@ -401,11 +395,12 @@
                 <span class="bento-index">04</span>
                 <h3 class="bento-title">懂分寸，绝不打扰</h3>
                 <p class="bento-text">
-                  输密码时自动捂住眼睛，看电影或玩游戏时乖乖让位，不联网也不占内存。
+                  输密码时自动捂住眼睛，看电影或玩游戏时乖乖让位，不联网，也几乎不占系统资源。
                 </p>
               </div>
             </article>
           </div>
+          <p class="bento-note">部分配图为 AI 生成示意图</p>
         </div>
       </section>
 
@@ -467,6 +462,10 @@
                 </li>
               </ol>
             </div>
+
+            <p class="install-note">
+              应用运行时不联网；仅当系统缺少 Microsoft Edge WebView2 Runtime 时，Windows 安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
+            </p>
           </div>
         </div>
       </section>
@@ -485,10 +484,21 @@
 
     <footer class="site-footer">
       <div class="site-container footer-inner">
-        <div class="footer-brand">MoyuBox</div>
+        <div class="footer-brand-block">
+          <div class="footer-brand">MoyuBox</div>
+          <p class="footer-attribution">
+            基于
+            <a href="https://github.com/qianyiai/KuroCat" target="_blank" rel="noopener">KuroCat</a>
+            （MIT）二次开发 · 非官方衍生版，与 KuroCat 官方无隶属关系
+          </p>
+        </div>
         <div class="footer-links">
           <a href="/pet.html">在线试玩</a>
           <a href="/menu.html">设置预览</a>
+          <a href="/privacy.html">隐私说明</a>
+          <a href="/LICENSE.txt">开源许可</a>
+          <a href="/THIRD_PARTY_NOTICES.txt">第三方声明</a>
+          <a href="https://github.com/www654cc-pixel/kurocat-moyu" target="_blank" rel="noopener">GitHub</a>
         </div>
       </div>
     </footer>
