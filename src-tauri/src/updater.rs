@@ -172,9 +172,18 @@ fn select_asset<'a>(assets: &'a [GhAsset], install_kind: &str) -> Option<&'a GhA
                     .find(|a| a.name.to_ascii_lowercase().ends_with("-windows-x64.exe"))
             })
             .or_else(|| {
-                assets
-                    .iter()
-                    .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+                assets.iter().find(|a| {
+                    let n = a.name.to_ascii_lowercase();
+                    n.ends_with("-x64-portable.zip")
+                        && !n.contains("win7")
+                        && (n.contains("108key") == want_108)
+                })
+            })
+            .or_else(|| {
+                assets.iter().find(|a| {
+                    let n = a.name.to_ascii_lowercase();
+                    n.ends_with("-x64-portable.zip") && !n.contains("win7")
+                })
             }),
         "windows-win7" => assets
             .iter()
@@ -882,10 +891,20 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     {
         let target_url = info.download_url.as_deref().unwrap_or(&info.release_url);
         open_url_in_browser(target_url);
+        let package_label = if info.install_kind == "windows-win7"
+            || info.install_kind == "windows-win7-x86"
+        {
+            "Win7 兼容整合包"
+        } else {
+            "Windows 便携版 ZIP"
+        };
         emit_progress(
             app,
             "up_to_date",
-            format!("已在浏览器打开 v{} Win7 兼容整合包下载页", info.latest_version),
+            format!(
+                "已在浏览器打开 v{} {}下载页，请解压后替换旧版文件",
+                info.latest_version, package_label
+            ),
             Some(info.clone()),
         );
         return Ok(());
@@ -1301,6 +1320,39 @@ mod tests {
         );
         let mac_asset = select_asset(&rel.assets, "macos-app").expect("select mac tar.gz");
         assert!(mac_asset.name.ends_with(".app.tar.gz"));
+    }
+
+    #[test]
+    fn portable_update_prefers_raw_exe_then_zip_and_never_nsis() {
+        let assets = vec![
+            GhAsset {
+                name: "MoyuBox-1.0.0-x64-setup.exe".to_string(),
+                browser_download_url: "https://example.invalid/setup.exe".to_string(),
+                size: Some(3_700_000),
+                digest: None,
+            },
+            GhAsset {
+                name: "MoyuBox-1.0.0-x64-portable.zip".to_string(),
+                browser_download_url: "https://example.invalid/portable.zip".to_string(),
+                size: Some(3_000_000),
+                digest: None,
+            },
+            GhAsset {
+                name: "MoyuBox-1.0.0-windows-x64.exe".to_string(),
+                browser_download_url: "https://example.invalid/MoyuBox.exe".to_string(),
+                size: Some(6_300_000),
+                digest: None,
+            },
+        ];
+        assert_eq!(
+            select_asset(&assets, "windows-portable").map(|a| a.name.as_str()),
+            Some("MoyuBox-1.0.0-windows-x64.exe")
+        );
+        assert_eq!(
+            select_asset(&assets[..2], "windows-portable").map(|a| a.name.as_str()),
+            Some("MoyuBox-1.0.0-x64-portable.zip")
+        );
+        assert!(select_asset(&assets[..1], "windows-portable").is_none());
     }
 
     #[test]

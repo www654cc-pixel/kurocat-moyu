@@ -24,6 +24,34 @@
 
 ---
 
+## 📦 安装与更新
+
+### Windows
+
+- **安装版**：运行 `MoyuBox-x.y.z-x64-setup.exe`，按安装向导完成安装。
+- **绿色便携版**：完整解压 `MoyuBox-x.y.z-x64-portable.zip`，进入 `MoyuBox` 文件夹并运行 `MoyuBox.exe`，无需安装。
+- 便携版更新时完全退出旧版，再用新版文件夹替换旧文件夹；也可通过应用内更新使用专用的 `MoyuBox-x.y.z-windows-x64.exe` 主程序。
+- 便携版与安装版的薪资、计时和设置均仅保存在当前用户的 `%APPDATA%\moyubox`，不会随 ZIP 更新被删除。需要 64 位 Windows 10/11 与 Microsoft Edge WebView2 Runtime（Windows 11 通常已自带）。
+
+### macOS
+
+当前自动构建使用 ad hoc 签名，**尚未进行 Apple Developer ID 签名与公证**。首次打开时 Gatekeeper 可能提示“Apple 无法验证 MoyuBox”。确认安装包来自本仓库后：
+
+1. 点击“完成”，不要移到废纸篓。
+2. 打开“系统设置 → 隐私与安全性”，在安全性提示中点击“仍要打开”。
+3. 或将 `MoyuBox.app` 拖入“应用程序”后执行：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MoyuBox.app
+   open /Applications/MoyuBox.app
+   ```
+
+4. 按需要授予“辅助功能”和“输入监控”权限。
+
+上述操作仅针对可信来源的构建。要彻底移除此提示，需要使用 Developer ID Application 证书签名并通过 Apple 公证；普通自签名证书只能稳定权限授权，不能替代 Apple 公证。
+
+---
+
 ## 🛠 本地构建（macOS / Windows）
 
 依赖：Node.js 22+、Rust stable 工具链。
