@@ -12,6 +12,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
+        pet: path.resolve(__dirname, 'pet.html'),
         menu: path.resolve(__dirname, 'menu.html'),
         obs: path.resolve(__dirname, 'obs.html'),
       },

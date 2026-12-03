@@ -185,6 +185,9 @@ export function mergeWebSettings(
     : [...DEFAULT_TAIL_KEY_IDS];
   merged.catNameTags =
     merged.catNameTags && typeof merged.catNameTags === 'object' ? { ...merged.catNameTags } : {};
+  if (merged.catBreed === 'dafeiyu') {
+    merged.catBreed = 'black';
+  }
   merged.treatFedCount =
     typeof merged.treatFedCount === 'number' && Number.isFinite(merged.treatFedCount)
       ? Math.max(0, Math.floor(merged.treatFedCount))

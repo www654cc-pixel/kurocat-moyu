@@ -1,0 +1,157 @@
+export type PlatformKind = 'macos' | 'windows' | 'other';
+
+export interface DownloadPackage {
+  id: 'macos-dmg' | 'windows-setup' | 'windows-portable';
+  platform: 'macos' | 'windows';
+  title: string;
+  subtitle: string;
+  requirement: string;
+  buttonLabel: string;
+  url: string;
+  recommendedLabel: string;
+}
+
+export interface ChangelogRelease {
+  version: string;
+  date: string;
+  label: string;
+  items: string[];
+}
+
+export interface ShowcaseCat {
+  id: string;
+  name: string;
+  subtitle: string;
+  coatHex: string;
+  eyeHex: string;
+  tagDefault: string;
+}
+
+/**
+ * Self-hosted release configuration.
+ * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
+ */
+export const SITE_RELEASE_CONFIG = {
+  version: '1.1.0',
+  releaseDate: '2026-12-02',
+  downloads: {
+    macosDmg: './downloads/MoyuBox-macOS.dmg',
+    windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
+    windowsPortable: './downloads/MoyuBox-Windows-Portable.zip',
+  },
+} as const;
+
+export const SHOWCASE_CATS: ShowcaseCat[] = [
+  {
+    id: 'british-blue',
+    name: '英短蓝猫',
+    subtitle: '绒面灰蓝 · 琥珀铜眼',
+    coatHex: '#768292',
+    eyeHex: '#f0b34c',
+    tagDefault: '蓝胖',
+  },
+  {
+    id: 'black',
+    name: '小黑猫',
+    subtitle: '哑光曜黑 · 荧光柠眼',
+    coatHex: '#1c1d22',
+    eyeHex: '#d4f044',
+    tagDefault: 'Moyu',
+  },
+  {
+    id: 'ragdoll',
+    name: '布偶猫',
+    subtitle: '奶油双色 · 冰蓝大眼',
+    coatHex: '#efe7d8',
+    eyeHex: '#7ac7ff',
+    tagDefault: '朵朵',
+  },
+  {
+    id: 'orange-tabby',
+    name: '大橘猫',
+    subtitle: '暖橘虎斑 · 蜜糖金眼',
+    coatHex: '#f2a452',
+    eyeHex: '#ffd369',
+    tagDefault: '大橘',
+  },
+  {
+    id: 'calico',
+    name: '三花猫',
+    subtitle: '乳白三花 · 青苹果眼',
+    coatHex: '#f7efe3',
+    eyeHex: '#9ed963',
+    tagDefault: '花卷',
+  },
+  {
+    id: 'tuxedo',
+    name: '奶牛猫',
+    subtitle: '燕尾礼服 · 翡翠绿眼',
+    coatHex: '#23262e',
+    eyeHex: '#8ce35e',
+    tagDefault: '奥利奥',
+  },
+  {
+    id: 'siamese',
+    name: '暹罗猫',
+    subtitle: '焦糖重点色 · 蓝宝石眼',
+    coatHex: '#d8c3a5',
+    eyeHex: '#68b7ff',
+    tagDefault: '煤球',
+  },
+];
+
+export function buildDefaultDownloadPackages(): DownloadPackage[] {
+  const packages: DownloadPackage[] = [
+    {
+      id: 'macos-dmg',
+      platform: 'macos',
+      title: 'macOS 版',
+      subtitle: '支持新款 M 芯片与旧款苹果电脑',
+      requirement: 'macOS 10.15 及以上',
+      buttonLabel: '下载 macOS 版',
+      url: SITE_RELEASE_CONFIG.downloads.macosDmg,
+      recommendedLabel: '当前设备推荐',
+    },
+    {
+      id: 'windows-setup',
+      platform: 'windows',
+      title: 'Windows 安装版',
+      subtitle: '双击安装，可设置开机自动出现',
+      requirement: 'Windows 10 / 11',
+      buttonLabel: '下载安装版',
+      url: SITE_RELEASE_CONFIG.downloads.windowsSetup,
+      recommendedLabel: '当前设备推荐',
+    },
+    {
+      id: 'windows-portable',
+      platform: 'windows',
+      title: 'Windows 免安装版',
+      subtitle: '解压打开即用，不留多余文件',
+      requirement: 'Windows 10 / 11',
+      buttonLabel: '下载压缩包',
+      url: SITE_RELEASE_CONFIG.downloads.windowsPortable,
+      recommendedLabel: '免安装便携',
+    },
+  ];
+  return packages;
+}
+
+export function detectVisitorPlatform(userAgent: string, platformHint = ''): PlatformKind {
+  const combined = `${platformHint} ${userAgent}`.toLowerCase();
+  if (combined.includes('mac') || combined.includes('darwin')) return 'macos';
+  if (combined.includes('win')) return 'windows';
+  return 'other';
+}
+
+export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v1.1.0',
+    date: '2026.12.02',
+    label: '今日更新',
+    items: [
+      '新增「英短蓝猫」，支持 3D / 2D 双形态与专属鱼牌',
+      '移除「大肥鱼」，桌面全员回归 7 款纯正猫咪',
+      '全新官网上线，支持在线试玩与一键下载',
+    ],
+  },
+];

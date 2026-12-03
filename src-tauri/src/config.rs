@@ -332,6 +332,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "calico" => "花卷",
             "tuxedo" => "奥利奥",
             "siamese" => "煤球",
+            "british-blue" => "蓝胖",
             _ => "",
         }
     } else {
@@ -342,6 +343,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "calico" => "Mochi",
             "tuxedo" => "Oreo",
             "siamese" => "Mocha",
+            "british-blue" => "Smoky",
             _ => "",
         }
     }

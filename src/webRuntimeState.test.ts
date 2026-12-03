@@ -14,21 +14,35 @@ import {
   normalizeMoyuSettings,
   scheduledPaidSecondsTotal,
 } from './webRuntimeState';
+import { BUILTIN_WEB_CATS } from './builtinCats';
+import { resolveCatContour, resolveCustomSkin } from './catSkins';
+import { resolveFurPalette3D } from './furShader3d';
+import { getDefaultCatTagName } from './catNameTag';
+import {
+  CHANGELOG_RELEASES,
+  SHOWCASE_CATS,
+  SITE_RELEASE_CONFIG,
+  buildDefaultDownloadPackages,
+  detectVisitorPlatform,
+} from './websiteData';
 
-test('mergeWebSettings clamps scale, opacity, and volume safely', () => {
+test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafeiyu breed', () => {
   const base = createDefaultWebSettings(false);
   const next = mergeWebSettings(base, {
     scale: 4.5,
     opacity: 10,
     soundVolume: 50,
-    catBreed: 'ragdoll',
+    catBreed: 'british-blue',
     tailKeyIds: ['enter', 'enter', 'space'],
   });
   assert.equal(next.scale, 1.5);
   assert.equal(next.opacity, 0.2);
   assert.equal(next.soundVolume, 0.5);
-  assert.equal(next.catBreed, 'ragdoll');
+  assert.equal(next.catBreed, 'british-blue');
   assert.deepEqual(next.tailKeyIds, ['enter', 'space']);
+
+  const migrated = mergeWebSettings(base, { catBreed: 'dafeiyu' });
+  assert.equal(migrated.catBreed, 'black');
 });
 
 test('paid window segments exclude lunch break accurately', () => {
@@ -82,4 +96,58 @@ test('mapDomCodeToVk maps standard keys and numpad enter cleanly', () => {
   assert.equal(mapDomCodeToVk('NumpadEnter'), 0x10d);
   assert.equal(mapDomCodeToVk('UnknownKey', 65), 65);
   assert.equal(mapDomCodeToVk('UnknownKey'), null);
+});
+
+test('built-in lineup has 7 pure cats including british-blue and excludes dafeiyu', () => {
+  assert.equal(BUILTIN_WEB_CATS.length, 7);
+  assert.equal(BUILTIN_WEB_CATS.some((c) => c.id === 'dafeiyu'), false);
+
+  const blue = BUILTIN_WEB_CATS.find((c) => c.id === 'british-blue');
+  assert.ok(blue, 'british-blue should exist in BUILTIN_WEB_CATS');
+  assert.equal(blue.builtin, true);
+  assert.equal(blue.pattern, 'solid');
+  assert.equal(blue.tailFluffy, true);
+
+  const contour = resolveCatContour(blue);
+  assert.equal(contour.faceShape, 'round');
+  assert.equal(contour.earShape, 'small');
+  assert.ok(contour.headWidth >= 1.04);
+  assert.ok(contour.bodyChubbiness >= 1.05);
+
+  const skin2d = resolveCustomSkin(blue);
+  assert.equal(skin2d.furColor, '#768292');
+  assert.equal(skin2d.noseColor, '#444b57');
+  assert.equal(skin2d.eyeColorTop, '#b86310');
+  assert.equal(skin2d.eyeColorBottom, '#ffcf54');
+
+  const pal3d = resolveFurPalette3D(blue, '3d');
+  assert.equal(pal3d.id, 'british-blue');
+  assert.equal(pal3d.fur, '#6e7a8a');
+  assert.equal(pal3d.stripes, 0);
+  assert.equal(pal3d.muzzle, 0);
+  assert.equal(pal3d.bib, 0);
+  assert.equal(pal3d.isDarkFur, false);
+  assert.equal(pal3d.nose, '#444b57');
+
+  assert.equal(getDefaultCatTagName('british-blue', undefined, true, 'zh-CN'), '蓝胖');
+  assert.equal(getDefaultCatTagName('british-blue', undefined, true, 'en-US'), 'Smoky');
+});
+
+test('official website data exposes 7 cats, self-hosted downloads without GitHub URLs, and today-only changelog', () => {
+  assert.equal(SHOWCASE_CATS.length, 7);
+  assert.equal(SHOWCASE_CATS.some((c) => c.id === 'dafeiyu'), false);
+  assert.equal(SHOWCASE_CATS[0].id, 'british-blue');
+
+  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macos');
+  assert.equal(detectVisitorPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
+  assert.equal(detectVisitorPlatform('Mozilla/5.0 (X11; Linux x86_64)'), 'other');
+
+  const pkgs = buildDefaultDownloadPackages();
+  assert.equal(pkgs.length, 3);
+  assert.ok(pkgs.every((p) => !p.url.includes('github.com')));
+  assert.equal(SITE_RELEASE_CONFIG.releaseDate, '2026-12-02');
+
+  assert.equal(CHANGELOG_RELEASES.length, 1);
+  assert.equal(CHANGELOG_RELEASES[0].date, '2026.12.02');
+  assert.equal(CHANGELOG_RELEASES[0].items.length, 3);
 });
