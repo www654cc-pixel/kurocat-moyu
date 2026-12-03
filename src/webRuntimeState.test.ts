@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   WEB_DEFAULT_MOYU_SETTINGS,
+  WEB_DEMO_MOYU_SETTINGS,
   buildMoyuDailyReport,
   buildMoyuSnapshot,
   classifyMoyuRank,
   computeMoyuAmounts,
   createDefaultWebSettings,
   createMoyuDayRecord,
+  createWebDemoMoyuDayRecord,
   isInPaidWindow,
   mapDomCodeToVk,
   mergeWebSettings,
@@ -89,6 +91,18 @@ test('Moyu earnings, rank classification, and daily report match ledger rules', 
   assert.equal(report.rankId, 'master');
 });
 
+test('web demo moyu defaults seed realistic mid-day earnings and wellness rank', () => {
+  assert.equal(WEB_DEMO_MOYU_SETTINGS.annualSalaryCents, 24_000_000);
+  const demoDay = createWebDemoMoyuDayRecord('2026-12-03', WEB_DEMO_MOYU_SETTINGS);
+  assert.equal(demoDay.workSeconds, 10_800);
+  assert.equal(demoDay.fishSeconds, 2_700);
+  const amounts = computeMoyuAmounts(demoDay);
+  assert.ok(amounts.earnedTotalCents > 40_000);
+  assert.ok(amounts.fishEarnedCents > 8_000);
+  const rank = classifyMoyuRank(demoDay.workSeconds, demoDay.fishSeconds);
+  assert.equal(rank.rankId, 'wellness');
+});
+
 test('mapDomCodeToVk maps standard keys and numpad enter cleanly', () => {
   assert.equal(mapDomCodeToVk('KeyA'), 0x41);
   assert.equal(mapDomCodeToVk('Space'), 0x20);
@@ -145,12 +159,13 @@ test('official website data exposes 7 cats, self-hosted downloads without GitHub
   const pkgs = buildDefaultDownloadPackages();
   assert.equal(pkgs.length, 3);
   assert.ok(pkgs.every((p) => !p.url.includes('github.com')));
-  assert.equal(SITE_RELEASE_CONFIG.version, '1.2.0');
+  assert.equal(SITE_RELEASE_CONFIG.version, '1.2.1');
   assert.equal(SITE_RELEASE_CONFIG.releaseDate, '2026-12-03');
 
-  assert.equal(CHANGELOG_RELEASES.length, 2);
-  assert.equal(CHANGELOG_RELEASES[0].version, 'v1.2.0');
+  assert.equal(CHANGELOG_RELEASES.length, 3);
+  assert.equal(CHANGELOG_RELEASES[0].version, 'v1.2.1');
   assert.equal(CHANGELOG_RELEASES[0].date, '2026.12.03');
-  assert.equal(CHANGELOG_RELEASES[0].items.length, 4);
-  assert.equal(CHANGELOG_RELEASES[1].version, 'v1.1.0');
+  assert.equal(CHANGELOG_RELEASES[0].items.length, 3);
+  assert.equal(CHANGELOG_RELEASES[1].version, 'v1.2.0');
+  assert.equal(CHANGELOG_RELEASES[2].version, 'v1.1.0');
 });

@@ -340,6 +340,56 @@ button {
   color: var(--text-secondary);
 }
 
+.stage-moyu-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.stage-moyu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  background: rgba(52, 211, 153, 0.12);
+  color: #6ee7b7;
+}
+
+.stage-moyu-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.stage-moyu-pill.is-fishing {
+  border-color: rgba(242, 185, 75, 0.55);
+  background: rgba(242, 185, 75, 0.14);
+  color: #ffd884;
+}
+
+.stage-moyu-earned {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-prop-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
 .stage-controls {
   display: flex;
   flex-direction: column;
@@ -503,6 +553,358 @@ button {
   font-size: 15px;
   color: var(--text-secondary);
   line-height: 1.7;
+}
+
+/* ─── Paid-Slacking & Salary Calculation Showcase ─── */
+.moyu-showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.moyu-calc-card,
+.moyu-logic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.moyu-calc-card {
+  background:
+    radial-gradient(88% 72% at 10% 0%, rgba(242, 185, 75, 0.08) 0%, transparent 58%),
+    var(--surface);
+  border-color: rgba(242, 185, 75, 0.24);
+}
+
+.moyu-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.moyu-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.moyu-card-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.moyu-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  background: rgba(52, 211, 153, 0.1);
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.moyu-sync-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #34d399;
+}
+
+.moyu-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.moyu-preset-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.moyu-preset-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.moyu-preset-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.moyu-input-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.moyu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moyu-field-label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.moyu-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  transition: border-color 150ms ease;
+}
+
+.moyu-input-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.moyu-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.moyu-input-unit {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.moyu-rate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.moyu-rate-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.moyu-rate-label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.moyu-rate-val {
+  font-family: var(--font-mono);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.moyu-rate-val.accent {
+  color: var(--accent);
+}
+
+.moyu-formula-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.moyu-calc-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.moyu-rule-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.moyu-rule-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.moyu-rule-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.moyu-rule-num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.moyu-rule-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.moyu-rule-desc {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.68;
+}
+
+.moyu-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.moyu-ranks-wrap {
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
+}
+
+.moyu-ranks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-bottom: 20px;
+}
+
+.moyu-ranks-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.moyu-ranks-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.moyu-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.moyu-rank-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 160ms ease;
+}
+
+.moyu-rank-card:hover {
+  border-color: var(--border-strong);
+}
+
+.moyu-rank-badge {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  padding: 4px;
+  border: 1px solid var(--border);
+}
+
+.moyu-rank-meta {
+  min-width: 0;
+}
+
+.moyu-rank-range {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.moyu-rank-title {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.moyu-rank-quote {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.55;
 }
 
 /* ─── Features Asymmetric Bento Grid ─── */
@@ -948,6 +1350,14 @@ button {
     gap: 36px;
   }
 
+  .moyu-showcase-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .moyu-rank-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .span-7,
   .span-5 {
     grid-column: span 12;
@@ -990,6 +1400,27 @@ button {
   .hero-specs {
     grid-template-columns: 1fr;
     gap: 14px;
+  }
+
+  .stage-caption-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .stage-moyu-readout {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .moyu-calc-card,
+  .moyu-logic-card {
+    padding: 20px;
+  }
+
+  .moyu-input-grid,
+  .moyu-rate-grid,
+  .moyu-rank-grid {
+    grid-template-columns: 1fr;
   }
 
   .stage-viewport,

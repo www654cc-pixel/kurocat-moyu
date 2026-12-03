@@ -7482,7 +7482,7 @@ export class KuroCatEngine {
         ctx.clip();
       }
 
-      // Pop Mart inset glass-cabochon iris, resin shadow, lower caustic half-moon, pupil & softbox catchlights
+      // Designer-toy inset glass-cabochon iris, resin shadow, lower caustic half-moon, pupil & softbox catchlights
       if (openRy > 3.2) {
         const normalAlpha = 1 - this.dizzyAmount;
         if (normalAlpha > 0.02) {

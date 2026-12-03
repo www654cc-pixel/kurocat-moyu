@@ -922,7 +922,7 @@ export class FurShaderSystem {
           col = mix(col, uTailTip, smoothstep(0.70, 0.90, vAlong) * uTailTipAmt);
         #endif
 
-        // Pop Mart flocked matte-vinyl 3-point studio lighting + sculpted crease AO
+        // Flocked matte-vinyl 3-point studio lighting + sculpted crease AO
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
         float ndv = clamp(dot(n, v), 0.0, 1.0);

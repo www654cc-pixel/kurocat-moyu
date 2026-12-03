@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MoyuBox · 桌角的小猫</title>
+    <title>MoyuBox · 会算薪水的潮玩桌面猫</title>
     <meta
       name="description"
-      content="七款潮玩桌面猫，你敲键盘它就跟着敲。支持 macOS 与 Windows，下载打开即可使用。"
+      content="七款潮玩桌面猫陪你敲键盘，桌角存钱罐按秒跳动今日已赚薪资，轻点冰拿铁一键带薪摸鱼，下班导出热敏小票战报。纯本地离线，支持 macOS 与 Windows。"
     />
-    <meta property="og:title" content="MoyuBox · 桌角的小猫" />
+    <meta property="og:title" content="MoyuBox · 会算薪水的潮玩桌面猫" />
     <meta
       property="og:description"
-      content="七款潮玩桌面猫，你敲键盘它就跟着敲。支持 macOS 与 Windows。"
+      content="七款潮玩桌面猫陪你敲键盘，桌角存钱罐实时算薪、冰拿铁一键带薪摸鱼，下班导出热敏小票战报。纯本地运行，支持 macOS 与 Windows。"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,6 +26,7 @@
         <a href="#top" class="brand-wordmark">MoyuBox</a>
         <nav class="nav-links" aria-label="主导航">
           <a href="#showcase" class="nav-link">猫咪</a>
+          <a href="#moyu-ledger" class="nav-link">摸鱼算薪</a>
           <a href="#features" class="nav-link">亮点</a>
           <a href="#download" class="nav-link">下载</a>
           <a href="#changelog" class="nav-link">更新</a>
@@ -39,28 +40,29 @@
         <div class="site-container hero-grid">
           <div class="hero-copy">
             <div class="meta-line" id="hero-version-meta">
-              v1.2.0 · macOS &amp; Windows
+              v1.2.1 · macOS &amp; Windows
             </div>
-            <h1 class="hero-title">桌角的小猫，<br />陪你敲下每一天。</h1>
+            <h1 class="hero-title">桌角的小猫，<br />陪你敲键盘，也替你算薪水。</h1>
             <p class="hero-lead">
-              七款潮玩桌面猫，你敲键盘它就跟着敲。
+              七款 3D / 2D 盲盒桌面猫同步陪你打字；桌角摆着实时跳钱的电子存钱罐与冰拿铁，按你的年薪与工时每秒算清「搬砖 + 带薪摸鱼」入账，纯本地离线不联网。
             </p>
             <div class="hero-actions">
               <a href="#download" class="btn-primary" id="hero-download-btn">免费下载</a>
+              <a href="#moyu-ledger" class="btn-secondary">试算我的秒薪</a>
               <a href="/pet.html" class="btn-secondary">全屏试玩</a>
             </div>
             <div class="hero-specs" aria-label="产品亮点">
               <div>
-                <div class="spec-value">7 只猫</div>
-                <div class="spec-label">含全新英短蓝猫</div>
+                <div class="spec-value">按秒算薪</div>
+                <div class="spec-label">年薪拆解到日薪 · 时薪 · 秒薪</div>
               </div>
               <div>
-                <div class="spec-value">3D / 2D</div>
-                <div class="spec-label">手办与手绘随心切</div>
+                <div class="spec-value">7 只盲盒猫</div>
+                <div class="spec-label">3D 手办与 2D 手绘随心切</div>
               </div>
               <div>
-                <div class="spec-value">纯本地</div>
-                <div class="spec-label">免登录 · 免费用</div>
+                <div class="spec-value">纯本地离线</div>
+                <div class="spec-label">薪资账本仅存本机 · 免登录</div>
               </div>
             </div>
           </div>
@@ -80,6 +82,10 @@
                 <div class="stage-cat-title" id="stage-cat-title">英短蓝猫</div>
                 <div class="stage-cat-desc" id="stage-cat-desc">绒面灰蓝 · 琥珀铜眼</div>
               </div>
+              <div class="stage-moyu-readout" aria-live="polite">
+                <span class="stage-moyu-pill is-working" id="stage-moyu-pill">搬砖计薪中</span>
+                <span class="stage-moyu-earned" id="stage-moyu-earned">今日 ¥431.03 · 摸鱼 ¥86.21</span>
+              </div>
             </div>
 
             <div class="stage-controls">
@@ -92,9 +98,237 @@
                 <div class="stage-quick-actions">
                   <button type="button" class="tool-btn" id="btn-stage-collar" aria-pressed="true">项圈</button>
                   <button type="button" class="tool-btn" id="btn-stage-slack" aria-pressed="false">摸鱼</button>
+                  <button type="button" class="tool-btn" id="btn-stage-report">看小票</button>
                   <button type="button" class="tool-btn" id="btn-stage-type">敲两下</button>
                 </div>
               </div>
+              <p class="stage-prop-hint">
+                直接点击画面里桌角的存钱罐查看热敏小票，或点冰拿铁一键切换摸鱼状态。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block" id="moyu-ledger">
+        <div class="site-container">
+          <div class="section-header">
+            <div class="section-kicker">核心特色 · 带薪摸鱼算薪引擎</div>
+            <h2 class="section-title">每一秒工资，都看得见。</h2>
+            <p class="section-desc">
+              填一次年薪与班次，MoyuBox 就在本地替你按秒拆解工资流向——认真搬砖和带薪摸鱼分开记账，不联网、不上传，下班一键出小票。
+            </p>
+          </div>
+
+          <div class="moyu-showcase-grid">
+            <div class="moyu-calc-card">
+              <div class="moyu-card-head">
+                <div>
+                  <h3 class="moyu-card-title">实时秒薪试算器</h3>
+                  <p class="moyu-card-sub">按应用内真实公式计算，修改即同步上方小猫存钱罐</p>
+                </div>
+                <span class="moyu-sync-badge">已联动预览猫</span>
+              </div>
+
+              <div class="moyu-preset-row" role="group" aria-label="常见年薪快捷预设">
+                <button type="button" class="moyu-preset-btn" data-salary-preset="12">12 万/年</button>
+                <button type="button" class="moyu-preset-btn active" data-salary-preset="24">24 万/年</button>
+                <button type="button" class="moyu-preset-btn" data-salary-preset="36">36 万/年</button>
+                <button type="button" class="moyu-preset-btn" data-salary-preset="50">50 万/年</button>
+              </div>
+
+              <div class="moyu-input-grid">
+                <label class="moyu-field" for="calc-annual-wan">
+                  <span class="moyu-field-label">年薪（税前/税后自定）</span>
+                  <span class="moyu-input-wrap">
+                    <input
+                      id="calc-annual-wan"
+                      class="moyu-input"
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="1"
+                      value="24"
+                    />
+                    <span class="moyu-input-unit">万元/年</span>
+                  </span>
+                </label>
+
+                <label class="moyu-field" for="calc-monthly-days">
+                  <span class="moyu-field-label">月计薪天数</span>
+                  <span class="moyu-input-wrap">
+                    <input
+                      id="calc-monthly-days"
+                      class="moyu-input"
+                      type="number"
+                      min="1"
+                      max="31"
+                      step="0.25"
+                      value="21.75"
+                    />
+                    <span class="moyu-input-unit">天/月</span>
+                  </span>
+                </label>
+
+                <label class="moyu-field" for="calc-daily-hours">
+                  <span class="moyu-field-label">日标准工时</span>
+                  <span class="moyu-input-wrap">
+                    <input
+                      id="calc-daily-hours"
+                      class="moyu-input"
+                      type="number"
+                      min="1"
+                      max="24"
+                      step="0.5"
+                      value="8"
+                    />
+                    <span class="moyu-input-unit">小时/天</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="moyu-rate-grid" aria-live="polite">
+                <div class="moyu-rate-item">
+                  <span class="moyu-rate-label">目标日薪</span>
+                  <strong class="moyu-rate-val" id="calc-daily-val">¥919.54</strong>
+                </div>
+                <div class="moyu-rate-item">
+                  <span class="moyu-rate-label">时薪</span>
+                  <strong class="moyu-rate-val" id="calc-hourly-val">¥114.94</strong>
+                </div>
+                <div class="moyu-rate-item">
+                  <span class="moyu-rate-label">每秒到账</span>
+                  <strong class="moyu-rate-val accent" id="calc-persec-val">¥0.0319</strong>
+                </div>
+                <div class="moyu-rate-item">
+                  <span class="moyu-rate-label">摸鱼 10 分钟赚</span>
+                  <strong class="moyu-rate-val accent" id="calc-tenmin-val">¥19.16</strong>
+                </div>
+              </div>
+
+              <p class="moyu-formula-note">
+                默认班次 09:00–18:00 自动扣除 12:00–13:00 午休 · 桌面端可在设置中自由改班次、口径与金币间隔
+              </p>
+
+              <div class="moyu-calc-actions">
+                <button type="button" class="btn-primary" id="btn-calc-toggle-fish" aria-pressed="false">
+                  让上方小猫开始摸鱼
+                </button>
+                <button type="button" class="btn-secondary" id="btn-calc-open-receipt">
+                  打开热敏小票预览
+                </button>
+              </div>
+            </div>
+
+            <div class="moyu-logic-card">
+              <div class="moyu-card-head">
+                <div>
+                  <h3 class="moyu-card-title">透明算薪逻辑与防穿帮设计</h3>
+                  <p class="moyu-card-sub">严格遵循本地账本规则，不虚标金额、不留云端痕迹</p>
+                </div>
+              </div>
+
+              <ol class="moyu-rule-list">
+                <li class="moyu-rule-item">
+                  <span class="moyu-rule-num">01</span>
+                  <div class="moyu-rule-body">
+                    <h4 class="moyu-rule-title">法定公式精确拆解，严格按日封顶</h4>
+                    <p class="moyu-rule-desc">
+                      日薪按 <code class="moyu-kbd">年薪 ÷ (12 × 21.75)</code> 计算，再按每日标准工时拆解至秒薪；当日累计时长严格以标准工时封顶，支持税前 / 税后口径自由切换。
+                    </p>
+                  </div>
+                </li>
+                <li class="moyu-rule-item">
+                  <span class="moyu-rule-num">02</span>
+                  <div class="moyu-rule-body">
+                    <h4 class="moyu-rule-title">自动扣午休，息屏锁屏不乱补记</h4>
+                    <p class="moyu-rule-desc">
+                      仅在设定的上下班净工时窗口内自动计薪，午休时段自动暂停；电脑休眠或锁屏空档绝不盲目补算，并在日报小票中单独标明未在线空档时长。
+                    </p>
+                  </div>
+                </li>
+                <li class="moyu-rule-item">
+                  <span class="moyu-rule-num">03</span>
+                  <div class="moyu-rule-body">
+                    <h4 class="moyu-rule-title">搬砖 / 摸鱼双轨记账 + 金币里程碑</h4>
+                    <p class="moyu-rule-desc">
+                      点桌角冰拿铁或按 <code class="moyu-kbd">Alt+Shift+M</code> 切换「带薪摸鱼」（支持无键鼠操作 5 分钟自动判定）；猫猫戴眼罩、冰拿铁冒热气、存钱罐绿/金双色进度条分别累计，每摸满 ¥10 蹦金币庆祝。
+                    </p>
+                  </div>
+                </li>
+                <li class="moyu-rule-item">
+                  <span class="moyu-rule-num">04</span>
+                  <div class="moyu-rule-body">
+                    <h4 class="moyu-rule-title">老板键一键秒隐 · 纯本地零上传</h4>
+                    <p class="moyu-rule-desc">
+                      突发查岗按 <code class="moyu-kbd">Alt+Shift+B</code> 瞬间隐藏存钱罐、咖啡杯、眼罩、小票与音效，小猫秒回乖巧敲键盘；全部薪资配置与历史流水仅保存于本机目录，零账号、零上传。
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="moyu-ranks-wrap">
+            <div class="moyu-ranks-head">
+              <h3 class="moyu-ranks-title">下班热敏小票与 4 档摸鱼段位</h3>
+              <p class="moyu-ranks-sub">
+                满工时自动弹出（或随时点击存钱罐查看），可按日期回看历史账单并一键导出长图 PNG。
+              </p>
+            </div>
+            <div class="moyu-rank-grid">
+              <article class="moyu-rank-card">
+                <img
+                  class="moyu-rank-badge"
+                  src="/src/assets/moyu/badge-roll-king.png"
+                  alt="纯正卷王徽章"
+                  loading="lazy"
+                />
+                <div class="moyu-rank-meta">
+                  <span class="moyu-rank-range">0% 摸鱼</span>
+                  <h4 class="moyu-rank-title">纯正卷王</h4>
+                  <p class="moyu-rank-quote">键盘冒火星，老板都要给你颁发年度热泪盈眶奖！</p>
+                </div>
+              </article>
+              <article class="moyu-rank-card">
+                <img
+                  class="moyu-rank-badge"
+                  src="/src/assets/moyu/badge-punctual.png"
+                  alt="精准卡点人徽章"
+                  loading="lazy"
+                />
+                <div class="moyu-rank-meta">
+                  <span class="moyu-rank-range">&lt; 20% 摸鱼</span>
+                  <h4 class="moyu-rank-title">精准卡点人</h4>
+                  <p class="moyu-rank-quote">效率拉满又不内耗，到点喘口气正好。</p>
+                </div>
+              </article>
+              <article class="moyu-rank-card">
+                <img
+                  class="moyu-rank-badge"
+                  src="/src/assets/moyu/badge-wellness.png"
+                  alt="带薪养生家徽章"
+                  loading="lazy"
+                />
+                <div class="moyu-rank-meta">
+                  <span class="moyu-rank-range">20%–50% 摸鱼</span>
+                  <h4 class="moyu-rank-title">带薪养生家</h4>
+                  <p class="moyu-rank-quote">咖啡续命，工位微醺，这波带薪养生稳赚不赔。</p>
+                </div>
+              </article>
+              <article class="moyu-rank-card">
+                <img
+                  class="moyu-rank-badge"
+                  src="/src/assets/moyu/badge-master.png"
+                  alt="深海摸鱼大师徽章"
+                  loading="lazy"
+                />
+                <div class="moyu-rank-meta">
+                  <span class="moyu-rank-range">≥ 50% 摸鱼</span>
+                  <h4 class="moyu-rank-title">深海摸鱼大师</h4>
+                  <p class="moyu-rank-quote">表面波澜不惊，水下鱼群成阵——真正的带薪哲学家。</p>
+                </div>
+              </article>
             </div>
           </div>
         </div>

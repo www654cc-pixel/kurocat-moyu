@@ -32,7 +32,7 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.0',
+  version: '1.2.1',
   releaseDate: '2026-12-03',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
@@ -145,9 +145,19 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: 'v1.2.0',
+    version: 'v1.2.1',
     date: '2026.12.03',
     label: '最新版本',
+    items: [
+      '官网新增「带薪摸鱼算薪引擎」专题介绍与实时互动算薪模拟器，透明展示日薪 / 时薪 / 秒薪公式、午休扣减、老板键隐蔽与 4 档小票段位',
+      '官网首页实时预览小猫开放桌角存钱罐与冰拿铁互动摆件，支持直接点击切换摸鱼、查看并导出热敏小票，并与算薪模拟器实时联动',
+      '补全 MIT 开源协议上游署名（KuroCat）与第三方素材声明，全面清理元信息与界面中的第三方商标词',
+    ],
+  },
+  {
+    version: 'v1.2.0',
+    date: '2026.12.03',
+    label: '历史版本',
     items: [
       '全新桌角实景小物件：3D / 2D 带实时金额屏的存钱罐与可点击冰拿铁咖啡杯，告别顶部遮挡浮窗',
       '轻点咖啡杯一键切换摸鱼状态，点击存钱罐直接查看今日小票或直达薪资设置',

@@ -961,7 +961,7 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
 
 /**
  * Satin laminated foil / creamy puree 3D material sampling a crisp procedural CanvasTexture
- * under the exact 3-point Pop Mart studio key light.
+ * under the exact 3-point vinyl studio key light.
  */
 function createTexturedTreatMaterial(
   tex: THREE.CanvasTexture,
@@ -1952,7 +1952,7 @@ export class KuroCatEngine3D {
     this.desk.setGamepadHome(this.homePos.x, this.homePos.z + 0.98);
     this.pawMat = this.furSystem.createMaterial('PAW');
 
-    // 1) Sculpted Pop Mart Chibi Designer-Toy Silhouette (cheek pillows, muzzle pads, eye sockets & plump torso)
+    // 1) Sculpted Chibi Designer-Toy Silhouette (cheek pillows, muzzle pads, eye sockets & plump torso)
     this.catRoot.position.copy(this.homePos);
     this.catRoot.scale.setScalar(0.90);
     this.scene.add(this.catRoot);
@@ -2990,7 +2990,7 @@ export class KuroCatEngine3D {
     return merged;
   }
 
-  /** Sculpted Pop Mart facial relief offset shared identically by body mesh vertices & surfaceZ(). */
+  /** Sculpted chibi vinyl facial relief offset shared identically by body mesh vertices & surfaceZ(). */
   private evalFaceSculptDz(x: number, yLocal: number, contour: CatContourResolved): number {
     if (yLocal < 1.18 || yLocal > BODY_H) return 0;
     const hw = contour.headWidth;

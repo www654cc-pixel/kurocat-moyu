@@ -944,7 +944,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
             "[Desktop Entry]\n\
              Type=Application\n\
              Name=MoyuBox\n\
-             Comment=Pop Mart blind-box desktop cat & paid-slacking companion\n\
+             Comment=Designer-toy blind-box desktop cat & paid-slacking companion\n\
              Exec=\"{exe}\"\n\
              Icon=MoyuBox\n\
              Terminal=false\n\

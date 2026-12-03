@@ -106,6 +106,11 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   hudVisible: true,
 };
 
+export const WEB_DEMO_MOYU_SETTINGS: MoyuSettings = {
+  ...WEB_DEFAULT_MOYU_SETTINGS,
+  annualSalaryCents: 24_000_000, // ¥240,000/yr default showcase salary (¥20,000/mo @ 12 months)
+};
+
 export function createDefaultWebSettings(isMac = false): WebAppSettings {
   return {
     x: null,
@@ -252,6 +257,18 @@ export function createMoyuDayRecord(date: string, settings: MoyuSettings): MoyuD
     fishSeconds: 0,
     dayCompleteEmitted: false,
   };
+}
+
+export function createWebDemoMoyuDayRecord(date: string, settings: MoyuSettings): MoyuDayRecord {
+  const rec = createMoyuDayRecord(date, settings);
+  if (settings.annualSalaryCents > 0) {
+    const std = rec.rate.dailyStandardSeconds;
+    const workSeconds = Math.min(10_800, std); // 3h focused work
+    const fishSeconds = Math.min(2_700, Math.max(0, std - workSeconds)); // 45m paid slacking
+    rec.workSeconds = workSeconds;
+    rec.fishSeconds = fishSeconds;
+  }
+  return rec;
 }
 
 export function paidSegments(settings: MoyuSettings): Array<[number, number]> {

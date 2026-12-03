@@ -1,5 +1,5 @@
 /**
- * Pop Mart Designer-Toy 2D Rendering Helpers
+ * Vinyl Designer-Toy 2D Rendering Helpers
  * Strictly Safari-13-compatible Canvas2D paths (no native ctx.roundRect).
  */
 

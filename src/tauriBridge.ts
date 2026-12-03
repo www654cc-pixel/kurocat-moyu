@@ -3,15 +3,17 @@ import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/
 import { getCurrentWindow as tauriGetCurrentWindow } from '@tauri-apps/api/window';
 import { BUILTIN_WEB_CATS } from './builtinCats';
 import { isMacPlatform } from './i18n';
-import type { MoyuMode, MoyuSettings } from './moyuTypes';
+import type { MoyuMode, MoyuSettings, MoyuSnapshot } from './moyuTypes';
 import {
   WEB_DEFAULT_MOYU_SETTINGS,
+  WEB_DEMO_MOYU_SETTINGS,
   buildMoyuDailyReport,
   buildMoyuSnapshot,
+  computeMoyuAmounts,
   createDefaultWebSettings,
   createMoyuDayRecord,
+  createWebDemoMoyuDayRecord,
   formatLocalDateISO,
-  isInPaidWindow,
   mapDomCodeToVk,
   mergeWebSettings,
   normalizeMoyuSettings,
@@ -23,8 +25,8 @@ export const isTauriRuntime =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const SETTINGS_STORAGE_KEY = 'moyubox_web_settings_v1';
-const MOYU_SETTINGS_STORAGE_KEY = 'moyubox_web_moyu_settings_v1';
-const MOYU_DAYS_STORAGE_KEY = 'moyubox_web_moyu_days_v1';
+const MOYU_SETTINGS_STORAGE_KEY = 'moyubox_web_moyu_settings_v2';
+const MOYU_DAYS_STORAGE_KEY = 'moyubox_web_moyu_days_v2';
 const BROADCAST_CHANNEL_NAME = 'moyubox_web_bridge_v1';
 
 type EventHandler<T = unknown> = (event: Event<T>) => void;
@@ -75,6 +77,11 @@ function saveWebSettings(next: WebAppSettings): void {
 
 function loadMoyuSettings(): MoyuSettings {
   const saved = readStorageJson<Partial<MoyuSettings>>(MOYU_SETTINGS_STORAGE_KEY);
+  if (!saved || typeof saved !== 'object') {
+    const seeded = { ...WEB_DEMO_MOYU_SETTINGS };
+    writeStorageJson(MOYU_SETTINGS_STORAGE_KEY, seeded);
+    return seeded;
+  }
   return normalizeMoyuSettings(saved, WEB_DEFAULT_MOYU_SETTINGS);
 }
 
@@ -100,22 +107,26 @@ function ensureTodayMoyuRecord(now: Date = new Date()): MoyuDayRecord {
   const today = formatLocalDateISO(now);
   let rec = moyuDays[today];
   if (!rec) {
-    rec = createMoyuDayRecord(today, moyuSettings);
+    rec = createWebDemoMoyuDayRecord(today, moyuSettings);
     moyuDays[today] = rec;
     saveMoyuDays();
   }
   return rec;
 }
 
-function currentMoyuSnapshot(now: Date = new Date()) {
+function currentMoyuSnapshot(now: Date = new Date()): MoyuSnapshot {
   const day = ensureTodayMoyuRecord(now);
-  return buildMoyuSnapshot({
+  const snap = buildMoyuSnapshot({
     settings: moyuSettings,
     day,
     mode: moyuMode,
     bossConcealed: moyuBossConcealed,
     secOfDay: currentSecOfDay(now),
   });
+  return {
+    ...snap,
+    inPaidWindow: moyuSettings.annualSalaryCents > 0,
+  };
 }
 
 function dispatchLocalEvent<T>(eventName: string, payload: T): void {
@@ -148,28 +159,44 @@ function emitWebEvent<T>(eventName: string, payload: T, broadcast = true): void 
 
 function ensureMoyuTicker(): void {
   if (moyuTickerStarted || typeof window === 'undefined') return;
+  // Let the embedded pet stage run the single authoritative clock when hosted inside the website.
+  if (typeof document !== 'undefined' && document.getElementById('hero-pet-iframe')) return;
   moyuTickerStarted = true;
   window.setInterval(() => {
     if (moyuBossConcealed) return;
+    moyuSettings = loadMoyuSettings();
+    moyuDays = loadMoyuDays();
+    if (moyuSettings.annualSalaryCents <= 0) return;
+
     const now = new Date();
     const day = ensureTodayMoyuRecord(now);
-    const sec = currentSecOfDay(now);
-    const shouldAccrue =
-      moyuMode !== 'working' || (moyuSettings.annualSalaryCents > 0 && isInPaidWindow(sec, moyuSettings));
-    if (!shouldAccrue) return;
-
     const prevTotal = day.workSeconds + day.fishSeconds;
     if (prevTotal >= day.rate.dailyStandardSeconds) return;
 
+    const beforeFishCents = computeMoyuAmounts(day).fishEarnedCents;
     if (moyuMode !== 'working') {
       day.fishSeconds += 1;
     } else {
       day.workSeconds += 1;
     }
-    if ((day.workSeconds + day.fishSeconds) % 5 === 0) {
-      saveMoyuDays();
+    saveMoyuDays();
+
+    if (moyuMode !== 'working') {
+      const afterFishCents = computeMoyuAmounts(day).fishEarnedCents;
+      const stepCents = Math.max(1, moyuSettings.milestoneYuan) * 100;
+      if (Math.floor(afterFishCents / stepCents) > Math.floor(beforeFishCents / stepCents)) {
+        emitWebEvent(
+          'kuro-moyu-milestone',
+          {
+            yuan: moyuSettings.milestoneYuan,
+            fishEarnedCents: afterFishCents,
+            fishSeconds: day.fishSeconds,
+          },
+          true,
+        );
+      }
     }
-    emitWebEvent('kuro-moyu-state', currentMoyuSnapshot(now), false);
+    emitWebEvent('kuro-moyu-state', currentMoyuSnapshot(now), true);
   }, 1000);
 }
 
@@ -203,6 +230,19 @@ function ensureWebBridgeInitialized(): void {
         } else if (data.eventName === 'kuro-moyu-state') {
           moyuSettings = loadMoyuSettings();
           moyuDays = loadMoyuDays();
+          if (data.payload && typeof data.payload === 'object') {
+            const incoming = data.payload as Partial<MoyuSnapshot>;
+            if (
+              incoming.mode === 'working' ||
+              incoming.mode === 'fishing_manual' ||
+              incoming.mode === 'fishing_auto'
+            ) {
+              moyuMode = incoming.mode;
+            }
+            if (typeof incoming.bossConcealed === 'boolean') {
+              moyuBossConcealed = incoming.bossConcealed;
+            }
+          }
         }
         dispatchLocalEvent(data.eventName, data.payload);
       };
@@ -326,7 +366,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return BUILTIN_WEB_CATS.map((c) => ({ ...c })) as unknown as T;
 
     case 'get_app_version':
-      return '1.2.0' as unknown as T;
+      return '1.2.1' as unknown as T;
 
     case 'get_resolved_locale': {
       const loc =
@@ -343,8 +383,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'check_for_update':
       return {
-        currentVersion: '1.2.0',
-        latestVersion: '1.2.0',
+        currentVersion: '1.2.1',
+        latestVersion: '1.2.1',
         hasUpdate: false,
         releaseUrl: 'https://github.com/www654cc-pixel/kurocat-moyu/releases/latest',
         assetName: null,
@@ -470,9 +510,13 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return undefined as unknown as T;
 
     case 'get_moyu_state':
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       return currentMoyuSnapshot() as unknown as T;
 
     case 'update_moyu_settings': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       const patch = (args?.patch ?? args) as Partial<MoyuSettings> | undefined;
       const next = normalizeMoyuSettings(patch, moyuSettings);
       saveMoyuSettings(next);
@@ -489,6 +533,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'toggle_moyu_mode': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       moyuBossConcealed = false;
       moyuMode = moyuMode === 'working' ? 'fishing_manual' : 'working';
       const snap = currentMoyuSnapshot();
@@ -497,6 +543,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'trigger_moyu_boss_key': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       moyuBossConcealed = !moyuBossConcealed;
       if (moyuBossConcealed) {
         moyuMode = 'working';
@@ -508,6 +556,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'set_moyu_boss_concealed': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       moyuBossConcealed = Boolean(args?.concealed);
       if (moyuBossConcealed) {
         moyuMode = 'working';
@@ -519,6 +569,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'reset_moyu_today': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       const today = formatLocalDateISO();
       moyuDays[today] = createMoyuDayRecord(today, moyuSettings);
       saveMoyuDays();
@@ -528,12 +580,16 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'list_moyu_history_dates': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       ensureTodayMoyuRecord();
       const dates = Object.keys(moyuDays).sort((a, b) => b.localeCompare(a));
       return dates as unknown as T;
     }
 
     case 'get_moyu_daily_report': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
       const todayRec = ensureTodayMoyuRecord();
       const reqDate = typeof args?.date === 'string' && args.date.trim() ? args.date.trim() : todayRec.date;
       const targetRec = moyuDays[reqDate] ?? todayRec;

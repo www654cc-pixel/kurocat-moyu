@@ -112,7 +112,6 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     const snap = currentSnap;
     if (
       hoveredProp === null ||
-      isPreviewEmbed() ||
       host.isSuppressed() ||
       isReportOpen() ||
       !snap ||
@@ -219,7 +218,6 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     const eng = host.getActiveEngine();
     if (!eng) return;
     const snap = currentSnap;
-    const embed = isPreviewEmbed();
     if (!snap || snap.bossConcealed) {
       hoveredProp = null;
       tooltipEl?.classList.add('hidden');
@@ -239,8 +237,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
     const fishing = snap.isFishing;
     const suppressed = host.isSuppressed();
-    const showPiggy = !embed && !suppressed && snap.settings.hudVisible;
-    const showCoffee = !suppressed && snap.settings.propCoffeeCup && (!embed || fishing);
+    const showPiggy = !suppressed && snap.settings.hudVisible;
+    const showCoffee = !suppressed && snap.settings.propCoffeeCup;
 
     eng.setMoyuVisualState({
       active: fishing,

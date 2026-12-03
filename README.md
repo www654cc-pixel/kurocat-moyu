@@ -2,7 +2,7 @@
 
 # MoyuBox · 摸鱼盲盒
 
-**Pop Mart Designer-Toy 3D / 2D Desktop Pet & Pure-Offline Paid-Slacking Companion**
+**Designer-Toy Blind-Box 3D / 2D Desktop Pet & Pure-Offline Paid-Slacking Companion**
 
 **macOS (Universal · Apple Silicon & Intel) & Windows (x64)**
 
@@ -71,7 +71,9 @@ cd src-tauri && cargo test
 
 ---
 
-## 📄 作者与协议
+## 📄 作者、致谢与协议
 
 - 作者：**王昶羽**（[`@www654cc-pixel`](https://github.com/www654cc-pixel)）
-- 开源协议：[MIT License](./LICENSE)
+- 上游项目：本项目基于开源项目 [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat)（MIT License）二次开发（Fork），保留其桌面猫渲染引擎与基础交互能力，并新增「带薪摸鱼」账本、桌面存钱罐/拿铁互动摆件、热敏小票战报、盲盒潮玩风格界面、开箱新手指引及老板键等功能。
+- 第三方素材声明：仓库内保留的 `src/assets/dafeiyu/` 素材源自 MIT 开源项目 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)（衍生自 [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu)），详见 [`src/assets/dafeiyu/LICENSE-MIT.txt`](./src/assets/dafeiyu/LICENSE-MIT.txt)。
+- 开源协议：[MIT License](./LICENSE)（完整保留上游 `KuroCat Contributors` 及本项目版权声明）

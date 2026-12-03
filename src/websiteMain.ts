@@ -1,5 +1,10 @@
 import './website.css';
-import { invoke } from './tauriBridge';
+import { invoke, listen } from './tauriBridge';
+import {
+  computeRatePreview,
+  formatYuanFromCents,
+  type MoyuSnapshot,
+} from './moyuTypes';
 import {
   CHANGELOG_RELEASES,
   SHOWCASE_CATS,
@@ -13,11 +18,27 @@ const stageIframe = document.getElementById('hero-pet-iframe') as HTMLIFrameElem
 const breedGrid = document.getElementById('showcase-breeds');
 const catTitleEl = document.getElementById('stage-cat-title');
 const catDescEl = document.getElementById('stage-cat-desc');
+const stageMoyuPillEl = document.getElementById('stage-moyu-pill');
+const stageMoyuEarnedEl = document.getElementById('stage-moyu-earned');
 const btnMode3d = document.getElementById('btn-stage-3d');
 const btnMode2d = document.getElementById('btn-stage-2d');
 const btnCollar = document.getElementById('btn-stage-collar');
 const btnSlack = document.getElementById('btn-stage-slack');
+const btnStageReport = document.getElementById('btn-stage-report');
 const btnTapKeys = document.getElementById('btn-stage-type');
+
+const calcAnnualWanEl = document.getElementById('calc-annual-wan') as HTMLInputElement | null;
+const calcMonthlyDaysEl = document.getElementById('calc-monthly-days') as HTMLInputElement | null;
+const calcDailyHoursEl = document.getElementById('calc-daily-hours') as HTMLInputElement | null;
+const calcPresetBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-salary-preset]'),
+);
+const calcDailyValEl = document.getElementById('calc-daily-val');
+const calcHourlyValEl = document.getElementById('calc-hourly-val');
+const calcPerSecValEl = document.getElementById('calc-persec-val');
+const calcTenMinValEl = document.getElementById('calc-tenmin-val');
+const btnCalcToggleFish = document.getElementById('btn-calc-toggle-fish');
+const btnCalcOpenReceipt = document.getElementById('btn-calc-open-receipt');
 
 const heroDownloadBtn = document.getElementById('hero-download-btn') as HTMLAnchorElement | null;
 const versionMetaEl = document.getElementById('hero-version-meta');
@@ -262,9 +283,15 @@ function initShowcaseControls(): void {
   });
 
   btnSlack?.addEventListener('click', () => {
-    slackingOn = !slackingOn;
-    syncToolbarVisuals();
-    void invoke('toggle_moyu_mode').catch(() => {});
+    void invoke<MoyuSnapshot>('toggle_moyu_mode')
+      .then((snap) => {
+        if (snap) renderMoyuSnapshot(snap);
+      })
+      .catch(() => {});
+  });
+
+  btnStageReport?.addEventListener('click', () => {
+    void invoke('open_moyu_report_from_menu').catch(() => {});
   });
 
   btnTapKeys?.addEventListener('click', () => {
@@ -282,6 +309,159 @@ function initShowcaseControls(): void {
   });
 }
 
+function renderMoyuSnapshot(snap: MoyuSnapshot): void {
+  slackingOn = Boolean(snap.isFishing);
+  syncToolbarVisuals();
+
+  if (stageMoyuPillEl) {
+    stageMoyuPillEl.textContent = snap.isFishing ? '带薪摸鱼中' : '搬砖计薪中';
+    stageMoyuPillEl.classList.toggle('is-fishing', snap.isFishing);
+    stageMoyuPillEl.classList.toggle('is-working', !snap.isFishing);
+  }
+
+  if (stageMoyuEarnedEl) {
+    stageMoyuEarnedEl.textContent = `今日 ¥${formatYuanFromCents(snap.earnedTotalCents)} · 摸鱼 ¥${formatYuanFromCents(snap.fishEarnedCents)}`;
+  }
+
+  if (btnCalcToggleFish) {
+    btnCalcToggleFish.textContent = snap.isFishing ? '切回认真搬砖' : '让上方小猫开始摸鱼';
+    btnCalcToggleFish.setAttribute('aria-pressed', snap.isFishing ? 'true' : 'false');
+  }
+}
+
+function readCalculatorInputs(): {
+  annualWan: number;
+  annualYuan: number;
+  monthlyDays: number;
+  dailyHours: number;
+} {
+  const rawWan = Number(calcAnnualWanEl?.value ?? 24);
+  const annualWan = Number.isFinite(rawWan) ? Math.max(1, Math.min(500, rawWan)) : 24;
+  const rawDays = Number(calcMonthlyDaysEl?.value ?? 21.75);
+  const monthlyDays = Number.isFinite(rawDays) ? Math.max(1, Math.min(31, rawDays)) : 21.75;
+  const rawHours = Number(calcDailyHoursEl?.value ?? 8);
+  const dailyHours = Number.isFinite(rawHours) ? Math.max(1, Math.min(24, rawHours)) : 8;
+  return {
+    annualWan,
+    annualYuan: annualWan * 10_000,
+    monthlyDays,
+    dailyHours,
+  };
+}
+
+function renderCalculatorRates(): {
+  annualYuan: number;
+  monthlyDays: number;
+  dailyHours: number;
+} {
+  const { annualWan, annualYuan, monthlyDays, dailyHours } = readCalculatorInputs();
+  const rate = computeRatePreview(annualYuan, monthlyDays, dailyHours);
+  const tenMin = (Number(rate.hourly) / 6).toFixed(2);
+
+  if (calcDailyValEl) calcDailyValEl.textContent = `¥${rate.daily}`;
+  if (calcHourlyValEl) calcHourlyValEl.textContent = `¥${rate.hourly}`;
+  if (calcPerSecValEl) calcPerSecValEl.textContent = `¥${rate.perSec}`;
+  if (calcTenMinValEl) calcTenMinValEl.textContent = `¥${tenMin}`;
+
+  for (const btn of calcPresetBtns) {
+    const presetVal = Number(btn.dataset.salaryPreset);
+    const active = Math.abs(presetVal - annualWan) < 0.001;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
+  return { annualYuan, monthlyDays, dailyHours };
+}
+
+function initMoyuCalculator(): void {
+  let syncTimer: number | null = null;
+
+  const pushCalculatorToPet = (immediate: boolean): void => {
+    const { annualYuan, monthlyDays, dailyHours } = renderCalculatorRates();
+    const run = () => {
+      void invoke<MoyuSnapshot>('update_moyu_settings', {
+        patch: {
+          annualSalaryCents: Math.round(annualYuan * 100),
+          monthlyPaidDaysHundredths: Math.round(monthlyDays * 100),
+          dailyStandardSeconds: Math.round(dailyHours * 3600),
+        },
+      })
+        .then((snap) => {
+          if (snap) renderMoyuSnapshot(snap);
+        })
+        .catch(() => {});
+    };
+
+    if (syncTimer !== null) {
+      window.clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    if (immediate) {
+      run();
+    } else {
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        run();
+      }, 120);
+    }
+  };
+
+  for (const btn of calcPresetBtns) {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.salaryPreset;
+      if (preset && calcAnnualWanEl) {
+        calcAnnualWanEl.value = preset;
+      }
+      pushCalculatorToPet(true);
+    });
+  }
+
+  for (const input of [calcAnnualWanEl, calcMonthlyDaysEl, calcDailyHoursEl]) {
+    input?.addEventListener('input', () => pushCalculatorToPet(false));
+    input?.addEventListener('change', () => pushCalculatorToPet(true));
+  }
+
+  btnCalcToggleFish?.addEventListener('click', () => {
+    void invoke<MoyuSnapshot>('toggle_moyu_mode')
+      .then((snap) => {
+        if (snap) renderMoyuSnapshot(snap);
+      })
+      .catch(() => {});
+  });
+
+  btnCalcOpenReceipt?.addEventListener('click', () => {
+    void invoke('open_moyu_report_from_menu').catch(() => {});
+    document.getElementById('showcase')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  void invoke<MoyuSnapshot>('get_moyu_state')
+    .then((snap) => {
+      if (!snap) return;
+      if (calcAnnualWanEl && snap.settings.annualSalaryCents > 0) {
+        const wan = snap.settings.annualSalaryCents / 1_000_000;
+        calcAnnualWanEl.value = Number.isInteger(wan) ? String(wan) : wan.toFixed(1).replace(/\.0$/, '');
+      }
+      if (calcMonthlyDaysEl && snap.settings.monthlyPaidDaysHundredths > 0) {
+        calcMonthlyDaysEl.value = String(snap.settings.monthlyPaidDaysHundredths / 100);
+      }
+      if (calcDailyHoursEl && snap.settings.dailyStandardSeconds > 0) {
+        const hrs = snap.settings.dailyStandardSeconds / 3600;
+        calcDailyHoursEl.value = Number.isInteger(hrs) ? String(hrs) : hrs.toFixed(1).replace(/\.0$/, '');
+      }
+      renderCalculatorRates();
+      renderMoyuSnapshot(snap);
+    })
+    .catch(() => {
+      renderCalculatorRates();
+    });
+
+  void listen<MoyuSnapshot>('kuro-moyu-state', (ev) => {
+    if (ev.payload) {
+      renderMoyuSnapshot(ev.payload);
+    }
+  });
+}
+
 function initInstallGuide(): void {
   setInstallTab(visitorPlatform === 'macos' ? 'macos' : 'windows');
   tabWinBtn?.addEventListener('click', () => setInstallTab('windows'));
@@ -294,4 +474,5 @@ syncToolbarVisuals();
 renderDownloadCards();
 renderChangelog();
 initShowcaseControls();
+initMoyuCalculator();
 initInstallGuide();

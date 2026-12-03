@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Shared 3-Point Pop Mart Display-Case Studio Lighting Rig (GLSL ES 1.00 safe for WebGL1 & WebGL2).
+ * Shared 3-Point Vinyl Display-Case Studio Lighting Rig (GLSL ES 1.00 safe for WebGL1 & WebGL2).
  * Key:   warm overhead softbox (-0.34, 0.78, 0.54)
  * Fill:  cool studio sky fill  ( 0.76, 0.24, 0.50)
  * Rim:   crisp back-top rim    ( 0.16, 0.54,-0.82)
