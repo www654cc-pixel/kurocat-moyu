@@ -35,6 +35,23 @@ import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
 import type { MoyuVisualOptions } from './moyuVisualTypes';
+import {
+  paintBlackCatButtonNoseAndSmile2D,
+  paintEnamelAnger2D,
+  paintEnamelCoin2D,
+  paintEnamelFish2D,
+  paintEnamelHeart2D,
+  paintEnamelMouseBadge2D,
+  paintEnamelStar2D,
+  paintEnamelZ2D,
+  paintFeatheredArmCylinder2D,
+  paintFrostedKeyBubble2D,
+  paintJewelCabochonEye2D,
+  paintSculptedPaw2D,
+  paintToyContactShadow2D,
+  paintVinylBodyShading2D,
+  traceRoundedRect2D,
+} from './designerStyle2d';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -214,16 +231,16 @@ interface IdleFidget {
 // Exact measured pixel silhouette half-width profile from original video 0.3s (compact chubby sitting cat!)
 // t = 0.0 (ear tips) -> t = 1.0 (bottom base flush on keyboard)
 const BODY_SLICES: Array<{ t: number; hw: number }> = [
-  { t: 0.12, hw: 49 }, // forehead / ear base
-  { t: 0.21, hw: 56 }, // eye line
-  { t: 0.30, hw: 60 }, // chubby cheeks widest
-  { t: 0.38, hw: 52 }, // gentle neck indent
-  { t: 0.47, hw: 54 }, // upper chest
-  { t: 0.57, hw: 62 }, // mid chest
-  { t: 0.68, hw: 70 }, // plump belly
-  { t: 0.79, hw: 73 }, // widest soft thighs!
-  { t: 0.90, hw: 69 }, // lower thigh curve
-  { t: 0.97, hw: 58 }, // tapers softly inward at base!
+  { t: 0.12, hw: 50 }, // rounded forehead / ear base
+  { t: 0.21, hw: 59 }, // soft upper cheeks / eye line
+  { t: 0.30, hw: 64 }, // plush full mochi cheeks
+  { t: 0.38, hw: 47 }, // crisp chibi neck collar tuck
+  { t: 0.47, hw: 53 }, // upper chest
+  { t: 0.57, hw: 63 }, // mid chest
+  { t: 0.68, hw: 72 }, // plump belly
+  { t: 0.79, hw: 75 }, // widest soft thighs!
+  { t: 0.90, hw: 70 }, // lower thigh curve
+  { t: 0.97, hw: 59 }, // tapers softly inward at base!
   { t: 1.00, hw: 46 }, // cozy bottom rest
 ];
 
@@ -1244,7 +1261,7 @@ export class KuroCatEngine {
         tailPts: [],
       };
     }
-    const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
+    const breath = this.sampleAsymmetricBreath();
     const headPt = this.spinePoint(0.24, breath);
     const wShift = this.faceTurnX * 0.72;
     const cos = Math.cos(this.headTilt);
@@ -1460,6 +1477,8 @@ export class KuroCatEngine {
       });
     }
     this.triggerMoyuCoinFx(2);
+    this.celebrateUntil = now + 1150;
+    this.celebrateHopSpring.kick(145);
   }
 
   public hitTestNameTagAtClientPoint(clientX: number, clientY: number): boolean {
@@ -2278,8 +2297,15 @@ export class KuroCatEngine {
 
   // Blinking, petting, ear micro-twitch, typing rhythm
   private nextBlinkAt = 2.8;
+  private doubleBlinkQueued = false;
   private blinkProgress = 0;
   private isBlinking = false;
+  private readonly celebrateHopSpring = new Spring(0, 4.2, 0.46);
+  private celebrateUntil = -10000;
+  private celebrateHopY = 0;
+  private saccadeX = 0;
+  private saccadeY = 0;
+  private nextSaccadeAt = 1.8;
 
   private lastPetCursorX: number | null = null;
   private lastPetCursorY: number | null = null;
@@ -2504,6 +2530,9 @@ export class KuroCatEngine {
       (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
       Math.abs(this.headsetSpring.v) > 0.02 ||
       Math.abs(this.headsetSpring.x - (this.headphonesOn ? 1 : 0)) > 0.01 ||
+      now < this.celebrateUntil ||
+      Math.abs(this.celebrateHopY) > 0.25 ||
+      Math.abs(this.celebrateHopSpring.v) > 0.25 ||
       this.fxParticles.some((fx) => fx.kind !== 'z');
     if (hasActiveAction) return 'action';
 
@@ -3080,6 +3109,13 @@ export class KuroCatEngine {
 
   // ---- Flexible spine coordinate system (exact match to measured 0.3s -> 2.2s shear!) ----
 
+  private sampleAsymmetricBreath(): number {
+    const raw = (this.breathPhase % (Math.PI * 2)) / (Math.PI * 2);
+    const u = raw < 0 ? raw + 1 : raw;
+    const wave = u < 0.38 ? -Math.cos((u / 0.38) * Math.PI) : Math.cos(((u - 0.38) / 0.62) * Math.PI);
+    return wave * (1.0 + this.sleepAmount * 0.65);
+  }
+
   private spinePoint(t: number, breath: number): Vec2 {
     // t in [0..1]: 0 = ear tips, 1 = seated base on desk
     const u = Math.max(0, Math.min(1, 1 - t)); // 0 at hips, 1 at head
@@ -3115,7 +3151,7 @@ export class KuroCatEngine {
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     return {
       x: this.catCenterX + leanX,
-      y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
+      y: this.catTopY + t * this.catHeight + hunchY + leanDropY - Math.max(-4, this.celebrateHopY * peekCalm),
     };
   }
 
@@ -4166,6 +4202,13 @@ export class KuroCatEngine {
         this.wakeAmbient(now);
       }
     }
+    let celebrateTarget = 0;
+    if (now < this.celebrateUntil) {
+      const rem = Math.max(0, Math.min(1, (this.celebrateUntil - now) / 1150));
+      const beat = ((1 - rem) * 3) % 1;
+      celebrateTarget = Math.sin(beat * Math.PI) * rem * 15;
+    }
+    this.celebrateHopY = this.celebrateHopSpring.step(celebrateTarget, dt);
     const act = this.idleAct;
     const actU = act ? Math.max(0, Math.min(1, (now - act.t0) / act.dur)) : 0;
     const smoothstep = (a: number, b: number, x: number) => {
@@ -4682,19 +4725,46 @@ export class KuroCatEngine {
       if (this.blinkProgress >= 2) {
         this.isBlinking = false;
         this.blinkProgress = 0;
-        this.nextBlinkAt = this.elapsed + 2.8 + Math.random() * 3.6;
+        if (this.doubleBlinkQueued) {
+          this.doubleBlinkQueued = false;
+          this.nextBlinkAt = this.elapsed + 0.14;
+        } else {
+          this.doubleBlinkQueued = Math.random() < 0.18;
+          this.nextBlinkAt = this.elapsed + 2.6 + Math.random() * 3.8;
+        }
       }
     }
 
-    // 3) Silky normalized eye tracking (9.5Hz critically-damped -> liquid follow!) & 2.5D face turn (2.9Hz -> follows a beat behind!)
+    // 3) Silky normalized eye tracking & calm idle micro-saccade glances
     const cursorRecentlyMoved =
       now - this.lastCursorEyeAt < 2400 || now - this.lastMouseMoveAt < 2400;
+    const isCalmIdle =
+      !this.asleep &&
+      !this.privacyMode &&
+      !cursorRecentlyMoved &&
+      !isTypingRecently &&
+      this.leftPaw.mode !== 'mouse' &&
+      !this.treatActive &&
+      scruffClamped < 0.1 &&
+      this.dizzyAmount < 0.1;
+    if (isCalmIdle) {
+      if (this.elapsed >= this.nextSaccadeAt) {
+        this.saccadeX = (Math.random() - 0.5) * 0.42;
+        this.saccadeY = (Math.random() - 0.5) * 0.24;
+        this.nextSaccadeAt = this.elapsed + 1.4 + Math.random() * 2.4;
+      }
+    } else {
+      this.saccadeX *= Math.exp(-10 * dt);
+      this.saccadeY *= Math.exp(-10 * dt);
+    }
+
     const pureTypingGlance = cursorRecentlyMoved || curiousNow ? 0 : this.typingHunch;
     let targetGazeX =
       gx * (1 - pureTypingGlance * 0.45) +
-      pureTypingGlance * Math.max(-1, Math.min(1, this.typingSway * 0.55 + this.lastKeyBias * 0.32));
+      pureTypingGlance * Math.max(-1, Math.min(1, this.typingSway * 0.55 + this.lastKeyBias * 0.32)) +
+      (isCalmIdle ? this.saccadeX : 0);
     let targetGazeY =
-      gy * (1 - pureTypingGlance * 0.45) + pureTypingGlance * 0.72;
+      gy * (1 - pureTypingGlance * 0.45) + pureTypingGlance * 0.72 + (isCalmIdle ? this.saccadeY : 0);
 
     if (act && act.kind === 'look') {
       targetGazeX = targetGazeX * (1 - actEnv) + act.side * 0.85 * actEnv;
@@ -4791,7 +4861,7 @@ export class KuroCatEngine {
     // Special posture overrides: privacy paw-over-eyes > scruffed dangle > edge-peek grip > groom face-wash > gamepad > stretch > knead
     if (this.privacyClose > 0.05 && this.catBreed !== 'dafeiyu' && this.peekAmount < 0.25) {
       paw.mode = 'privacy';
-      const breathNow = Math.sin(this.breathPhase);
+      const breathNow = this.sampleAsymmetricBreath();
       const headPt = this.spinePoint(0.24, breathNow);
       const wShift = this.faceTurnX * 0.72;
       const cos = Math.cos(this.headTilt);
@@ -5088,7 +5158,7 @@ export class KuroCatEngine {
     ctx.translate(offsetX, offsetY);
     ctx.scale(uniformScale, uniformScale);
 
-    const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
+    const breath = this.sampleAsymmetricBreath();
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
     if (this.catBreed === 'dafeiyu') {
@@ -5312,7 +5382,7 @@ export class KuroCatEngine {
   }
 
   private drawCatAliveFx(ctx: CanvasRenderingContext2D, now: number, breath: number): void {
-    // 1) Pulsing comic anger vein (💢) beside upper head when grumpy/cross
+    // 1) Enamel comic anger vein (💢) beside upper head when grumpy/cross
     if (this.crossAmount > 0.12 && !this.privacyMode) {
       const headPt = this.spinePoint(0.18, breath);
       const slamPulse = 1 + 0.24 * Math.max(0, 1 - (now - this.lastSlamAt) / 250);
@@ -5322,31 +5392,11 @@ export class KuroCatEngine {
       ctx.rotate(-0.14);
       ctx.scale(sc, sc);
       ctx.globalAlpha = Math.min(1, this.crossAmount * 1.1);
-      ctx.lineCap = 'round';
-      const drawVein = (color: string, width: number) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        const r = 5.2;
-        const off = 6.0;
-        ctx.beginPath();
-        ctx.arc(-off, -off, r, 0.05 * Math.PI, 0.45 * Math.PI);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(off, -off, r, 0.55 * Math.PI, 0.95 * Math.PI);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(off, off, r, 1.05 * Math.PI, 1.45 * Math.PI);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-off, off, r, 1.55 * Math.PI, 1.95 * Math.PI);
-        ctx.stroke();
-      };
-      drawVein('#fbfaf3', 5.2);
-      drawVein('#e2483d', 2.6);
+      paintEnamelAnger2D(ctx);
       ctx.restore();
     }
 
-    // 1b) Orbiting golden dizzy stars halo above the head when shaken dizzy!
+    // 1b) Orbiting golden enamel dizzy stars halo above the head when shaken dizzy!
     if (this.dizzyAmount > 0.08 && !this.privacyMode && this.catBreed !== 'dafeiyu') {
       const headPt = this.spinePoint(0.14, breath);
       const cx = headPt.x + this.faceTurnX * 0.35;
@@ -5367,28 +5417,13 @@ export class KuroCatEngine {
         const depth = 0.5 + 0.5 * Math.sin(ang);
         const sx = cx + Math.cos(ang) * 42;
         const sy = cy + Math.sin(ang) * 11.5;
-        const rOuter = (6.4 + depth * 2.6) * (0.65 + 0.35 * fade);
+        const rOuter = (6.8 + depth * 2.6) * (0.65 + 0.35 * fade);
         const rInner = rOuter * 0.44;
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(this.dizzyStarPhase * 1.3 + i);
         ctx.globalAlpha = fade * (0.58 + 0.42 * depth);
-        ctx.beginPath();
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
-          const rad = k % 2 === 0 ? rOuter : rInner;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fillStyle = '#ffe14d';
-        ctx.strokeStyle = '#251d14';
-        ctx.lineWidth = 1.6;
-        ctx.lineJoin = 'round';
-        ctx.fill();
-        ctx.stroke();
+        paintEnamelStar2D(ctx, rOuter, rInner);
         ctx.restore();
       }
       ctx.restore();
@@ -5434,15 +5469,7 @@ export class KuroCatEngine {
         ctx.globalAlpha = alpha;
         ctx.translate(fx.x + swayX, fx.y);
         ctx.scale(sc, sc);
-        ctx.font = '800 18px "Comic Sans MS", "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 4.2;
-        ctx.strokeStyle = '#1d1d1b';
-        ctx.strokeText('Z', 0, 0);
-        ctx.fillStyle = '#fbfaf3';
-        ctx.fillText('Z', 0, 0);
+        paintEnamelZ2D(ctx);
       } else if (fx.kind === 'heart') {
         const swayX = Math.sin(age * 0.0055) * 5.0;
         const pop = Math.min(1, u / 0.18);
@@ -5451,18 +5478,7 @@ export class KuroCatEngine {
         ctx.globalAlpha = alpha;
         ctx.translate(fx.x + swayX, fx.y);
         ctx.scale(sc, sc);
-        const r = fx.size * 0.55;
-        ctx.beginPath();
-        ctx.moveTo(0, r * 0.9);
-        ctx.bezierCurveTo(-r * 1.45, -r * 0.1, -r * 1.1, -r * 1.35, 0, -r * 0.45);
-        ctx.bezierCurveTo(r * 1.1, -r * 1.35, r * 1.45, -r * 0.1, 0, r * 0.9);
-        ctx.closePath();
-        ctx.fillStyle = '#ffcb52';
-        ctx.strokeStyle = '#241f1c';
-        ctx.lineWidth = 1.9;
-        ctx.lineJoin = 'round';
-        ctx.fill();
-        ctx.stroke();
+        paintEnamelHeart2D(ctx, fx.size * 0.55);
       } else if (fx.kind === 'sparkle') {
         const pop = Math.sin(u * Math.PI);
         const s = fx.size * (0.4 + 0.75 * pop);
@@ -5478,7 +5494,7 @@ export class KuroCatEngine {
         }
         ctx.closePath();
         ctx.fillStyle = '#fff5b8';
-        ctx.strokeStyle = '#332e22';
+        ctx.strokeStyle = '#6d5014';
         ctx.lineWidth = 1.35;
         ctx.fill();
         ctx.stroke();
@@ -5514,23 +5530,7 @@ export class KuroCatEngine {
       ctx.globalAlpha = fade;
       ctx.translate(fx.x, fx.y);
       ctx.scale(pop * flip, pop);
-      const r = fx.size;
-      const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 1, 0, 0, r);
-      grad.addColorStop(0, '#fff4b8');
-      grad.addColorStop(0.58, '#f5c451');
-      grad.addColorStop(1, '#c88b1b');
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = '#24262e';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#734406';
-      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('¥', 0, 1);
+      paintEnamelCoin2D(ctx, fx.size);
     } else if (fx.kind === 'fish') {
       const pop = Math.min(1, u / 0.2);
       const fade = u > 0.68 ? Math.max(0, (1 - u) / 0.32) : 1;
@@ -5540,26 +5540,7 @@ export class KuroCatEngine {
       ctx.rotate(Math.sin(age * 0.011 + phase) * 0.22);
       const sc = 0.78 + pop * 0.25;
       ctx.scale(sc, sc);
-      const s = fx.size * 0.78;
-      ctx.fillStyle = '#f5a642';
-      ctx.strokeStyle = '#24262e';
-      ctx.lineWidth = 2.0;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-s, 0);
-      ctx.quadraticCurveTo(-s * 0.2, -s * 0.78, s * 0.55, -s * 0.12);
-      ctx.lineTo(s * 1.05, -s * 0.52);
-      ctx.lineTo(s * 0.85, 0);
-      ctx.lineTo(s * 1.05, s * 0.52);
-      ctx.lineTo(s * 0.55, s * 0.12);
-      ctx.quadraticCurveTo(-s * 0.2, s * 0.78, -s, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#24262e';
-      ctx.beginPath();
-      ctx.arc(-s * 0.45, -s * 0.1, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      paintEnamelFish2D(ctx, fx.size * 0.78);
     } else if (fx.kind === 'steam') {
       const fadeIn = Math.min(1, u / 0.22);
       const fadeOut = u > 0.45 ? Math.max(0, 1 - (u - 0.45) / 0.55) : 1;
@@ -5585,10 +5566,9 @@ export class KuroCatEngine {
       const w = fx.size * 1.3;
       const h = fx.size * 0.72;
       ctx.fillStyle = fx.color ?? '#f5c451';
-      ctx.strokeStyle = '#24262e';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
       ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 2);
+      traceRoundedRect2D(ctx, -w * 0.5, -h * 0.5, w, h, 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -5620,31 +5600,42 @@ export class KuroCatEngine {
     ctx.ellipse(0, 12, 16, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#b88856';
-    ctx.strokeStyle = '#24262e';
-    ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#c5925d';
+    ctx.strokeStyle = '#5c3c1d';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.ellipse(0, 10, 14.5, 5.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = 'rgba(84, 52, 24, 0.35)';
+    for (const [cx, cy] of [[-7, 9.5], [-2, 11.4], [5.5, 9.2], [8.5, 11.1]]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // C-shaped left handle
-    ctx.strokeStyle = '#24262e';
+    ctx.strokeStyle = '#332c28';
     ctx.lineWidth = 4.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(-10.5, -1, 5.4, Math.PI * 0.48, Math.PI * 1.52);
     ctx.stroke();
-    ctx.strokeStyle = '#ebe2d3';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#efe6d8';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(-10.5, -1, 5.4, Math.PI * 0.48, Math.PI * 1.52);
     ctx.stroke();
 
-    // Cream ceramic mug body
-    ctx.fillStyle = '#f5efe4';
-    ctx.strokeStyle = '#24262e';
-    ctx.lineWidth = 1.7;
+    // Glazed cream stoneware ceramic mug body with left softbox highlight & right warm shade
+    const mugGrad = ctx.createLinearGradient(-10.5, 0, 10.5, 0);
+    mugGrad.addColorStop(0.0, '#fbf8f2');
+    mugGrad.addColorStop(0.28, '#fffcf7');
+    mugGrad.addColorStop(0.70, '#efe6d8');
+    mugGrad.addColorStop(1.0, '#d8ccbb');
+    ctx.fillStyle = mugGrad;
+    ctx.strokeStyle = '#36322f';
+    ctx.lineWidth = 1.65;
     ctx.beginPath();
     ctx.moveTo(-10.5, -10.5);
     ctx.lineTo(-9.2, 8.2);
@@ -5654,33 +5645,54 @@ export class KuroCatEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Roasted dark coffee opening + warm crema highlight
+    // Specular glaze streak along left face of ceramic mug
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6.2, -7.8);
+    ctx.lineTo(-5.5, 5.8);
+    ctx.stroke();
+
+    // Roasted dark coffee opening + creamy latte-art heart swirl
     ctx.fillStyle = '#faf6ee';
     ctx.beginPath();
     ctx.ellipse(0, -10.5, 10.5, 4.1, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#3b2113';
+    ctx.fillStyle = '#361c10';
     ctx.beginPath();
     ctx.ellipse(0, -10.2, 8.4, 2.9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#8f5d38';
-    ctx.lineWidth = 1.1;
+    // Creamy latte-art heart swirl inside espresso surface
+    ctx.fillStyle = '#f2dfc2';
     ctx.beginPath();
-    ctx.arc(-1, -10.2, 5.2, 0.25, Math.PI * 1.15);
+    ctx.moveTo(0, -8.5);
+    ctx.bezierCurveTo(-3.6, -10.0, -3.2, -12.3, 0, -10.8);
+    ctx.bezierCurveTo(3.2, -12.3, 3.6, -10.0, 0, -8.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 250, 240, 0.45)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.arc(-1.8, -10.4, 4.8, 0.35, Math.PI * 0.95);
     ctx.stroke();
 
-    // Tiny gold fish emblem on mug front
-    ctx.fillStyle = '#e8be63';
+    // Brushed champagne-gold fish emblem on mug front
+    ctx.fillStyle = '#ebbf5e';
+    ctx.strokeStyle = '#8f661c';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.ellipse(0.6, 0.2, 3.2, 1.9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0.6, 0.2, 3.3, 1.9, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(-2.3, 0.2);
-    ctx.lineTo(-4.4, -1.5);
-    ctx.lineTo(-4.4, 1.9);
+    ctx.lineTo(-4.5, -1.5);
+    ctx.lineTo(-4.5, 1.9);
     ctx.closePath();
     ctx.fill();
 
@@ -5710,7 +5722,7 @@ export class KuroCatEngine {
     ctx.lineTo(49, 1);
     ctx.stroke();
 
-    // Plush midnight-plum velvet mask body with nose-bridge notch
+    // Plush twilight-navy quilted pillow velvet mask body
     ctx.beginPath();
     ctx.moveTo(0, -12.5);
     ctx.bezierCurveTo(18, -17.5, 42, -13, 42, 0.5);
@@ -5721,18 +5733,42 @@ export class KuroCatEngine {
     ctx.closePath();
 
     const vGrad = ctx.createLinearGradient(0, -15, 0, 15);
-    vGrad.addColorStop(0, '#312b4a');
-    vGrad.addColorStop(1, '#1d1a2e');
+    vGrad.addColorStop(0.0, '#342f54');
+    vGrad.addColorStop(0.5, '#201c38');
+    vGrad.addColorStop(1.0, '#161326');
     ctx.fillStyle = vGrad;
     ctx.fill();
 
+    // Quilted pillow cushion highlights on left & right eye domes
+    for (const s of [-1, 1] as const) {
+      const puffGrad = ctx.createRadialGradient(s * 22, -4, 2, s * 22, 0, 14);
+      puffGrad.addColorStop(0.0, 'rgba(130, 122, 188, 0.28)');
+      puffGrad.addColorStop(1.0, 'rgba(130, 122, 188, 0.0)');
+      ctx.fillStyle = puffGrad;
+      ctx.beginPath();
+      ctx.ellipse(s * 22, 0, 15, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Brushed warm-gold border piping
-    ctx.strokeStyle = '#e8be63';
+    ctx.strokeStyle = '#ebc46b';
     ctx.lineWidth = 1.9;
     ctx.stroke();
 
+    // Golden crescent moon emblem centered between sleeping curves
+    ctx.save();
+    ctx.fillStyle = '#f2cc70';
+    ctx.beginPath();
+    ctx.arc(0, -1.6, 3.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#241f3e';
+    ctx.beginPath();
+    ctx.arc(1.2, -2.0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     // Embroidered golden sleeping curves (∪ ∪)
-    ctx.strokeStyle = '#e8be63';
+    ctx.strokeStyle = '#f2cc70';
     ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
     for (const side of [-1, 1] as const) {
@@ -6065,15 +6101,27 @@ export class KuroCatEngine {
       ctx.bezierCurveTo(cp1X - 2, cp1Y - 4, cp2X - 3, cp2Y - 4, endX - 3, endY - 4);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = '#141314';
+      const tailGrad = ctx.createLinearGradient(startX, startY, endX, endY);
+      tailGrad.addColorStop(0.0, '#181a24');
+      tailGrad.addColorStop(0.55, '#111218');
+      tailGrad.addColorStop(1.0, '#0c0d12');
+      ctx.strokeStyle = tailGrad;
       ctx.lineWidth = 16.0;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
+      // Subtle cool-obsidian velvet rim highlight along upper tail curve
+      ctx.strokeStyle = 'rgba(164, 178, 216, 0.20)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(startX + 3, startY - 3.6);
+      ctx.bezierCurveTo(cp1X - 1, cp1Y - 3.6, cp2X - 2, cp2Y - 3.6, endX - 2, endY - 3.6);
+      ctx.stroke();
+
       if (tipSquash > 0.05) {
-        ctx.fillStyle = '#141314';
+        ctx.fillStyle = '#0e0f15';
         ctx.beginPath();
         ctx.ellipse(
           endX,
@@ -6097,7 +6145,7 @@ export class KuroCatEngine {
       return;
     }
     const isRagdoll = this.catBreed === 'ragdoll';
-    const catBlack = '#141314';
+    const catBlack = '#12131a';
     const inkOutline = '#5d5148';
 
     // Evaluate measured left & right silhouette points deformed by flexible cat spine + unified head tilt!
@@ -6144,35 +6192,39 @@ export class KuroCatEngine {
     const basePt = this.spinePoint(1.0, breath);
 
     ctx.save();
-    if (isRagdoll && !this.chromaKeyBg) {
-      ctx.shadowColor = 'rgba(26, 30, 40, 0.24)';
-      ctx.shadowBlur = 0; /* perf: no per-frame blur */
-      ctx.shadowOffsetY = 2;
+    if (!this.chromaKeyBg && this.scruffAmount < 0.35 && this.peekAmount < 0.35) {
+      paintToyContactShadow2D(
+        ctx,
+        basePt.x + purrShift,
+        basePt.y + 4,
+        68,
+        16,
+        Math.max(0, 1 - this.scruffAmount * 2.5),
+      );
     }
 
-    // 1) Cute rounded grounded hind paws always rendered in seated posture (dangle softly when scruffed!)
-    ctx.fillStyle = isRagdoll ? '#f7f5f0' : catBlack;
-    ctx.strokeStyle = inkOutline;
-    ctx.lineWidth = 1.9;
+    // 1) Sculpted 3-toe plush hind paws grounded in seated posture (peek jelly toe-beans when scruffed!)
     const scruffFootDrop = Math.min(1, this.scruffAmount) * 12.0;
     const scruffFootSway = Math.min(1, this.scruffAmount) * this.scruffSwing * 14;
     const scruffFootRot = Math.min(1, this.scruffAmount) * this.scruffSwing * 0.24;
     const scruffFootScaleX = 1 - Math.min(1, this.scruffAmount) * 0.14;
     const scruffFootScaleY = 1 + Math.min(1, this.scruffAmount) * 0.24;
     for (const [fx, fy, rx, ry] of [
-      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.5 * scruffFootScaleX, 11.5 * scruffFootScaleY],
-      [basePt.x + 32 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.0 * scruffFootScaleX, 11.5 * scruffFootScaleY],
+      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.8 * scruffFootScaleX, 11.4 * scruffFootScaleY],
+      [basePt.x + 32 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.2 * scruffFootScaleX, 11.4 * scruffFootScaleY],
     ]) {
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
-      ctx.fill();
-      if (isRagdoll) {
-        ctx.save();
-        ctx.shadowBlur =0; /* perf: no per-frame blur */
-        ctx.shadowOffsetY = 0;
-        ctx.stroke();
-        ctx.restore();
-      }
+      paintSculptedPaw2D(ctx, {
+        x: fx,
+        y: fy,
+        rx,
+        ry,
+        rot: scruffFootRot,
+        fill: isRagdoll ? '#f9f6ef' : catBlack,
+        isDark: !isRagdoll,
+        outlineColor: isRagdoll ? inkOutline : 'rgba(154, 166, 204, 0.22)',
+        showToeBeans: this.scruffAmount > 0.35,
+        chromaKey: Boolean(this.chromaKeyBg),
+      });
     }
 
     // 2) Build exact smooth spline through measured silhouette slices (left top -> right top -> right down -> bottom -> left up)!
@@ -6308,6 +6360,16 @@ export class KuroCatEngine {
       ctx.fill();
 
       ctx.restore(); // end mask head-space
+      paintVinylBodyShading2D(ctx, {
+        hcx,
+        hcy,
+        neckY: this.spinePoint(0.39, breath).y,
+        baseX: basePt.x + purrShift,
+        baseY: basePt.y,
+        headTilt: this.headTilt,
+        isDarkBase: false,
+        faceTurnX: this.faceTurnX,
+      });
       ctx.restore(); // end body clip
 
       // Clean refined soft warm-brown body outline so creamy fur pops crisply on BOTH light & dark wallpapers!
@@ -6321,8 +6383,34 @@ export class KuroCatEngine {
       ctx.stroke();
       ctx.restore();
     } else {
-      ctx.fillStyle = catBlack;
+      const darkGrad = ctx.createRadialGradient(hcx - 18, hcy + 36, 16, basePt.x, basePt.y - 54, 154);
+      darkGrad.addColorStop(0.0, '#181a24');
+      darkGrad.addColorStop(0.55, '#101117');
+      darkGrad.addColorStop(1.0, '#0c0d12');
+      ctx.fillStyle = darkGrad;
       ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      paintVinylBodyShading2D(ctx, {
+        hcx,
+        hcy,
+        neckY: this.spinePoint(0.39, breath).y,
+        baseX: basePt.x + purrShift,
+        baseY: basePt.y,
+        headTilt: this.headTilt,
+        isDarkBase: true,
+        faceTurnX: this.faceTurnX,
+      });
+      ctx.restore();
+
+      ctx.save();
+      traceBodyPath();
+      ctx.strokeStyle = 'rgba(154, 166, 204, 0.20)';
+      ctx.lineWidth = 1.2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 3) Compact plush rounded cat ears matching ORIG 0.3s exact height (shorter & cuter, no tall rabbit ears!)
@@ -6398,9 +6486,34 @@ export class KuroCatEngine {
         ctx.stroke();
         ctx.restore();
       } else {
-        ctx.fillStyle = catBlack;
+        const darkEarGrad = ctx.createLinearGradient(0, -23, 0, 18);
+        darkEarGrad.addColorStop(0.0, '#1b1d28');
+        darkEarGrad.addColorStop(1.0, '#101117');
+        ctx.fillStyle = darkEarGrad;
         earPath();
         ctx.fill();
+
+        // Concave plum-charcoal inner ear dish matching 3D vinyl sculpt
+        const innerGrad = ctx.createLinearGradient(0, -13, 0, 10);
+        innerGrad.addColorStop(0.0, '#2f273c');
+        innerGrad.addColorStop(1.0, '#1c1726');
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.moveTo(sideSign * 10.5, 9.5);
+        ctx.bezierCurveTo(sideSign * 10.5, -3, sideSign * 6.5, -13, sideSign * 2, -11);
+        ctx.bezierCurveTo(sideSign * -4, -9, sideSign * -9, -1, sideSign * -9.5, 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Soft upper-edge cool obsidian rim sheen
+        ctx.strokeStyle = 'rgba(164, 178, 216, 0.24)';
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sideSign * 17, 13);
+        ctx.bezierCurveTo(sideSign * 17.5, -7, sideSign * 11, -21, sideSign * 3, -19.5);
+        ctx.bezierCurveTo(sideSign * -6, -17, sideSign * -13, -7, sideSign * -17, 3);
+        ctx.stroke();
       }
       ctx.restore();
     };
@@ -6457,15 +6570,26 @@ export class KuroCatEngine {
         ctx.stroke();
         ctx.restore();
       }
-    } else if (this.chinAmount > 0.2 || this.privacyClose > 0.22 || this.treatBlissAmt > 0.16) {
-      // Subtle cozy/shy warm cheek glow on Black Cat during chin scratch, treat bliss, or privacy paw-cover!
-      const blushAmt = Math.max(this.chinAmount, this.privacyClose * 0.95, this.treatBlissAmt * 1.25);
-      const blushY = this.privacyClose > 0.22 ? 17.5 : 14;
-      ctx.fillStyle = `rgba(255, 168, 186, ${(0.34 * blushAmt).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(wShift - 30, blushY, 7.8, 4.2, -0.08, 0, Math.PI * 2);
-      ctx.ellipse(wShift + 30, blushY, 7.8, 4.2, 0.08, 0, Math.PI * 2);
-      ctx.fill();
+    } else {
+      if (this.chinAmount > 0.2 || this.privacyClose > 0.22 || this.treatBlissAmt > 0.16) {
+        // Subtle cozy/shy warm cheek glow on Black Cat during chin scratch, treat bliss, or privacy paw-cover!
+        const blushAmt = Math.max(this.chinAmount, this.privacyClose * 0.95, this.treatBlissAmt * 1.25);
+        const blushY = this.privacyClose > 0.22 ? 17.5 : 14;
+        ctx.fillStyle = `rgba(255, 168, 186, ${(0.34 * blushAmt).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(wShift - 30, blushY, 7.8, 4.2, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(wShift + 30, blushY, 7.8, 4.2, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
+      const treatSniffY =
+        this.treatPhase === 'approach'
+          ? Math.sin(this.treatSniffPhase) * 1.1
+          : this.treatPhase === 'licking'
+            ? Math.sin(this.treatLickPhase) * 0.8
+            : 0;
+      const noseWiggleY = -1.4 * this.boopCrossEye - 1.3 * Math.max(this.yawnAmount, this.tailYowlAmount * 0.85) + treatSniffY;
+      paintBlackCatButtonNoseAndSmile2D(ctx, wShift, 11.4 + noseWiggleY, 16.6, mouthOpen);
     }
     this.drawYawnOrLickMouth(ctx, wShift, isRagdoll ? '#473c34' : '#582937');
 
@@ -6968,30 +7092,12 @@ export class KuroCatEngine {
         ctx.clip();
       }
 
-      if (isRagdoll) {
-        // Gentle soulful sky-cerulean Ragdoll eyes (warm & lifelike, matching user's Ragdoll!)
-        const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
-        irisGrad.addColorStop(0.0, '#2c5594');
-        irisGrad.addColorStop(0.50, '#5a94d6');
-        irisGrad.addColorStop(1.0, '#a3d2f2');
-        ctx.fillStyle = irisGrad;
-      } else {
-        ctx.fillStyle = '#d4f044';
-      }
-
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.save();
-      ctx.clip();
-
+      // Pop Mart inset glass-cabochon iris, resin shadow, lower caustic half-moon, pupil & softbox catchlights
       if (openRy > 3.2) {
         const normalAlpha = 1 - this.dizzyAmount;
         if (normalAlpha > 0.02) {
           ctx.save();
           if (normalAlpha < 0.99) ctx.globalAlpha *= normalAlpha;
-          // Dilated huge round pupils when Curious/Scruffed, slightly tightened on Boop surprise, narrow slits when Cross!
           const boopShrink = 1 - this.boopCrossEye * 0.26;
           const pupilRx = Math.min(
             rx - 2.4,
@@ -7001,7 +7107,6 @@ export class KuroCatEngine {
             openRy - 1.4,
             (8.8 + curious * 1.9 + scruff * 2.2) * (1 - cross * 0.08) * boopShrink,
           );
-          // Scale normalized gaze (-1..+1) smoothly into available travel room (never sticks on a clamp wall!)
           const maxTravelX = Math.max(2.6, rx - pupilRx - 1.0);
           const maxTravelY = Math.max(2.2, openRy - pupilRy - 0.6);
           const crossEyeDir = idx === 0 ? 1 : -1;
@@ -7011,34 +7116,40 @@ export class KuroCatEngine {
             this.eyeLookY * (1 - this.boopCrossEye) + 0.48 * this.boopCrossEye;
           const px = Math.max(-maxTravelX, Math.min(maxTravelX, gazeXEff * maxTravelX));
           const py = Math.max(-maxTravelY, Math.min(maxTravelY, gazeYEff * maxTravelY));
-
-          ctx.fillStyle = isRagdoll ? '#101624' : '#0e0e10';
-          ctx.beginPath();
-          ctx.ellipse(px, py, pupilRx, pupilRy, 0, 0, Math.PI * 2);
-          ctx.fill();
-
           const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
-          if (isRagdoll || sparkleBoost > 0.25) {
-            // Crisp glossy starlight catchlights (always on Ragdoll, plus sparkles on Black Cat when curious/scruffed/booped!)
-            const ca = isRagdoll ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
-            ctx.fillStyle = `rgba(255, 255, 255, ${ca.toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(px - 3.6 - sparkleBoost * 0.8, py - 4.0 - sparkleBoost * 0.5, 2.5 + sparkleBoost * 0.7, 0, Math.PI * 2);
-            ctx.fill();
 
-            ctx.fillStyle = `rgba(255, 255, 255, ${(ca * 0.76).toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(px + 3.2, py + 3.2, 1.2 + sparkleBoost * 0.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          paintJewelCabochonEye2D(ctx, {
+            rx,
+            ry: openRy,
+            topColor: isRagdoll ? '#1b3d7d' : '#66bb1d',
+            midColor: isRagdoll ? '#4f94dd' : '#b5ec2e',
+            bottomColor: isRagdoll ? '#9be4ff' : '#e6ff5c',
+            pupilColor: isRagdoll ? '#101624' : '#0e0e10',
+            px,
+            py,
+            pupilRx,
+            pupilRy,
+            pupilShape: 'oval',
+            sparkleBoost,
+            isDarkFur: !isRagdoll,
+            limbalColor: isRagdoll ? 'rgba(20, 26, 40, 0.78)' : 'rgba(6, 10, 18, 0.70)',
+          });
           ctx.restore();
         }
         if (this.dizzyAmount > 0.02) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
+          ctx.clip();
           this.drawDizzySpiralEye(ctx, rx, openRy, idx === 0 ? -1 : 1, isRagdoll ? '#101624' : '#0e0e10', this.dizzyAmount);
+          ctx.restore();
         }
+      } else {
+        ctx.fillStyle = isRagdoll ? '#4f94dd' : '#b5ec2e';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
-
-      ctx.restore();
 
       if (isRagdoll && openRy > 2.2) {
         // Delicate velvety eye rim so sapphire iris frames cleanly inside the blue-grey mask
@@ -7822,10 +7933,11 @@ export class KuroCatEngine {
     ctx.fill();
     ctx.restore();
 
-    // Main mouse palm shell (rear/palm at TOP closest to cat; split L/R buttons at BOTTOM pointing away from cat)
-    const palmGrad = ctx.createLinearGradient(0, -ry, 0, 2);
-    palmGrad.addColorStop(0.0, '#ecece7');
-    palmGrad.addColorStop(1.0, '#f4f4f0');
+    // Main mouse palm shell (pearlescent designer-toy studio dome)
+    const palmGrad = ctx.createRadialGradient(-4, -9, 2, 0, -2, ry * 1.15);
+    palmGrad.addColorStop(0.0, '#ffffff');
+    palmGrad.addColorStop(0.55, '#f2f1ec');
+    palmGrad.addColorStop(1.0, '#deddd6');
     ctx.fillStyle = palmGrad;
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -7948,6 +8060,31 @@ export class KuroCatEngine {
     const unitW = innerW / layout.totalUnits;
     const gap = isDenseLayout ? 0.85 : 0.9;
 
+    const pressedKeys: Array<{ cx: number; cy: number }> = [];
+    for (const k of layout.keys) {
+      const anim = this.keyAnims.get(k.id);
+      if (anim && anim.pressAmount > 0.02) {
+        pressedKeys.push({
+          cx: k.uStart + k.uWidth * 0.5,
+          cy: (k.rowY ?? k.row) + (k.rowSpan ?? 1) * 0.5,
+        });
+      }
+    }
+    const computeNeighborGlow = (key: KeySpec): number => {
+      if (pressedKeys.length === 0) return 0;
+      const kx = key.uStart + key.uWidth * 0.5;
+      const ky = (key.rowY ?? key.row) + (key.rowSpan ?? 1) * 0.5;
+      let best = 0;
+      for (const p of pressedKeys) {
+        const d = Math.hypot(kx - p.cx, ky - p.cy);
+        if (d > 0.1 && d < 1.55) {
+          const g = Math.pow(Math.max(0, 1 - d / 1.55), 1.4) * 0.48;
+          if (g > best) best = g;
+        }
+      }
+      return best;
+    };
+
     const drawSingleKey = (
       targetCtx: CanvasRenderingContext2D,
       key: KeySpec,
@@ -7956,6 +8093,7 @@ export class KuroCatEngine {
       isTailHovered: boolean,
       pickerAccentTop: string,
       pickerAccentSide: string,
+      neighborGlow = 0,
     ) => {
       const rY = key.rowY ?? key.row;
       const rSpan = key.rowSpan ?? 1;
@@ -7974,8 +8112,9 @@ export class KuroCatEngine {
       const y = -innerH / 2 + screenRowTop * rowH + gap * 0.5 + press * 2.0;
       const h = rSpan * rowH - gap - 0.8;
 
-      let topColor = mac ? finish.top : '#f8f8f5';
-      let sideColor = mac ? finish.side : '#d0d2cc';
+      let topColor = mac ? finish.top : '#faf8f2';
+      let topBottomColor = mac ? finish.top : '#edeae2';
+      let sideColor = mac ? finish.side : '#cecfc8';
       if (press > 0.14) {
         topColor = this.customSkin
           ? this.customSkin.accentColor
@@ -7984,6 +8123,7 @@ export class KuroCatEngine {
             : this.catBreed === 'ragdoll'
               ? '#7ac7ff'
               : '#d2f244';
+        topBottomColor = topColor;
         sideColor = this.customSkin
           ? this.customSkin.accentSideColor
           : this.catBreed === 'dafeiyu'
@@ -7993,17 +8133,20 @@ export class KuroCatEngine {
               : '#8cb014';
       } else if (isTailSelected) {
         topColor = pickerAccentTop;
+        topBottomColor = pickerAccentTop;
         sideColor = pickerAccentSide;
       } else if (key.accent === 'orange') {
-        topColor = '#f4a524';
-        sideColor = '#c27a10';
+        topColor = '#ffae38';
+        topBottomColor = '#ea8c14';
+        sideColor = '#b8680a';
       } else if (key.accent === 'mod') {
-        topColor = '#efefeb';
-        sideColor = '#c7c9c3';
+        topColor = '#f1efe9';
+        topBottomColor = '#e4e1d9';
+        sideColor = '#c5c7c0';
       }
 
-      // When overdrawing an animated key onto the cached base, paint the inner keybed strip behind it
-      if (press > 0.01) {
+      // When overdrawing an animated key or glowing neighbor onto the cached base, paint the inner keybed strip behind it
+      if (press > 0.01 || neighborGlow > 0.02) {
         targetCtx.fillStyle = mac ? finish.plate : '#d4d6d1';
         targetCtx.fillRect(x - 0.4, -innerH / 2 + screenRowTop * rowH + gap * 0.5 - 0.4, w + 0.8, h + 3.8);
       }
@@ -8012,9 +8155,26 @@ export class KuroCatEngine {
       this.roundRect(targetCtx, x, y + 1.4, w, h, 1.8);
       targetCtx.fill();
 
-      targetCtx.fillStyle = topColor;
+      const keyGrad = targetCtx.createLinearGradient(x, y, x, y + h - 0.9);
+      keyGrad.addColorStop(0.0, topColor);
+      keyGrad.addColorStop(1.0, topBottomColor);
+      targetCtx.fillStyle = keyGrad;
       this.roundRect(targetCtx, x, y, w, h - 0.9, 1.8);
       targetCtx.fill();
+
+      // Concave sculpted PBT keycap dish sheen
+      if (w > 4 && h > 4) {
+        targetCtx.fillStyle = press > 0.14 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.28)';
+        this.roundRect(targetCtx, x + 1.1, y + 0.8, w - 2.2, Math.max(1.5, (h - 2.4) * 0.55), 1.1);
+        targetCtx.fill();
+      }
+
+      // Reactive neighbor keystroke glow bleed
+      if (neighborGlow > 0.02 && press <= 0.14 && !isTailSelected) {
+        targetCtx.fillStyle = colorWithAlpha(pickerAccentTop, neighborGlow * 0.52);
+        this.roundRect(targetCtx, x + 0.2, y + 0.2, w - 0.4, h - 1.3, 1.6);
+        targetCtx.fill();
+      }
 
       if (isTailHovered) {
         targetCtx.save();
@@ -8116,8 +8276,17 @@ export class KuroCatEngine {
           cg.fill();
           cg.restore();
 
-          cg.fillStyle = mac ? finish.shell : '#24262c';
-          cg.strokeStyle = '#363840';
+          const shellGrad = cg.createLinearGradient(0, -halfH, 0, halfH);
+          if (mac) {
+            shellGrad.addColorStop(0.0, finish.shell);
+            shellGrad.addColorStop(1.0, finish.shell);
+          } else {
+            shellGrad.addColorStop(0.0, '#2d313d');
+            shellGrad.addColorStop(0.55, '#20232c');
+            shellGrad.addColorStop(1.0, '#171920');
+          }
+          cg.fillStyle = shellGrad;
+          cg.strokeStyle = 'rgba(200, 212, 240, 0.16)';
           cg.lineWidth = 1.1;
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH, halfH, 6.5);
           cg.fill();
@@ -8128,7 +8297,7 @@ export class KuroCatEngine {
           cg.fill();
 
           for (const key of layout.keys) {
-            drawSingleKey(cg, key, 0, false, false, pickerAccentTop, pickerAccentSide);
+            drawSingleKey(cg, key, 0, false, false, pickerAccentTop, pickerAccentSide, 0);
           }
           cg.restore();
           this.kbCacheKey = nextKey;
@@ -8140,8 +8309,9 @@ export class KuroCatEngine {
         for (const key of layout.keys) {
           const anim = this.keyAnims.get(key.id);
           const press = anim ? anim.pressAmount : 0;
-          if (press > 0.01) {
-            drawSingleKey(ctx, key, press, false, false, pickerAccentTop, pickerAccentSide);
+          const nGlow = computeNeighborGlow(key);
+          if (press > 0.01 || nGlow > 0.02) {
+            drawSingleKey(ctx, key, press, false, false, pickerAccentTop, pickerAccentSide, nGlow);
           }
         }
       }
@@ -8175,7 +8345,8 @@ export class KuroCatEngine {
         const press = anim ? anim.pressAmount : 0;
         const isTailSelected = selectedTailKeys.has(key.id);
         const isTailHovered = this.tailPickerHoverId === key.id;
-        drawSingleKey(ctx, key, press, isTailSelected, isTailHovered, pickerAccentTop, pickerAccentSide);
+        const nGlow = computeNeighborGlow(key);
+        drawSingleKey(ctx, key, press, isTailSelected, isTailHovered, pickerAccentTop, pickerAccentSide, nGlow);
       }
     }
 
@@ -8251,23 +8422,29 @@ export class KuroCatEngine {
 
     if (isRagdoll) {
       // Seamless pure creamy snow-white Ragdoll mitten arm melting smoothly out of the white chest!
-      const armGrad = ctx.createLinearGradient(sx, sy, px, py);
+      const armGrad = ctx.createLinearGradient(
+        sx - ux * rShoulder * 0.35,
+        sy - uy * rShoulder * 0.35,
+        px,
+        py,
+      );
       if (isSmear) {
         armGrad.addColorStop(0.0, 'rgba(249, 246, 239, 0.0)');
         armGrad.addColorStop(0.45, 'rgba(249, 246, 239, 0.0)');
         armGrad.addColorStop(0.75, 'rgba(249, 246, 239, 0.58)');
         armGrad.addColorStop(1.0, 'rgba(252, 250, 244, 0.85)');
       } else {
-        armGrad.addColorStop(0.0, 'rgba(226, 219, 208, 0.0)');
-        armGrad.addColorStop(0.11, 'rgba(232, 226, 216, 1.0)');
-        armGrad.addColorStop(0.32, '#f5f1e8');
-        armGrad.addColorStop(0.62, '#f9f6ef');
+        armGrad.addColorStop(0.0, 'rgba(246, 242, 234, 0.0)');
+        armGrad.addColorStop(0.12, 'rgba(246, 242, 234, 0.24)');
+        armGrad.addColorStop(0.28, 'rgba(247, 244, 236, 0.74)');
+        armGrad.addColorStop(0.45, '#f8f5ed');
+        armGrad.addColorStop(0.72, '#f9f6ef');
         armGrad.addColorStop(1.0, '#fcfaf4');
       }
 
       ctx.fillStyle = armGrad;
 
-      // Tapered snow-white arm silhouette (NO dark shadow smudge over the white chest!)
+      // Tapered snow-white arm silhouette with rounded shoulder dome (no flat horizontal shoulder cut)
       const traceArmPath = () => {
         ctx.beginPath();
         ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
@@ -8284,10 +8461,25 @@ export class KuroCatEngine {
           sx - nx * rShoulder,
           sy - ny * rShoulder,
         );
+        ctx.quadraticCurveTo(
+          sx - ux * rShoulder * 0.72,
+          sy - uy * rShoulder * 0.72,
+          sx + nx * rShoulder,
+          sy + ny * rShoulder,
+        );
         ctx.closePath();
       };
       traceArmPath();
       ctx.fill();
+
+      // Feathered cylindrical cross-arm studio shading so creamy arms pop cleanly without a shoulder cut
+      if (!isSmear) {
+        ctx.save();
+        traceArmPath();
+        ctx.clip();
+        paintFeatheredArmCylinder2D(ctx, sx, sy, midX, midY, wx, wy, nx, ny, rShoulder, rWrist, false);
+        ctx.restore();
+      }
 
       // Signature unique marking from user's real Ragdoll photo: adorable warm taupe-brown oval patch on viewer's RIGHT front forearm!
       if (!isSmear && side === 'right' && len > 26) {
@@ -8306,18 +8498,27 @@ export class KuroCatEngine {
         ctx.restore();
       }
 
-      // Soft subtle contact shadow ONLY under the plump round white mitten paw ball
-      ctx.save();
-      if (!isSmear && !this.chromaKeyBg) {
-        ctx.shadowColor = 'rgba(46, 38, 30, 0.22)';
-        ctx.shadowBlur = 0; /* perf: no per-frame blur */
-        ctx.shadowOffsetY = 1.5;
+      // Sculpted 3-toe plush mitten paw ball
+      const pawAng = Math.atan2(dy, dx);
+      if (isSmear) {
+        ctx.fillStyle = '#fcfaf4';
+        ctx.beginPath();
+        ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        paintSculptedPaw2D(ctx, {
+          x: px,
+          y: py,
+          rx: pawRx,
+          ry: pawRy,
+          fill: '#fcfaf4',
+          isDark: false,
+          outlineColor: 'rgba(93, 81, 72, 0.92)',
+          drawOutlineArc: [pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62],
+          showToeBeans: this.scruffAmount > 0.35,
+          chromaKey: Boolean(this.chromaKeyBg),
+        });
       }
-      ctx.fillStyle = '#fcfaf4';
-      ctx.beginPath();
-      ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
 
       if (!isSmear) {
         // Refined warm-taupe arm side strokes that fade gently in ONLY near lower torso/forearm (exact de Casteljau curve!)
@@ -8350,13 +8551,6 @@ export class KuroCatEngine {
           ctx.quadraticCurveTo(q1x, q1y, p2x, p2y);
           ctx.stroke();
         }
-
-        // Crisp rounded mitten paw outline arc so the white paw reads clearly against white keyboard keys!
-        const pawAng = Math.atan2(dy, dx);
-        ctx.strokeStyle = 'rgba(93, 81, 72, 0.92)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, pawRx, pawRy, 0, pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62);
-        ctx.stroke();
       }
 
       ctx.restore();
@@ -8365,51 +8559,90 @@ export class KuroCatEngine {
 
     if (isSmear) {
       const smearGrad = ctx.createLinearGradient(sx, sy, px, py);
-      smearGrad.addColorStop(0.0, 'rgba(20, 19, 20, 0.0)');
-      smearGrad.addColorStop(0.40, 'rgba(20, 19, 20, 0.0)');
-      smearGrad.addColorStop(0.72, 'rgba(20, 19, 20, 0.65)');
-      smearGrad.addColorStop(1.0, 'rgba(20, 19, 20, 1.0)');
+      smearGrad.addColorStop(0.0, 'rgba(18, 19, 26, 0.0)');
+      smearGrad.addColorStop(0.40, 'rgba(18, 19, 26, 0.0)');
+      smearGrad.addColorStop(0.72, 'rgba(18, 19, 26, 0.65)');
+      smearGrad.addColorStop(1.0, 'rgba(18, 19, 26, 1.0)');
       ctx.fillStyle = smearGrad;
     } else {
-      ctx.fillStyle = '#141314';
+      const armGrad = ctx.createLinearGradient(
+        sx - ux * rShoulder * 0.35,
+        sy - uy * rShoulder * 0.35,
+        px,
+        py,
+      );
+      armGrad.addColorStop(0.0, 'rgba(29, 32, 45, 0.0)');
+      armGrad.addColorStop(0.20, 'rgba(29, 32, 45, 0.32)');
+      armGrad.addColorStop(0.44, 'rgba(24, 26, 36, 0.85)');
+      armGrad.addColorStop(0.74, '#161822');
+      armGrad.addColorStop(1.0, '#12131a');
+      ctx.fillStyle = armGrad;
     }
 
-    // Arm silhouette tapering gently from shoulder to wrist
-    ctx.beginPath();
-    ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-    ctx.quadraticCurveTo(
-      midX + nx * (rShoulder * 0.86),
-      midY + ny * (rShoulder * 0.86),
-      wx + nx * rWrist,
-      wy + ny * rWrist,
-    );
-    ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
-    ctx.quadraticCurveTo(
-      midX - nx * (rShoulder * 0.86),
-      midY - ny * (rShoulder * 0.86),
-      sx - nx * rShoulder,
-      sy - ny * rShoulder,
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // Seamless shoulder merge (not needed on smears)
-    if (!isSmear) {
+    // Arm silhouette tapering gently from shoulder dome to wrist
+    const traceDarkArmPath = () => {
       ctx.beginPath();
-      ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
+      ctx.quadraticCurveTo(
+        midX + nx * (rShoulder * 0.86),
+        midY + ny * (rShoulder * 0.86),
+        wx + nx * rWrist,
+        wy + ny * rWrist,
+      );
+      ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
+      ctx.quadraticCurveTo(
+        midX - nx * (rShoulder * 0.86),
+        midY - ny * (rShoulder * 0.86),
+        sx - nx * rShoulder,
+        sy - ny * rShoulder,
+      );
+      ctx.quadraticCurveTo(
+        sx - ux * rShoulder * 0.72,
+        sy - uy * rShoulder * 0.72,
+        sx + nx * rShoulder,
+        sy + ny * rShoulder,
+      );
+      ctx.closePath();
+    };
+    traceDarkArmPath();
+    ctx.fill();
+
+    // Feathered cylindrical cross-arm studio shading on obsidian fur (no flat shoulder circle seam)
+    if (!isSmear) {
+      ctx.save();
+      traceDarkArmPath();
+      ctx.clip();
+      paintFeatheredArmCylinder2D(ctx, sx, sy, midX, midY, wx, wy, nx, ny, rShoulder, rWrist, true);
+      ctx.restore();
     }
 
-    // Plump, soft rounded black velvet paw ball pressing firmly onto the key!
-    ctx.fillStyle = '#141314';
-    ctx.beginPath();
-    ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Plump sculpted 3-toe obsidian paw ball
+    if (isSmear) {
+      ctx.fillStyle = '#12131a';
+      ctx.beginPath();
+      ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      paintSculptedPaw2D(ctx, {
+        x: px,
+        y: py,
+        rx: pawRx,
+        ry: pawRy,
+        fill: '#12131a',
+        isDark: true,
+        outlineColor: 'rgba(154, 166, 204, 0.24)',
+        drawOutlineArc: [Math.atan2(dy, dx) - Math.PI * 0.62, Math.atan2(dy, dx) + Math.PI * 0.62],
+        showToeBeans: this.scruffAmount > 0.35,
+        chromaKey: Boolean(this.chromaKeyBg),
+      });
+    }
 
     ctx.shadowBlur =0; /* perf: no per-frame blur */
 
-    // Clean crisp subtle light-grey side separation lines ONLY where the arm crosses the black body (exact 2.2s / 8.3s / 13.2s!)
+    // Clean crisp subtle light-grey side separation lines ONLY where the arm crosses the black body (softened when scruff-dangling)
     if (!isSmear && withCrease && len > 28) {
+      const peakA = this.scruffAmount > 0.35 ? 0.26 : 0.65;
+      const endA = this.scruffAmount > 0.35 ? 0.22 : 0.56;
       const startFrac = 0.18;
       const endFrac = 0.72;
       for (const sgn of [-1, 1]) {
@@ -8420,8 +8653,8 @@ export class KuroCatEngine {
 
         const creaseGrad = ctx.createLinearGradient(csx, csy, cex, cey);
         creaseGrad.addColorStop(0.0, 'rgba(216, 218, 222, 0.0)');
-        creaseGrad.addColorStop(0.22, 'rgba(216, 218, 222, 0.65)');
-        creaseGrad.addColorStop(0.84, 'rgba(216, 218, 222, 0.56)');
+        creaseGrad.addColorStop(0.22, `rgba(216, 218, 222, ${peakA})`);
+        creaseGrad.addColorStop(0.84, `rgba(216, 218, 222, ${endA})`);
         creaseGrad.addColorStop(1.0, 'rgba(216, 218, 222, 0.0)');
 
         ctx.strokeStyle = creaseGrad;
@@ -8461,7 +8694,7 @@ export class KuroCatEngine {
     ctx.lineJoin = 'round';
 
     // Continuous bent velvety arm + plump curled paw
-    ctx.strokeStyle = isRagdoll ? '#f6f2ea' : '#141314';
+    ctx.strokeStyle = isRagdoll ? '#f6f2ea' : '#12131a';
     ctx.lineWidth = 20;
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
@@ -8478,12 +8711,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    ctx.fillStyle = isRagdoll ? '#fcfaf4' : '#141314';
-    ctx.beginPath();
-    ctx.ellipse(cp.x, cp.y, 12.5, 11.0, sign * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Clear crisp contour along the bent curled forearm & kitten paw
+    // Clear crisp contour along the bent curled forearm
     const grad = ctx.createLinearGradient(elbowX, elbowY - 12, cp.x, cp.y + 12);
     if (isRagdoll) {
       grad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
@@ -8504,6 +8732,19 @@ export class KuroCatEngine {
     ctx.quadraticCurveTo(elbowX + sign * 4, elbowY + 12, cp.x + sign * 2, cp.y + 10);
     ctx.quadraticCurveTo(cp.x - sign * 11, cp.y + 8, cp.x - sign * 12, cp.y - 4);
     ctx.stroke();
+
+    paintSculptedPaw2D(ctx, {
+      x: cp.x,
+      y: cp.y,
+      rx: 12.8,
+      ry: 11.0,
+      rot: sign * 0.2,
+      fill: isRagdoll ? '#fcfaf4' : '#12131a',
+      isDark: !isRagdoll,
+      outlineColor: isRagdoll ? 'rgba(93, 81, 72, 0.78)' : 'rgba(154, 166, 204, 0.28)',
+      showToeBeans: this.scruffAmount > 0.35,
+      chromaKey: Boolean(this.chromaKeyBg),
+    });
 
     ctx.restore();
   }
@@ -8576,6 +8817,26 @@ export class KuroCatEngine {
           ctx.lineTo(innerBotX, botSp.y - 1);
           ctx.stroke();
         }
+
+        // Cute resting 3-toe sculpted front paws so seated cats display all 4 collectible paws cleanly
+        const restFill = this.customSkin ? this.customSkin.pawColor : this.catBreed === 'ragdoll' ? '#f9f6ef' : '#12131a';
+        const restDark = this.customSkin ? this.customSkin.isDarkBase : this.catBreed !== 'ragdoll';
+        const restOutline = this.customSkin
+          ? this.customSkin.pawOutlineColor || this.customSkin.outlineColor
+          : this.catBreed === 'ragdoll'
+            ? 'rgba(93, 81, 72, 0.72)'
+            : 'rgba(154, 166, 204, 0.22)';
+        paintSculptedPaw2D(ctx, {
+          x: botSp.x + sign * 22,
+          y: botSp.y - 2,
+          rx: 13.5,
+          ry: 9.2,
+          fill: restFill,
+          isDark: restDark,
+          outlineColor: restOutline,
+          showToeBeans: this.scruffAmount > 0.35,
+          chromaKey: Boolean(this.chromaKeyBg),
+        });
       }
       ctx.restore();
     }
@@ -8620,7 +8881,7 @@ export class KuroCatEngine {
           px,
           py,
           paw.mode === 'privacy' ? 0.24 : paw.impactSquash,
-          paw.mode !== 'mouse',
+          paw.mode !== 'mouse' && paw.mode !== 'scruff',
           false,
         );
         if (paw.mode === 'privacy') {
@@ -8781,50 +9042,7 @@ export class KuroCatEngine {
       ctx.translate(b.x, b.y);
       ctx.rotate(b.rot);
       ctx.scale(scale, scale);
-
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      const textW = ctx.measureText(b.label).width;
-      const boxW = b.isSpace ? 40 : Math.max(24, textW + 13);
-      const boxH = 24;
-      const bx = -boxW / 2;
-      const by = -boxH / 2;
-
-      if (!this.chromaKeyBg) {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
-        ctx.shadowBlur = 0; /* perf: no per-frame blur */
-        ctx.shadowOffsetY = 2;
-      }
-
-      ctx.fillStyle = '#c8cac6';
-      this.roundRect(ctx, bx, by + 2.2, boxW, boxH, 5.5);
-      ctx.fill();
-
-      ctx.shadowBlur =0; /* perf: no per-frame blur */
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = 'rgba(38, 40, 46, 0.42)';
-      ctx.lineWidth = 1.05;
-      this.roundRect(ctx, bx, by, boxW, boxH - 1.3, 5.5);
-      ctx.fill();
-      ctx.stroke();
-
-      if (b.isSpace) {
-        ctx.strokeStyle = '#222429';
-        ctx.lineWidth = 1.55;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-9, -1);
-        ctx.lineTo(-9, 2.0);
-        ctx.lineTo(9, 2.0);
-        ctx.lineTo(9, -1);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = '#1e2025';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.label, 0, -0.5);
-      }
-
+      paintFrostedKeyBubble2D(ctx, b.label, b.isSpace, Boolean(this.chromaKeyBg));
       ctx.restore();
     }
   }
@@ -8847,36 +9065,7 @@ export class KuroCatEngine {
       ctx.globalAlpha = alpha;
       ctx.translate(b.x, b.y - liftY);
       ctx.scale(scale, scale);
-
-      const boxW = 34;
-      const boxH = 19;
-      const bx = -boxW / 2;
-      const by = -boxH / 2;
-
-      if (!this.chromaKeyBg) {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
-        ctx.shadowBlur = 0; /* perf: no per-frame blur */
-        ctx.shadowOffsetY = 1.5;
-      }
-
-      ctx.fillStyle = '#22242a';
-      this.roundRect(ctx, bx, by + 1.6, boxW, boxH, 5);
-      ctx.fill();
-
-      ctx.shadowBlur =0; /* perf: no per-frame blur */
-      ctx.fillStyle = b.color;
-      ctx.strokeStyle = 'rgba(20, 22, 28, 0.45)';
-      ctx.lineWidth = 1.0;
-      this.roundRect(ctx, bx, by, boxW, boxH - 1.0, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = b.label === 'RMB' && b.color === '#ff7b3b' ? '#ffffff' : '#14161a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.label, 0, -0.3);
-
+      paintEnamelMouseBadge2D(ctx, b.label, b.color, Boolean(this.chromaKeyBg));
       ctx.restore();
     }
   }
@@ -8947,35 +9136,39 @@ export class KuroCatEngine {
     const basePt = this.spinePoint(1.0, breath);
 
     ctx.save();
-    if (!this.chromaKeyBg) {
-      ctx.shadowColor = s.isDarkBase ? 'rgba(18, 17, 18, 0.42)' : 'rgba(30, 32, 42, 0.22)';
-      ctx.shadowBlur = 0; /* perf: no per-frame blur */
-      if (!s.isDarkBase) ctx.shadowOffsetY = 2;
+    if (!this.chromaKeyBg && this.scruffAmount < 0.35 && this.peekAmount < 0.35) {
+      paintToyContactShadow2D(
+        ctx,
+        basePt.x + purrShift,
+        basePt.y + 4,
+        68 * chubby,
+        16 * Math.max(0.85, chubby * 0.9),
+        Math.max(0, 1 - this.scruffAmount * 2.5),
+      );
     }
 
-    // 1) Grounded hind paws always rendered in seated posture (dangle gently when scruffed!)
-    ctx.fillStyle = s.pawColor;
-    ctx.strokeStyle = s.pawOutlineColor || s.outlineColor || 'transparent';
-    ctx.lineWidth = 1.85;
+    // 1) Grounded sculpted 3-toe hind paws in seated posture (peek jelly toe-beans when scruffed!)
     const scruffFootDrop = Math.min(1, this.scruffAmount) * 12.0;
     const scruffFootSway = Math.min(1, this.scruffAmount) * this.scruffSwing * 14;
     const scruffFootRot = Math.min(1, this.scruffAmount) * this.scruffSwing * 0.24;
     const scruffFootScaleX = 1 - Math.min(1, this.scruffAmount) * 0.14;
     const scruffFootScaleY = 1 + Math.min(1, this.scruffAmount) * 0.24;
     for (const [fx, fy, rx, ry] of [
-      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.5 * scruffFootScaleX, 11.5 * scruffFootScaleY],
-      [basePt.x + 32 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.0 * scruffFootScaleX, 11.5 * scruffFootScaleY],
+      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.8 * scruffFootScaleX, 11.4 * scruffFootScaleY],
+      [basePt.x + 32 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.2 * scruffFootScaleX, 11.4 * scruffFootScaleY],
     ]) {
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
-      ctx.fill();
-      if (s.pawOutlineColor || s.outlineColor) {
-        ctx.save();
-        ctx.shadowBlur =0; /* perf: no per-frame blur */
-        ctx.shadowOffsetY = 0;
-        ctx.stroke();
-        ctx.restore();
-      }
+      paintSculptedPaw2D(ctx, {
+        x: fx,
+        y: fy,
+        rx,
+        ry,
+        rot: scruffFootRot,
+        fill: s.pawColor,
+        isDark: s.isDarkBase,
+        outlineColor: s.pawOutlineColor || s.outlineColor || (s.isDarkBase ? 'rgba(154, 166, 204, 0.22)' : null),
+        showToeBeans: this.scruffAmount > 0.35,
+        chromaKey: Boolean(this.chromaKeyBg),
+      });
     }
 
     // 2) Unified flexible body path (supports round, square Tibetan fox, wide tiger, fox & oval silhouettes)
@@ -9241,15 +9434,25 @@ export class KuroCatEngine {
     }
 
     ctx.restore(); // end head-space patterns
+    paintVinylBodyShading2D(ctx, {
+      hcx,
+      hcy,
+      neckY: this.spinePoint(0.39, breath).y,
+      baseX: basePt.x + purrShift,
+      baseY: basePt.y,
+      headTilt: this.headTilt,
+      isDarkBase: s.isDarkBase,
+      faceTurnX: this.faceTurnX,
+    });
     ctx.restore(); // end body clip
 
-    if (s.outlineColor) {
+    if (s.outlineColor || s.isDarkBase) {
       ctx.save();
       ctx.shadowBlur =0; /* perf: no per-frame blur */
       ctx.shadowOffsetY = 0;
       traceBodyPath();
-      ctx.strokeStyle = s.outlineColor;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = s.outlineColor || 'rgba(154, 166, 204, 0.20)';
+      ctx.lineWidth = s.outlineColor ? 1.8 : 1.2;
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
@@ -9683,16 +9886,7 @@ export class KuroCatEngine {
 
       const eyeTopCol = idx === 1 ? s.rightEyeColorTop : s.eyeColorTop;
       const eyeBotCol = idx === 1 ? s.rightEyeColorBottom : s.eyeColorBottom;
-      const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
-      irisGrad.addColorStop(0.0, eyeTopCol);
-      irisGrad.addColorStop(1.0, eyeBotCol);
-      ctx.fillStyle = irisGrad;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
-      ctx.fill();
 
-      ctx.save();
-      ctx.clip();
       if (openRy > 3.2) {
         const normalAlpha = 1 - this.dizzyAmount;
         if (normalAlpha > 0.02) {
@@ -9739,59 +9933,42 @@ export class KuroCatEngine {
             this.eyeLookY * (1 - this.boopCrossEye) + 0.48 * this.boopCrossEye;
           const px = Math.max(-maxTravelX, Math.min(maxTravelX, gazeXEff * maxTravelX));
           const py = Math.max(-maxTravelY, Math.min(maxTravelY, gazeYEff * maxTravelY));
-          ctx.fillStyle = s.pupilColor;
-          ctx.beginPath();
-          if (pShape === 'slit') {
-            ctx.moveTo(px, py - pupilRy);
-            ctx.quadraticCurveTo(px + pupilRx * 1.35, py, px, py + pupilRy);
-            ctx.quadraticCurveTo(px - pupilRx * 1.35, py, px, py - pupilRy);
-            ctx.closePath();
-          } else {
-            ctx.ellipse(px, py, pupilRx, pupilRy, 0, 0, Math.PI * 2);
-          }
-          ctx.fill();
+          const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65, s.eyeCatchlight ? 0.55 : 0.25);
 
-          if (pShape === 'star') {
-            const sr = Math.max(2.6, Math.min(pupilRx, pupilRy) * 0.82);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-            ctx.beginPath();
-            for (let k = 0; k < 8; k++) {
-              const ang = (k / 8) * Math.PI * 2 - Math.PI / 2;
-              const rad = k % 2 === 0 ? sr : sr * 0.32;
-              const sx = px + Math.cos(ang) * rad;
-              const sy = py + Math.sin(ang) * rad;
-              if (k === 0) ctx.moveTo(sx, sy);
-              else ctx.lineTo(sx, sy);
-            }
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
-          if (s.eyeCatchlight || sparkleBoost > 0.25) {
-            const ca = s.eyeCatchlight ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
-            ctx.fillStyle = `rgba(255, 255, 255, ${ca.toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(
-              px - (3.6 + sparkleBoost * 0.8) * eScale,
-              py - (4.0 + sparkleBoost * 0.5) * eScale,
-              (2.5 + sparkleBoost * 0.7) * Math.max(0.7, eScale),
-              0,
-              Math.PI * 2,
-            );
-            ctx.fill();
-            ctx.fillStyle = `rgba(255, 255, 255, ${(ca * 0.76).toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(px + 3.2 * eScale, py + 3.2 * eScale, (1.2 + sparkleBoost * 0.4) * Math.max(0.7, eScale), 0, Math.PI * 2);
-            ctx.fill();
-          }
+          paintJewelCabochonEye2D(ctx, {
+            rx,
+            ry: openRy,
+            topColor: eyeTopCol,
+            bottomColor: eyeBotCol,
+            pupilColor: s.pupilColor,
+            px,
+            py,
+            pupilRx,
+            pupilRy,
+            pupilShape: pShape,
+            sparkleBoost,
+            isDarkFur: s.isDarkBase,
+            limbalColor: s.eyeRimColor || (s.isDarkBase ? 'rgba(6, 10, 18, 0.70)' : 'rgba(20, 26, 40, 0.72)'),
+          });
           ctx.restore();
         }
         if (this.dizzyAmount > 0.02) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
+          ctx.clip();
           this.drawDizzySpiralEye(ctx, rx, openRy, side, s.pupilColor, this.dizzyAmount);
+          ctx.restore();
         }
+      } else {
+        const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
+        irisGrad.addColorStop(0.0, eyeTopCol);
+        irisGrad.addColorStop(1.0, eyeBotCol);
+        ctx.fillStyle = irisGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.restore();
 
       if (s.eyeRimColor && openRy > 2.2) {
         ctx.strokeStyle = s.eyeRimColor;
@@ -9911,6 +10088,12 @@ export class KuroCatEngine {
         sx - nx * rShoulder,
         sy - ny * rShoulder,
       );
+      ctx.quadraticCurveTo(
+        sx - ux * rShoulder * 0.72,
+        sy - uy * rShoulder * 0.72,
+        sx + nx * rShoulder,
+        sy + ny * rShoulder,
+      );
       ctx.closePath();
     };
 
@@ -9966,6 +10149,15 @@ export class KuroCatEngine {
     traceArmPath();
     ctx.fill();
 
+    // Feathered cylindrical cross-arm studio shading so light arms separate crisply over light torsos
+    if (!isSmear) {
+      ctx.save();
+      traceArmPath();
+      ctx.clip();
+      paintFeatheredArmCylinder2D(ctx, sx, sy, midX, midY, wx, wy, nx, ny, rShoulder, rWrist, s.isDarkBase);
+      ctx.restore();
+    }
+
     // Custom arm spots
     const armPart = side === 'left' ? 'leftArm' : 'rightArm';
     const armSpots = isSmear ? [] : s.spots.filter((sp) => sp.part === armPart);
@@ -9992,20 +10184,29 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Mitten paw ball
-    ctx.save();
-    if (!isSmear && !s.isDarkBase && !this.chromaKeyBg) {
-      ctx.shadowColor = 'rgba(36, 32, 30, 0.22)';
-      ctx.shadowBlur = 0; /* perf: no per-frame blur */
-      ctx.shadowOffsetY = 1.5;
-    }
-    ctx.fillStyle = s.pawColor;
-    ctx.beginPath();
-    ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
     const edgeColor = s.pawOutlineColor || s.outlineColor;
+    // Sculpted 3-toe mitten paw ball
+    if (isSmear) {
+      ctx.fillStyle = s.pawColor;
+      ctx.beginPath();
+      ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const pawAng = Math.atan2(dy, dx);
+      paintSculptedPaw2D(ctx, {
+        x: px,
+        y: py,
+        rx: pawRx,
+        ry: pawRy,
+        fill: s.pawColor,
+        isDark: s.isDarkBase,
+        outlineColor: edgeColor ? colorWithAlpha(edgeColor, 0.92) : s.isDarkBase ? 'rgba(154, 166, 204, 0.24)' : null,
+        drawOutlineArc: [pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62],
+        showToeBeans: this.scruffAmount > 0.35,
+        chromaKey: Boolean(this.chromaKeyBg),
+      });
+    }
+
     if (!isSmear && edgeColor) {
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
@@ -10037,11 +10238,6 @@ export class KuroCatEngine {
         ctx.quadraticCurveTo(q1x, q1y, p2x, p2y);
         ctx.stroke();
       }
-      const pawAng = Math.atan2(dy, dx);
-      ctx.strokeStyle = colorWithAlpha(edgeColor, 0.92);
-      ctx.beginPath();
-      ctx.ellipse(px, py, pawRx, pawRy, 0, pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62);
-      ctx.stroke();
     } else if (!isSmear && s.armCreaseColor && withCrease && len > 28) {
       for (const sgn of [-1, 1]) {
         const csx = sx + ux * (len * 0.20) + nx * sgn * (rShoulder * 0.86);
@@ -10133,11 +10329,6 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    ctx.fillStyle = s.pawColor;
-    ctx.beginPath();
-    ctx.ellipse(cp.x, cp.y, 12.8, 11.2, sign * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-
     const outlineCol = s.pawOutlineColor || s.legLineColor;
     const outlineGrad = ctx.createLinearGradient(elbowX, elbowY - 12, cp.x, cp.y + 12);
     outlineGrad.addColorStop(0.0, colorWithAlpha(outlineCol, 0.0));
@@ -10152,6 +10343,19 @@ export class KuroCatEngine {
     ctx.quadraticCurveTo(elbowX + sign * 4, elbowY + 12, cp.x + sign * 2, cp.y + 10);
     ctx.quadraticCurveTo(cp.x - sign * 11, cp.y + 8, cp.x - sign * 12, cp.y - 4);
     ctx.stroke();
+
+    paintSculptedPaw2D(ctx, {
+      x: cp.x,
+      y: cp.y,
+      rx: 12.8,
+      ry: 11.2,
+      rot: sign * 0.2,
+      fill: s.pawColor,
+      isDark: s.isDarkBase,
+      outlineColor: colorWithAlpha(outlineCol, 0.80),
+      showToeBeans: this.scruffAmount > 0.35,
+      chromaKey: Boolean(this.chromaKeyBg),
+    });
     ctx.restore();
   }
 
@@ -10176,16 +10380,6 @@ export class KuroCatEngine {
       ctx.fillStyle = sp.color;
       ctx.beginPath();
       ctx.ellipse(midSp.x + sign * 21, midSp.y + (sp.x - 0.5) * 28, Math.max(3, sp.rx * 0.8), Math.max(3, sp.ry * 1.1), 0.2 * sign, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Optional cute white mittens at the bottom of idle seated legs when pawColor differs from furColor!
-    if (s.pawColor !== s.furColor) {
-      ctx.save();
-      ctx.fillStyle = s.pawColor;
-      ctx.beginPath();
-      ctx.ellipse(botSp.x + sign * 22, botSp.y - 4, 13.5, 9.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

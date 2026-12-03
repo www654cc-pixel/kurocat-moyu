@@ -171,7 +171,7 @@ export class CastHandover {
       onReady?.();
     } catch (err) {
       if (this.disposed) return;
-      console.warn('[KuroCat] CastHandover prepare failed:', err);
+      console.warn('[MoyuBox] CastHandover prepare failed:', err);
       this.state = 'failed';
       onReady?.();
     }
@@ -187,7 +187,7 @@ export class CastHandover {
     if (this.disposed || this.state === 'failed' || this.state === 'ended') return this.state;
     if (!this.actorScene || !this.cats) {
       if (performance.now() - this.requestedAt > PREPARE_TIMEOUT_MS) {
-        console.warn('[KuroCat] CastHandover prepare timed out after', PREPARE_TIMEOUT_MS, 'ms');
+        console.warn('[MoyuBox] CastHandover prepare timed out after', PREPARE_TIMEOUT_MS, 'ms');
         this.state = 'failed';
       }
       return this.state;
@@ -206,7 +206,7 @@ export class CastHandover {
         this.actorScene.paintCats(this.cats.ctx, this.drawnTime);
         this.cats.refresh();
       } catch (err) {
-        console.warn('[KuroCat] CastHandover frame paint failed:', err);
+        console.warn('[MoyuBox] CastHandover frame paint failed:', err);
         this.state = 'failed';
         return this.state;
       }
@@ -214,13 +214,13 @@ export class CastHandover {
       try {
         this.actorScene.pumpWarmup?.(4);
       } catch (err) {
-        console.warn('[KuroCat] CastHandover warmup failed:', err);
+        console.warn('[MoyuBox] CastHandover warmup failed:', err);
       }
     } else {
       try {
         this.actorScene.pumpWarmup?.(6);
       } catch (err) {
-        console.warn('[KuroCat] CastHandover warmup failed:', err);
+        console.warn('[MoyuBox] CastHandover warmup failed:', err);
       }
     }
     this.state = 'playing';

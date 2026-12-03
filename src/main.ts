@@ -100,6 +100,7 @@ interface AppSettings {
   language?: string;
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
+  onboardingSeen?: boolean;
 }
 
 type InputEvent =
@@ -139,7 +140,7 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
-const DISMISSED_UPDATE_STORAGE_KEY = 'kurocat_dismissed_update_version';
+const DISMISSED_UPDATE_STORAGE_KEY = 'moyubox_dismissed_update_version';
 
 function loadDismissedVersion(): string | null {
   try {
@@ -158,14 +159,14 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '5.1.5';
+let appVersion = '1.0.0';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
 let currentToastKind: 'update' | 'admin' | 'wayland' | 'transient' | null = null;
 let toastAutoHideTimer: number | null = null;
-const ADMIN_HINT_DISMISSED_KEY = 'kurocat_admin_game_hint_dismissed';
-const WAYLAND_HINT_DISMISSED_KEY = 'kurocat_wayland_input_hint_dismissed';
+const ADMIN_HINT_DISMISSED_KEY = 'moyubox_admin_game_hint_dismissed';
+const WAYLAND_HINT_DISMISSED_KEY = 'moyubox_wayland_input_hint_dismissed';
 const WAYLAND_INPUT_FIX_CMD = 'sudo usermod -aG input "$USER"';
 let adminHintShownThisSession = false;
 let sliderDragging = false;
@@ -1322,7 +1323,7 @@ function activateRenderEngine(): void {
         activateRenderEngine();
       })
       .catch((err) => {
-        console.warn('[KuroCat-3D] unavailable, falling back to 2D mode:', err);
+        console.warn('[MoyuBox-3D] unavailable, falling back to 2D mode:', err);
         webgl3dUnavailable = true;
         active3d = false;
         replaceCanvas3d();
@@ -1352,7 +1353,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat ${bareName}`;
+  return `${emoji} MoyuBox ${bareName}`;
 }
 
 function renderBreedPills(): void {
@@ -1996,7 +1997,7 @@ async function createDesktopShortcut(): Promise<void> {
       hint.textContent = t('menu.created_hint');
       hint.classList.add('copied');
       setTimeout(() => {
-        hint.textContent = 'KuroCat';
+        hint.textContent = 'MoyuBox';
         hint.classList.remove('copied');
       }, 1800);
     }
@@ -2319,7 +2320,7 @@ async function bootstrap(): Promise<void> {
 
   btnToastOpenEl.addEventListener('click', (e) => {
     e.stopPropagation();
-    const url = latestUpdateInfo?.releaseUrl || 'https://github.com/qianyiai/KuroCat/releases/latest';
+    const url = latestUpdateInfo?.releaseUrl || 'https://github.com/www654cc-pixel/kurocat-moyu/releases/latest';
     void invoke('open_release_page', { url });
   });
 

@@ -1217,7 +1217,7 @@ pub fn save_moyu_report_png(date: String, png_base64: String) -> Result<String, 
     }
 
     let dir = resolve_export_dir();
-    let dest = dir.join(format!("KuroCat-Moyu-{date}.png"));
+    let dest = dir.join(format!("MoyuBox-Moyu-{date}.png"));
     write_bytes_atomic(&dest, &bytes, "png", false).map_err(|e| e.to_string())?;
     Ok(dest.to_string_lossy().into_owned())
 }

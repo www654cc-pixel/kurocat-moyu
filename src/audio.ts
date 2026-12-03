@@ -197,7 +197,7 @@ class CatAudio {
    * Output device changes (headphones plugged in / Bluetooth headset connecting / monitor sleep
    * dropping HDMI/DP audio) can leave the WebView2 WASAPI stream silent even while `ctx.state`
    * still reports `running` (with a frozen `currentTime`) or stuck `suspended`. Rebuilding on
-   * fresh activity or wake brings audio back reliably without restarting KuroCat (#119).
+   * fresh activity or wake brings audio back reliably without restarting MoyuBox (#119).
    */
   private attachDeviceWatcher(): void {
     if (!this.deviceWatcherAttached) {
@@ -1227,7 +1227,7 @@ class CatAudio {
   }
 
   /**
-   * Grumpy "老吴~" cat yowl when tail is poked (escalated = true), falling back to a quick
+   * Grumpy cat yowl when tail is poked (escalated = true), falling back to a quick
    * synthesized flick chirp if audio decoding is unavailable or non-escalated.
    */
   public playTailFlick(escalated = false, onYowlStart?: () => void): void {
@@ -1254,7 +1254,7 @@ class CatAudio {
           }
         }
       } else {
-        // Prewarm the "老吴~" yowl buffer on poke #1/#2 so poke #3 fires with 0ms latency!
+        // Prewarm the grumpy yowl buffer on poke #1/#2 so poke #3 fires with 0ms latency!
         this.prewarmTailPokeYowlBuffer(ctx);
       }
 
@@ -2142,14 +2142,14 @@ class CatAudio {
 
 export const TAIL_YOWL_DURATION_SEC = 0.96;
 
-// Measured 40ms-step vocal amplitude envelope of the trimmed "老吴~" tail-poke angry yowl (0.00s..0.92s):
-// Syllable 1 ("老": 0.00-0.14s wide open) -> crisp articulation dip (0.16-0.24s) -> Syllable 2 ("吴~": 0.28-0.82s pursed swell).
+// Measured 40ms-step vocal amplitude envelope of the trimmed tail-poke angry yowl (0.00s..0.92s):
+// Syllable 1 (0.00-0.14s wide open) -> crisp articulation dip (0.16-0.24s) -> Syllable 2 (0.28-0.82s pursed swell).
 const TAIL_YOWL_OPEN_ENV: readonly number[] = [
   0.82, 1.0, 0.92, 0.78, 0.44, 0.48, 0.52, 0.62, 0.64, 0.74,
   0.88, 0.84, 0.88, 0.94, 0.90, 0.78, 0.66, 0.58, 0.52, 0.44,
   0.34, 0.10, 0.02, 0.0, 0.0,
 ];
-// Vowel horizontal width factor: wide expressive "ω" open for "老" (a/ao), pursing into a cute rounded "O" for "吴~" (u/wu).
+// Vowel horizontal width factor: wide expressive "ω" open initially, pursing into a rounded "O" swell.
 const TAIL_YOWL_WIDTH_ENV: readonly number[] = [
   1.10, 1.16, 1.12, 1.04, 0.86, 0.80, 0.76, 0.72, 0.68, 0.66,
   0.64, 0.64, 0.63, 0.64, 0.64, 0.65, 0.66, 0.68, 0.70, 0.74,

@@ -33,7 +33,7 @@ function traceFishPath2D(ctx: CanvasRenderingContext2D, w: number, h: number): v
 }
 
 /**
- * Lightweight 2D 小鱼干猫牌 (Little Fish Cat Name Tag) drawn inside KuroCat's scaled logical space.
+ * Lightweight 2D 小鱼干猫牌 (Little Fish Cat Name Tag) drawn inside MoyuBox's scaled logical space.
  * Scales 100% proportionally in sync whenever the user zooms/scales the cat.
  */
 export class CatNameTag2D {
@@ -125,7 +125,7 @@ export class CatNameTag2D {
     const pal = NAME_TAG_MATERIALS[this.config.material];
     const strap = NAME_TAG_STRAPS[this.config.strap];
     const scale = NAME_TAG_SIZE_SCALE[this.config.size];
-    const name = sanitizeTagName(this.config.name) || 'Kuro';
+    const name = sanitizeTagName(this.config.name) || 'Moyu';
 
     ctx.save();
     ctx.translate(neckX, neckY);
@@ -176,10 +176,10 @@ export class CatNameTag2D {
       ctx.stroke();
     }
 
-    // 2) Optional petite micro-bell
+    // 2) Optional petite micro-bell (offset right of fish tail fin)
     if (this.config.withBell) {
       ctx.save();
-      ctx.translate(15.2 * scale, dip + 2.8);
+      ctx.translate(19.5 * scale, dip + 2.8);
       ctx.rotate(this.bellAngle - headTilt * 0.32);
       ctx.fillStyle = '#e8b842';
       ctx.strokeStyle = '#735012';
@@ -243,21 +243,26 @@ export class CatNameTag2D {
     traceFishPath2D(ctx, w, h);
     ctx.clip();
 
-    // Fish eye dot + tail fin accent
+    // Fish eye dot + upper enamel gloss highlight crescent
     ctx.fillStyle = pal.textColor;
     ctx.beginPath();
-    ctx.arc(-w * 0.385, -h * 0.04, 1.2 * scale, 0, Math.PI * 2);
+    ctx.arc(-w * 0.405, -h * 0.04, 1.1 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(-w * 0.04, -h * 0.34, w * 0.28, h * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (this.config.showPawIcon) {
-      drawMiniPawVector(ctx, -w * 0.05, -h * 0.26, 2.2 * scale, pal.pawColor);
+      drawMiniPawVector(ctx, -w * 0.025, -h * 0.26, 2.2 * scale, pal.pawColor);
     }
     drawEngravedTextFitted(
       ctx,
       name,
-      -w * 0.05,
+      -w * 0.025,
       this.config.showPawIcon ? h * 0.09 : 0.45,
-      w * 0.58,
+      w * 0.53,
       11.8 * scale,
       7.2 * scale,
       this.config.fontStyle,

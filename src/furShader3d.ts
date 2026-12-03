@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
+import { STUDIO_FILL_DIR, STUDIO_KEY_DIR, STUDIO_RIM_DIR, STUDIO_TONEMAP_GLSL } from './designerMaterials3d';
 
 const MAX_CUSTOM_SPOTS = 16;
 
@@ -114,38 +115,38 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
     case 'black':
       return {
         id: 'black',
-        // Pure deep velvety obsidian black matching original KuroCat (#141314) & app icon
-        fur: '#0d0d0f',
-        light: '#0d0d0f',
-        dark: '#0d0d0f',
-        patchA: '#0d0d0f',
-        patchB: '#0d0d0f',
-        point: '#0d0d0f',
+        // Deep obsidian velvet designer-vinyl black (reads with sculptural volume & collectible polish)
+        fur: '#0f1016',
+        light: '#0f1016',
+        dark: '#0f1016',
+        patchA: '#0f1016',
+        patchB: '#0f1016',
+        point: '#0f1016',
         earOuter: null,
         tailBase: null,
-        inner: '#1a1b22',
+        inner: '#2e273a',
         stripes: 0,
         muzzle: 0,
         bib: 0,
         calico: 0,
         tuxedo: 0,
         points: 0,
-        // Subtle dark slate inner ear scoop in 3D mode (like kurocat-icon.png), pure black in 2D flat mode
-        innerAmt: is3D ? 0.42 : 0,
+        // Subtle plum-charcoal inner ear scoop in 3D designer-vinyl mode, pure flat black in 2D flat mode
+        innerAmt: is3D ? 0.72 : 0,
         shade: is3D ? 1.0 : 0,
-        paw: '#0e0e11',
+        paw: '#0f1016',
         pawTuckLine: null,
-        toe: '#23252d',
+        toe: '#2d2b36',
         whisker: '#d4d8e0',
         whiskerOpacity: 0.56,
-        nose: null,
-        mouth: null,
-        eyeTop: '#d7f346',
-        eyeBottom: '#bde62c',
+        nose: is3D ? '#242630' : null,
+        mouth: is3D ? '#2c2f3c' : null,
+        eyeTop: '#7fd126',
+        eyeBottom: '#e5ff56',
         pupil: '#0c0d0f',
-        lid: '#d4f044',
-        squintLine: '#d4f044',
-        eyeCatchlight: false,
+        lid: '#c9ee38',
+        squintLine: '#c9ee38',
+        eyeCatchlight: true,
         isDarkFur: true,
         lightContour: null,
         accent,
@@ -171,7 +172,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: 1,
         points: 1,
         innerAmt: 0.92,
-        shade: is3D ? 0.85 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: '#fdfbf7',
         pawTuckLine: 'rgba(116, 102, 90, 0.28)',
         toe: '#d4c8bc',
@@ -179,8 +180,8 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         whiskerOpacity: 0.56,
         nose: '#ee8e9e',
         mouth: '#5c524c',
-        eyeTop: '#2c5594',
-        eyeBottom: '#a3d2f2',
+        eyeTop: '#1e4282',
+        eyeBottom: '#9be2ff',
         pupil: '#101624',
         lid: '#222736',
         squintLine: '#222736',
@@ -210,7 +211,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: 0,
         points: 0,
         innerAmt: 0.95,
-        shade: is3D ? 0.88 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: '#fff5e4',
         pawTuckLine: 'rgba(155, 84, 30, 0.26)',
         toe: '#d8ad84',
@@ -249,7 +250,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: 0,
         points: 0,
         innerAmt: 0.95,
-        shade: is3D ? 0.82 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: '#fcfaf4',
         pawTuckLine: 'rgba(110, 98, 90, 0.28)',
         toe: '#d8c5be',
@@ -288,7 +289,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: 1,
         points: 0,
         innerAmt: 0.82,
-        shade: is3D ? 0.96 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: '#faf9f5',
         pawTuckLine: 'rgba(92, 96, 108, 0.28)',
         toe: '#c7c5bd',
@@ -327,7 +328,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: 0,
         points: 1,
         innerAmt: 0.62,
-        shade: is3D ? 0.86 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: '#3d2c22',
         pawTuckLine: 'rgba(180, 158, 140, 0.30)',
         toe: '#695244',
@@ -393,7 +394,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         tuxedo: pat === 'tuxedo' || pat === 'bicolor' ? 1 : 0,
         points: pat === 'siamese' || pat === 'bicolor' ? 1 : 0,
         innerAmt: skin.earInnerColor ? 0.9 : 0,
-        shade: is3D ? 0.86 : 0,
+        shade: is3D ? 1.0 : 0,
         paw: parseRgbOrHexColor(skin.pawColor || furHex, '#faf8f2').hex,
         pawTuckLine: isDark ? 'rgba(182, 188, 198, 0.34)' : 'rgba(110, 98, 90, 0.28)',
         toe: '#bdb5aa',
@@ -426,7 +427,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
 export type FurPart = 'CAT_BODY' | 'QUADRUPED' | 'EAR' | 'TAIL' | 'ARM' | 'PAW';
 
 /**
- * Unified rest-space GLSL fur shader crafted specifically for KuroCat's
+ * Unified rest-space GLSL fur shader crafted specifically for MoyuBox's
  * continuous one-piece mochi-pear silhouette & soft designer-vinyl studio lighting (NO KeyCat white sticker rim!).
  */
 export class FurShaderSystem {
@@ -450,6 +451,8 @@ export class FurShaderSystem {
       uInnerAmt: { value: 0.5 },
       uShade: { value: 1.0 },
       uIsDarkFur: { value: 1.0 },
+      uSssColor: { value: new THREE.Color('#4a2838') },
+      uFlockAmt: { value: 1.0 },
       uPawColor: { value: new THREE.Color('#151417') },
       uEarOuter: { value: new THREE.Color('#141315') },
       uEarOuterAmt: { value: 0 },
@@ -546,8 +549,9 @@ export class FurShaderSystem {
           float sw = smoothstep(0.18, BODY_H, y0);
           float headSinkY = HEAD_CY * (1.0 - uBend.z * S_HEAD);
           float swell = 1.0 + uBend.w * (1.0 - smoothstep(0.65, 1.30, y0)) * smoothstep(0.0, 0.25, y0);
+          float volExpand = 1.0 + uBend.z * 0.24 * (1.0 - headW) * smoothstep(0.0, 0.25, y0);
 
-          vec3 pDef = vec3(x0 * swell, y0, z0 * swell);
+          vec3 pDef = vec3(x0 * swell * volExpand, y0, z0 * swell * volExpand);
 
           if (headW > 0.001) {
             float ax = uHeadRot.x * headW;
@@ -593,7 +597,8 @@ export class FurShaderSystem {
 
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip;
-      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uFlockAmt, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform vec3 uSssColor;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -605,6 +610,8 @@ export class FurShaderSystem {
       #ifdef QUADRUPED
         varying vec4 vQuadPart;
       #endif
+
+      ${STUDIO_TONEMAP_GLSL}
 
       float blob(vec2 p, vec2 c, vec2 r) {
         return 1.0 - smoothstep(0.92, 1.0, length((p - c) / r));
@@ -631,7 +638,7 @@ export class FurShaderSystem {
         float pa = 0.0, pb = 0.0;
 
         #if defined(CAT_BODY) || defined(QUADRUPED)
-          // Unified one-piece KuroCat body+head rest coordinates (y: 0.0 desk -> 1.98 crown, head center at y=1.56)
+          // Unified one-piece MoyuBox body+head rest coordinates (y: 0.0 desk -> 1.98 crown, head center at y=1.56)
           vec3 hp = vec3(p.x / 0.62, (p.y - 1.56) / 0.44, p.z / 0.50);
           float headZone = smoothstep(1.22, 1.42, p.y);
           float torsoZone = 1.0 - smoothstep(1.18, 1.42, p.y);
@@ -876,45 +883,101 @@ export class FurShaderSystem {
           col = mix(col, uTailTip, smoothstep(0.70, 0.90, vAlong) * uTailTipAmt);
         #endif
 
-        // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)
+        // Pop Mart flocked matte-vinyl 3-point studio lighting + sculpted crease AO
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
         float ndv = clamp(dot(n, v), 0.0, 1.0);
-        // Pre-normalized (-0.28, 0.74, 0.62) and (0.58, 0.24, 0.45)
-        float keyLit = dot(n, vec3(-0.2785, 0.7361, 0.6167));
-        float fillLit = dot(n, vec3(0.7510, 0.3108, 0.5827));
+        vec3 Lkey = ${STUDIO_KEY_DIR};
+        vec3 Lfill = ${STUDIO_FILL_DIR};
+        vec3 Lrim = ${STUDIO_RIM_DIR};
+        float keyLit = dot(n, Lkey);
+        float fillLit = dot(n, Lfill);
+        float rimLit = max(dot(n, Lrim), 0.0);
 
-        // Keep crown-to-ear join seamlessly unified in value
+        // Rest-space flocked matte-vinyl micro-grain (zero swimming during squash/head turn)
+        float g1 = sin(p.x * 36.0 + cos(p.y * 37.0 + p.z * 35.0));
+        float g2 = cos(p.y * 84.0 - sin(p.x * 81.0 + p.z * 83.0));
+        float flockNoise = (g1 * 0.6 + g2 * 0.4) * uFlockAmt * uShade;
+
+        // Analytical sculpted crease AO & unified crown-to-ear illumination
         #if defined(CAT_BODY) || defined(QUADRUPED)
           float earJoin = smoothstep(1.66, 1.94, p.y);
           keyLit = mix(keyLit, max(keyLit, 0.56), earJoin * 0.55);
-          // Subtle cozy contact AO right at desk base
-          float baseAO = mix(0.84, 1.0, smoothstep(0.0, 0.24, p.y));
+          float baseAO = mix(0.68, 1.0, smoothstep(0.0, 0.28, p.y));
+          float neckBand = exp(-pow((p.y - 1.26) / 0.085, 2.0));
+          float chinFront = smoothstep(0.05, 0.40, p.z);
+          float neckAO = 1.0 - neckBand * mix(0.08, 0.28, chinFront);
+          float eyeDistL = length(vec2((abs(p.x) - 0.232) / 0.16, (p.y - 1.665) / 0.14));
+          float socketAO = 1.0 - 0.18 * (1.0 - smoothstep(0.32, 1.15, eyeDistL)) * smoothstep(0.18, 0.34, p.z);
+          float sculptAO = baseAO * neckAO * socketAO;
         #else
-          float baseAO = 1.0;
+          float sculptAO = 1.0;
+        #endif
+        #ifdef PAW
+          float frontPaw = smoothstep(0.22, 0.68, p.z) * smoothstep(-0.25, 0.18, p.y);
+          float toeGroove = exp(-pow((abs(p.x) - 0.31) / 0.085, 2.0));
+          sculptAO *= (1.0 - toeGroove * frontPaw * 0.26);
         #endif
         #ifdef EAR
-          keyLit = mix(keyLit, 0.56, 0.48);
+          keyLit = mix(keyLit, 0.56, 0.42);
         #endif
 
+        vec3 flatCol = col;
+        vec3 litCol = col * (1.0 + flockNoise * 0.024);
+
+        // Inner-ear backlit subsurface translucency & paw velvet softness
+        #ifdef EAR
+          litCol += uSssColor * inner * uInnerAmt * (0.22 + 0.35 * (1.0 - ndv)) * 0.48;
+        #endif
+        #ifdef PAW
+          litCol += uSssColor * pow(1.0 - ndv, 2.2) * 0.10;
+          litCol += vec3(0.020, 0.018, 0.016) * max(0.0, -n.y);
+        #endif
+
+        vec3 Hkey = normalize(Lkey + v);
+        float velvetSpec = pow(max(dot(n, Hkey), 0.0), 18.0);
+        float flockVelvet = pow(1.0 - ndv, 2.0) * (1.0 + flockNoise * 0.06);
+
         if (uIsDarkFur > 0.5) {
-          // True deep velvety jet-black in linear space (gamma-correct subtle sheen + crisp dark-velvet silhouette rim!)
-          float velvetKey = pow(max(0.0, keyLit), 1.65);
-          float velvetFill = max(0.0, fillLit) * 0.16;
-          vec3 sheen = vec3(0.0115, 0.0125, 0.0165) * (velvetKey + velvetFill);
-          vec3 rimGlow = vec3(0.022, 0.025, 0.034) * pow(1.0 - ndv, 2.7);
-          col += (sheen + rimGlow) * uShade;
-          col *= mix(1.0, baseAO, uShade);
+          // Obsidian velvet designer vinyl: cool-indigo softbox sheen, satin vinyl gleam & crisp silver rim
+          float velvetKey = pow(smoothstep(-0.35, 0.95, keyLit), 1.55);
+          float velvetFill = smoothstep(-0.20, 0.85, fillLit) * 0.30;
+          float softboxSpec = pow(max(dot(n, Hkey), 0.0), 9.0);
+          float satinSpec = pow(max(dot(n, Hkey), 0.0), 38.0);
+          vec3 sheen = vec3(0.014, 0.016, 0.024) * velvetKey
+                     + vec3(0.008, 0.011, 0.018) * velvetFill
+                     + vec3(0.036, 0.038, 0.048) * softboxSpec * (1.0 + flockNoise * 0.06)
+                     + vec3(0.034, 0.036, 0.044) * satinSpec;
+          float rimMask = pow(1.0 - ndv, 2.35) * (0.40 + 0.60 * rimLit);
+          vec3 rimGlow = vec3(0.066, 0.074, 0.100) * rimMask * (1.0 + flockNoise * 0.06);
+          float microSSS = max(0.0, 1.0 - abs(keyLit)) * (1.0 - ndv * 0.65);
+          vec3 darkSSS = uSssColor * microSSS * 0.14;
+          litCol = (litCol + sheen + darkSSS) * sculptAO + rimGlow;
         } else {
-          // Soft sculptural plush illumination for Ragdoll, Orange Tabby, Calico & Siamese
-          float wrap = keyLit * 0.5 + 0.5;
-          float shadeMul = mix(0.84, 1.08, smoothstep(0.12, 0.92, wrap));
-          col *= mix(1.0, shadeMul * baseAO, uShade);
-          col += vec3(0.036, 0.032, 0.028) * max(0.0, keyLit) * uShade * 0.45;
-          // Gentle warm-cool grazing edge softness
-          col *= 1.0 - uShade * 0.14 * pow(1.0 - ndv, 2.2);
+          // Creamy flocked designer toy: gallery wrap without highlight blowout + limb contour separation
+          float wrap = smoothstep(-0.34, 0.92, keyLit);
+          vec3 shadowTint = vec3(0.70, 0.68, 0.75);
+          vec3 keyLight = mix(shadowTint, vec3(1.04, 1.01, 0.96), wrap);
+          vec3 fillLight = vec3(0.76, 0.86, 1.04) * max(0.0, fillLit) * 0.11;
+          vec3 bounceLight = vec3(1.00, 0.92, 0.84) * max(0.0, -n.y) * 0.07;
+          litCol = litCol * (keyLight + fillLight + bounceLight) * sculptAO;
+
+          #if defined(ARM) || defined(PAW) || defined(TAIL)
+            float limbCyl = mix(0.82, 1.02, smoothstep(-0.65, 0.50, n.y));
+            float limbContour = 1.0 - 0.12 * pow(1.0 - ndv, 1.8) * (1.0 - rimLit);
+            litCol *= limbCyl * limbContour;
+          #endif
+
+          float termSSS = max(0.0, 1.0 - abs(keyLit * 1.15)) * (1.0 - ndv * 0.55);
+          litCol += uSssColor * flatCol * termSSS * 0.16;
+          litCol += mix(flatCol, vec3(0.95, 0.96, 1.0), 0.30) * flockVelvet * 0.045;
+          litCol += vec3(0.028, 0.026, 0.024) * velvetSpec * 0.45;
+          float rimFres = pow(1.0 - ndv, 2.55) * smoothstep(0.12, 0.92, rimLit);
+          litCol += vec3(0.92, 0.96, 1.0) * rimFres * 0.11;
         }
 
+        col = mix(flatCol, litCol, uShade);
+        col = studioTone(col);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
@@ -949,6 +1012,8 @@ export class FurShaderSystem {
     this.uniforms.uInnerAmt.value = p.innerAmt;
     this.uniforms.uShade.value = p.shade;
     this.uniforms.uIsDarkFur.value = p.isDarkFur ? 1.0 : 0.0;
+    this.uniforms.uFlockAmt.value = p.shade > 0.01 ? 1.0 : 0.0;
+    setColor('uSssColor', p.isDarkFur ? '#4a2838' : '#ff9e8e');
     if (p.earOuter) {
       setColor('uEarOuter', p.earOuter);
       this.uniforms.uEarOuterAmt.value = 1.0;

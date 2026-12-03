@@ -4,10 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const OFFICIAL_API_LATEST: &str = "https://kurocat.org/releases/latest.json";
-const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";
-const REPO_API_LATEST: &str = "https://api.github.com/repos/qianyiai/KuroCat/releases/latest";
-const REPO_RELEASES_PAGE: &str = "https://github.com/qianyiai/KuroCat/releases/latest";
+const REPO_API_LATEST: &str = "https://api.github.com/repos/www654cc-pixel/kurocat-moyu/releases/latest";
+const REPO_RELEASES_PAGE: &str = "https://github.com/www654cc-pixel/kurocat-moyu/releases/latest";
 
 const BG_UPDATE_INITIAL_DELAY_SECS: u64 = 8;
 const BG_UPDATE_BASE_INTERVAL_SECS: u64 = 30 * 60;
@@ -647,7 +645,7 @@ mod winhttp_client {
 
 #[cfg(windows)]
 fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Result<String, String> {
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("MoyuBox/{}", CURRENT_VERSION);
     let mut body = Vec::with_capacity(8192);
     winhttp_client::get_stream(url, &ua, accept, timeout_ms, |chunk| {
         if body.len() + chunk.len() > 2 * 1024 * 1024 {
@@ -666,16 +664,6 @@ fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Resu
 
 #[cfg(windows)]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: official kurocat.org CDN mirror (zero GitHub API rate limit, fresh no-cache check)
-    let hdrs = Some("Accept: application/json\r\nCache-Control: no-cache\r\n");
-    for url in [OFFICIAL_API_LATEST, QIANYI_API_LATEST] {
-        if let Ok(text) = fetch_json_from_url(url, hdrs, 8_000) {
-            if serde_json::from_str::<GhRelease>(&text).is_ok() {
-                return Ok(text);
-            }
-        }
-    }
-    // Fallback: official GitHub Releases API
     fetch_json_from_url(
         REPO_API_LATEST,
         Some("Accept: application/vnd.github+json\r\n"),
@@ -700,7 +688,7 @@ fn fetch_json_from_url(url: &str, accept: &str, connect_secs: &str, max_secs: &s
             "--max-time",
             max_secs,
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: MoyuBox/{}", CURRENT_VERSION),
             "-H",
             accept,
             "-H",
@@ -728,15 +716,6 @@ fn fetch_json_from_url(url: &str, accept: &str, connect_secs: &str, max_secs: &s
 
 #[cfg(not(windows))]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: official kurocat.org CDN mirror (zero GitHub API rate limit, fresh no-cache check)
-    for url in [OFFICIAL_API_LATEST, QIANYI_API_LATEST] {
-        if let Ok(text) = fetch_json_from_url(url, "Accept: application/json", "5", "9") {
-            if serde_json::from_str::<GhRelease>(&text).is_ok() {
-                return Ok(text);
-            }
-        }
-    }
-    // Fallback: official GitHub Releases API
     fetch_json_from_url(REPO_API_LATEST, "Accept: application/vnd.github+json", "10", "20")
 }
 
@@ -822,7 +801,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
     let mut file = std::fs::File::create(&part_path)
         .map_err(|e| format!("无法创建下载临时文件: {}", e))?;
 
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("MoyuBox/{}", CURRENT_VERSION);
     let mut hasher = Sha256::new();
     let mut total_bytes: u64 = 0;
 
@@ -865,7 +844,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
 }
 
 /// Launches a Windows installer or newly-replaced binary detached from our kill-on-close
-/// Job Object (`CREATE_BREAKAWAY_FROM_JOB`) so it survives when the current KuroCat exits.
+/// Job Object (`CREATE_BREAKAWAY_FROM_JOB`) so it survives when the current MoyuBox exits.
 /// Falls back to a normal spawn if an outer parent Job Object forbids breakaway.
 #[cfg(windows)]
 fn spawn_detached_windows<S: AsRef<std::ffi::OsStr>>(
@@ -919,7 +898,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-update.exe");
+        .unwrap_or("MoyuBox-update.exe");
 
     emit_progress(
         app,
@@ -928,7 +907,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         Some(info.clone()),
     );
 
-    let temp_dir = std::env::temp_dir().join("kurocat-updates");
+    let temp_dir = std::env::temp_dir().join("moyubox-updates");
     let _ = std::fs::create_dir_all(&temp_dir);
     let safe_name = asset_name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
     let target_file = temp_dir.join(safe_name);
@@ -1015,7 +994,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-macos-universal.app.tar.gz");
+        .unwrap_or("MoyuBox-macos-universal.app.tar.gz");
 
     if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
         open_url_in_browser(url);
@@ -1023,7 +1002,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     }
 
     let app_bundle = find_current_macos_app_bundle()
-        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat.app"));
+        .unwrap_or_else(|| PathBuf::from("/Applications/MoyuBox.app"));
 
     emit_progress(
         app,
@@ -1032,10 +1011,10 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         Some(info.clone()),
     );
 
-    let temp_dir = std::env::temp_dir().join(format!("kurocat-update-{}", info.latest_version));
+    let temp_dir = std::env::temp_dir().join(format!("moyubox-update-{}", info.latest_version));
     let _ = std::fs::remove_dir_all(&temp_dir);
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
-    let archive_path = temp_dir.join("KuroCat-update.app.tar.gz");
+    let archive_path = temp_dir.join("MoyuBox-update.app.tar.gz");
 
     let dl = Command::new("/usr/bin/curl")
         .args([
@@ -1045,9 +1024,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             "--max-time",
             "240",
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: MoyuBox/{}", CURRENT_VERSION),
             "-o",
-            archive_path.to_str().unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
+            archive_path.to_str().unwrap_or("/tmp/MoyuBox-update.app.tar.gz"),
             url,
         ])
         .output()
@@ -1091,7 +1070,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("解压更新包失败".to_string());
     }
 
-    // Find extracted .app (KuroCat.app or KuroCatPet.app)
+    // Find extracted .app (MoyuBox.app)
     let new_app = std::fs::read_dir(&extract_dir)
         .ok()
         .and_then(|mut it| {
@@ -1132,8 +1111,8 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
            /usr/bin/xattr -dr com.apple.quarantine '{dst}' 2>/dev/null || true; \
            REQ=$(/usr/bin/codesign -d -r- '{dst}' 2>&1 || true); \
            if printf '%s' \"$REQ\" | /usr/bin/grep -q 'cdhash' && ! printf '%s' \"$REQ\" | /usr/bin/grep -q 'anchor apple'; then \
-             /usr/bin/tccutil reset Accessibility com.kurocat.pet >/dev/null 2>&1 || true; \
-             /usr/bin/tccutil reset ListenEvent com.kurocat.pet >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset Accessibility com.moyubox.desktop >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset ListenEvent com.moyubox.desktop >/dev/null 2>&1 || true; \
              sleep 0.2; \
            fi; \
            /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \
@@ -1292,30 +1271,30 @@ mod tests {
     }
 
     #[test]
-    fn qianyi_mirror_latest_json_parses_assets_and_digest() {
+    fn github_release_json_parses_assets_and_digest() {
         let sample = r#"{
             "tag_name": "v9.9.9",
-            "html_url": "https://qianyi.one/kurocat/",
+            "html_url": "https://github.com/www654cc-pixel/kurocat-moyu/releases/tag/v9.9.9",
             "body": "Performance & UX update",
             "assets": [
                 {
-                    "name": "KuroCat-9.9.9-x64-setup.exe",
-                    "browser_download_url": "https://qianyi.one/kurocat/releases/v9.9.9/KuroCat-9.9.9-x64-setup.exe",
+                    "name": "MoyuBox-9.9.9-x64-setup.exe",
+                    "browser_download_url": "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v9.9.9/MoyuBox-9.9.9-x64-setup.exe",
                     "size": 2250000,
                     "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
                 },
                 {
-                    "name": "KuroCat-9.9.9-macos-universal.app.tar.gz",
-                    "browser_download_url": "https://qianyi.one/kurocat/releases/v9.9.9/KuroCat-9.9.9-macos-universal.app.tar.gz",
+                    "name": "MoyuBox-9.9.9-macos-universal.app.tar.gz",
+                    "browser_download_url": "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v9.9.9/MoyuBox-9.9.9-macos-universal.app.tar.gz",
                     "size": 3100000,
                     "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
                 }
             ]
         }"#;
-        let rel: GhRelease = serde_json::from_str(sample).expect("parse mirror json");
+        let rel: GhRelease = serde_json::from_str(sample).expect("parse github release json");
         assert!(is_newer_version(&rel.tag_name, CURRENT_VERSION));
         let win_asset = select_asset(&rel.assets, "windows-nsis").expect("select win nsis");
-        assert!(win_asset.browser_download_url.starts_with("https://qianyi.one/"));
+        assert!(win_asset.browser_download_url.starts_with("https://github.com/www654cc-pixel/kurocat-moyu/"));
         assert_eq!(
             extract_sha256(&win_asset.digest).as_deref(),
             Some("05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950")
@@ -1328,55 +1307,55 @@ mod tests {
     fn select_asset_distinguishes_linux_standard_and_kylin_v10() {
         let assets = vec![
             GhAsset {
-                name: "KuroCat-v5.1.7-kylin-v10-arm64.deb".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.7/KuroCat-v5.1.7-kylin-v10-arm64.deb".to_string(),
+                name: "MoyuBox-v5.1.7-kylin-v10-arm64.deb".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.7/MoyuBox-v5.1.7-kylin-v10-arm64.deb".to_string(),
                 size: Some(3200000),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.7-kylin-v10-amd64.deb".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.7/KuroCat-v5.1.7-kylin-v10-amd64.deb".to_string(),
+                name: "MoyuBox-v5.1.7-kylin-v10-amd64.deb".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.7/MoyuBox-v5.1.7-kylin-v10-amd64.deb".to_string(),
                 size: Some(3200000),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.7-linux-arm64.deb".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.7/KuroCat-v5.1.7-linux-arm64.deb".to_string(),
+                name: "MoyuBox-v5.1.7-linux-arm64.deb".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.7/MoyuBox-v5.1.7-linux-arm64.deb".to_string(),
                 size: Some(3500000),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.7-linux-amd64.deb".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.7/KuroCat-v5.1.7-linux-amd64.deb".to_string(),
+                name: "MoyuBox-v5.1.7-linux-amd64.deb".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.7/MoyuBox-v5.1.7-linux-amd64.deb".to_string(),
                 size: Some(3500000),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.7/KuroCat-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
+                name: "MoyuBox-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.7/MoyuBox-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
                 size: Some(3300000),
                 digest: None,
             },
         ];
         assert_eq!(
             select_asset(&assets, "linux-loongarch64-deb").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.7-uos20-kylin-loongarch64.deb")
+            Some("MoyuBox-v5.1.7-uos20-kylin-loongarch64.deb")
         );
         assert_eq!(
             select_asset(&assets, "linux-kylin-v10-deb-arm64").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.7-kylin-v10-arm64.deb")
+            Some("MoyuBox-v5.1.7-kylin-v10-arm64.deb")
         );
         assert_eq!(
             select_asset(&assets, "linux-kylin-v10-deb-amd64").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.7-kylin-v10-amd64.deb")
+            Some("MoyuBox-v5.1.7-kylin-v10-amd64.deb")
         );
         assert_eq!(
             select_asset(&assets, "linux-deb-arm64").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.7-linux-arm64.deb")
+            Some("MoyuBox-v5.1.7-linux-arm64.deb")
         );
         assert_eq!(
             select_asset(&assets, "linux-deb-amd64").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.7-linux-amd64.deb")
+            Some("MoyuBox-v5.1.7-linux-amd64.deb")
         );
     }
 
@@ -1384,25 +1363,25 @@ mod tests {
     fn select_asset_distinguishes_win7_x64_and_x86() {
         let assets = vec![
             GhAsset {
-                name: "KuroCat-v5.1.3-win7-x64-portable.zip".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.3/KuroCat-v5.1.3-win7-x64-portable.zip".to_string(),
+                name: "MoyuBox-v5.1.3-win7-x64-portable.zip".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.3/MoyuBox-v5.1.3-win7-x64-portable.zip".to_string(),
                 size: Some(187971195),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.3-win7-x86-portable.zip".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.3/KuroCat-v5.1.3-win7-x86-portable.zip".to_string(),
+                name: "MoyuBox-v5.1.3-win7-x86-portable.zip".to_string(),
+                browser_download_url: "https://github.com/www654cc-pixel/kurocat-moyu/releases/download/v5.1.3/MoyuBox-v5.1.3-win7-x86-portable.zip".to_string(),
                 size: Some(170000000),
                 digest: None,
             },
         ];
         assert_eq!(
             select_asset(&assets, "windows-win7").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.3-win7-x64-portable.zip")
+            Some("MoyuBox-v5.1.3-win7-x64-portable.zip")
         );
         assert_eq!(
             select_asset(&assets, "windows-win7-x86").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.3-win7-x86-portable.zip")
+            Some("MoyuBox-v5.1.3-win7-x86-portable.zip")
         );
     }
 
@@ -1431,11 +1410,11 @@ mod tests {
     #[test]
     fn http_url_parser_handles_github_endpoints() {
         let (https, host, port, path) =
-            parse_http_url("https://api.github.com/repos/qianyiai/KuroCat/releases/latest").unwrap();
+            parse_http_url("https://api.github.com/repos/www654cc-pixel/kurocat-moyu/releases/latest").unwrap();
         assert!(https);
         assert_eq!(host, "api.github.com");
         assert_eq!(port, 443);
-        assert_eq!(path, "/repos/qianyiai/KuroCat/releases/latest");
+        assert_eq!(path, "/repos/www654cc-pixel/kurocat-moyu/releases/latest");
 
         let (https2, host2, port2, path2) =
             parse_http_url("http://127.0.0.1:8080/dl?v=1").unwrap();

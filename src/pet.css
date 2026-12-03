@@ -695,12 +695,12 @@ html.win7-ulw-mode .treat-hud-pill {
   gap: 6px;
   padding: 4px 7px 4px 9px;
   border-radius: 999px;
-  background: rgba(18, 20, 27, 0.86);
-  border: 1px solid rgba(200, 245, 56, 0.36);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.44);
+  background: linear-gradient(180deg, rgba(28, 29, 40, 0.92) 0%, rgba(17, 18, 26, 0.94) 100%);
+  border: 1px solid rgba(242, 207, 124, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.14), 0 8px 22px rgba(0, 0, 0, 0.46);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  color: #f4f6fa;
+  color: #f6f2ea;
   font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -713,8 +713,8 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .moyu-hud.is-fishing {
-  border-color: rgba(245, 196, 81, 0.72);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(245, 196, 81, 0.18);
+  border-color: rgba(245, 196, 81, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.2), 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(245, 196, 81, 0.2);
 }
 
 .moyu-hud.hidden,
@@ -732,8 +732,8 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .moyu-hud.in-window .moyu-hud-dot {
-  background: #c8f538;
-  box-shadow: 0 0 7px rgba(200, 245, 56, 0.65);
+  background: #8fe06a;
+  box-shadow: 0 0 7px rgba(143, 224, 106, 0.65);
 }
 
 .moyu-hud.is-fishing .moyu-hud-dot {
@@ -742,7 +742,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .moyu-hud-amount {
-  color: #f6f8fc;
+  color: #faf6ee;
   letter-spacing: 0.01em;
 }
 
@@ -753,7 +753,7 @@ html.win7-ulw-mode .treat-hud-pill {
 .moyu-hud-sub {
   font-size: 10px;
   font-weight: 500;
-  color: rgba(226, 232, 244, 0.66);
+  color: rgba(236, 228, 212, 0.68);
 }
 
 .moyu-hud-sub.hidden {
@@ -764,7 +764,7 @@ html.win7-ulw-mode .treat-hud-pill {
   width: 36px;
   height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 248, 232, 0.12);
   overflow: hidden;
   display: inline-flex;
   flex-shrink: 0;
@@ -773,7 +773,7 @@ html.win7-ulw-mode .treat-hud-pill {
 .moyu-hud-bar-work {
   height: 100%;
   width: 0%;
-  background: #a5e637;
+  background: #8fe06a;
   transition: width 0.25s linear;
 }
 
@@ -790,8 +790,8 @@ html.win7-ulw-mode .treat-hud-pill {
   height: 21px;
   padding: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
-  color: #f4f6fa;
+  background: rgba(255, 248, 232, 0.10);
+  color: #f6f2ea;
   font-size: 11px;
   line-height: 1;
   display: inline-flex;
@@ -803,7 +803,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .moyu-hud-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(243, 203, 106, 0.24);
 }
 
 .moyu-hud-btn:active {
@@ -811,11 +811,11 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .moyu-hud-btn.primary {
-  background: rgba(245, 196, 81, 0.2);
+  background: rgba(245, 196, 81, 0.22);
 }
 
 .moyu-hud.is-fishing .moyu-hud-btn.primary {
-  background: rgba(200, 245, 56, 0.22);
+  background: rgba(143, 224, 106, 0.24);
 }
 
 .moyu-hud-pop {

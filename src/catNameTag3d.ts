@@ -9,6 +9,7 @@ import {
   type CatNameTagConfig,
 } from './catNameTag';
 import { Spring1D, clamp } from './keyboard3d';
+import { STUDIO_FILL_DIR, STUDIO_KEY_DIR, STUDIO_RIM_DIR, STUDIO_TONEMAP_GLSL } from './designerMaterials3d';
 
 const Z_SCALE = 0.82;
 
@@ -94,19 +95,23 @@ function createStudioMetalMat(
       uniform float uIs3D;
       varying vec3 vNormalV;
       varying vec3 vViewPos;
+      ${STUDIO_TONEMAP_GLSL}
       void main() {
         vec3 col = uBase;
         if (uIs3D > 0.5) {
           vec3 N = normalize(vNormalV);
           vec3 V = normalize(vViewPos);
-          vec3 L = normalize(vec3(-0.32, 0.74, 0.58));
+          vec3 L = ${STUDIO_KEY_DIR};
+          vec3 Lfill = ${STUDIO_FILL_DIR};
+          vec3 Lrim = ${STUDIO_RIM_DIR};
           float ndl = dot(N, L);
-          float wrap = clamp(ndl * 0.48 + 0.62, 0.28, 1.16);
-          col = uBase * mix(0.64, 1.14, wrap);
+          float wrap = clamp(ndl * 0.48 + 0.62, 0.30, 1.14);
+          float fillAmt = max(0.0, dot(N, Lfill) * 0.5 + 0.4);
+          col = uBase * (vec3(1.03, 0.99, 0.94) * mix(0.62, 1.12, wrap) + vec3(0.78, 0.88, 1.04) * fillAmt * 0.14);
           vec3 H = normalize(L + V);
           float spec = pow(max(dot(N, H), 0.0), uSpecPow) * uSpec;
-          float fres = pow(1.0 - max(dot(N, V), 0.0), 2.4) * uRimAmt;
-          col += vec3(spec) + uRim * fres;
+          float rimMask = pow(1.0 - max(dot(N, V), 0.0), 2.4) * (0.4 + 0.6 * max(0.0, dot(N, Lrim) * 0.5 + 0.5));
+          col = studioTone(col + vec3(spec) + uRim * rimMask * uRimAmt);
         }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -163,6 +168,7 @@ function createStudioTagFaceMat(
       varying vec3 vNormalV;
       varying vec3 vViewPos;
       varying vec2 vUv;
+      ${STUDIO_TONEMAP_GLSL}
       void main() {
         vec3 baseCol = texture2D(uMap, vUv, -0.75).rgb;
         float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
@@ -171,7 +177,7 @@ function createStudioTagFaceMat(
         if (uIs3D > 0.5) {
           vec3 N = normalize(vNormalV);
           vec3 V = normalize(vViewPos);
-          vec3 L = normalize(vec3(-0.32, 0.74, 0.58));
+          vec3 L = ${STUDIO_KEY_DIR};
           float ndl = dot(N, L);
           float wrap = clamp(ndl * 0.28 + 0.78, 0.68, 1.08);
           col = baseCol * mix(1.0, mix(0.88, 1.08, wrap), plateMask);
@@ -184,6 +190,9 @@ function createStudioTagFaceMat(
         float band = exp(-pow((diag - uGlint) * 7.2, 2.0));
         col += vec3(1.0, 0.96, 0.84) * band * 0.42 * plateMask;
         col += vec3(0.04, 0.036, 0.025) * uHover * plateMask;
+        if (uIs3D > 0.5) {
+          col = studioTone(col);
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
@@ -192,7 +201,7 @@ function createStudioTagFaceMat(
 }
 
 /**
- * Lightweight 3D 小鱼干猫牌 (Little Fish Cat Name Tag) mounted directly on KuroCat's catRoot.
+ * Lightweight 3D 小鱼干猫牌 (Little Fish Cat Name Tag) mounted directly on MoyuBox's catRoot.
  * Scales 100% proportionally in sync whenever the user zooms/scales the cat or resizes the window.
  */
 export class CatNameTag3D {
@@ -611,11 +620,11 @@ export class CatNameTag3D {
     this.plaqueHolder.scale.setScalar(1 + this.hoverAmt * 0.07);
 
     if (this.config.withBell) {
-      const bellAng = 0.30;
+      const bellAng = 0.48;
       const br = (this.collarR + 0.038) * s;
       this.sideBellPivot.position.set(
         Math.sin(bellAng) * br - this.pendantAnchor.position.x,
-        0.004,
+        -0.006,
         Math.cos(bellAng) * br * Z_SCALE - this.pendantAnchor.position.z + 0.010,
       );
       this.sideBellPivot.rotation.set(-0.18 + swingX * 0.8, 0, bellZ + 0.12);

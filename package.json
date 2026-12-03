@@ -1,14 +1,12 @@
 {
-  "name": "kuro-cat-pet",
-  "version": "5.1.8",
+  "name": "moyubox",
+  "version": "1.0.0",
   "private": true,
-  "description": "Adorable transparent black cat desktop typing & mouse companion for Windows and macOS",
+  "description": "MoyuBox (摸鱼盲盒) — Pop Mart designer-toy desktop cat & pure-offline paid-slacking companion for macOS and Windows",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:linux": "tsc && vite build --config src-kylin/vite.linux.config.ts",
-    "build:android-web": "vite build --config android/vite.android.config.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

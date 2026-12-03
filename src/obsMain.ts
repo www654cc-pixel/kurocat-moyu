@@ -291,13 +291,13 @@ async function persistLiveChromaColor(nextColor: LiveChromaColor): Promise<void>
       applyState();
     }
   } catch (err) {
-    console.warn('[KuroCat Live] Failed to persist chroma color:', err);
+    console.warn('[MoyuBox Live] Failed to persist chroma color:', err);
   }
 }
 
 function setupLiveModeUI(): void {
   if (!isLiveMode) return;
-  document.title = 'KuroCat Live';
+  document.title = 'MoyuBox Live';
   document.body.classList.add('live-mode');
   liveToolbarEl?.classList.remove('hidden');
 
@@ -714,7 +714,7 @@ async function connectTauriLive(): Promise<void> {
     ]);
   } catch (err) {
     resolveTauriInit();
-    console.warn('[KuroCat Live] Failed to attach Tauri IPC:', err);
+    console.warn('[MoyuBox Live] Failed to attach Tauri IPC:', err);
   }
 }
 
@@ -741,19 +741,19 @@ function connectStream(): void {
       es.close();
       return;
     }
-    // When KuroCat restarts the OBS server with a fresh per-session token, EventSource transitions
+    // When MoyuBox restarts the OBS server with a fresh per-session token, EventSource transitions
     // to CLOSED on HTTP 403. Gently reload once so OBS Browser Source fetches the new token automatically.
     if (!isLiveMode && es.readyState === EventSource.CLOSED && !reloadScheduled) {
       reloadScheduled = true;
       const now = Date.now();
       let lastReload = 0;
       try {
-        lastReload = Number(sessionStorage.getItem('kurocat_obs_token_reload') || '0');
+        lastReload = Number(sessionStorage.getItem('moyubox_obs_token_reload') || '0');
       } catch {}
       const delayMs = now - lastReload < 5000 ? 5000 : 1500;
       window.setTimeout(() => {
         try {
-          sessionStorage.setItem('kurocat_obs_token_reload', String(Date.now()));
+          sessionStorage.setItem('moyubox_obs_token_reload', String(Date.now()));
         } catch {}
         window.location.reload();
       }, delayMs);

@@ -24,7 +24,7 @@ export interface CatNameTagEntry {
 export type CatNameTagMap = Record<string, CatNameTagEntry>;
 
 export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
-  black: 'Kuro',
+  black: 'Moyu',
   ragdoll: '朵朵',
   'orange-tabby': '大橘',
   calico: '花卷',
@@ -33,7 +33,7 @@ export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
 };
 
 export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
-  black: 'Kuro',
+  black: 'Moyu',
   ragdoll: 'Latte',
   'orange-tabby': 'Mango',
   calico: 'Mochi',
@@ -56,7 +56,7 @@ export function isChineseTagLocale(locale?: string | null): boolean {
 
 export const DEFAULT_CAT_NAME_TAG: CatNameTagConfig = {
   enabled: false,
-  name: 'Kuro',
+  name: 'Moyu',
   material: 'silver',
   strap: 'red',
   withBell: true,
@@ -468,7 +468,7 @@ export function drawEngravedTextFitted(
   weight = 700,
 ): number {
   const family = getTagFontFamily(fontStyle);
-  const display = text || 'Kuro';
+  const display = text || 'Moyu';
   const isSmallCanvas = maxFontPx < 32;
   const effectiveWeight = isSmallCanvas ? Math.min(weight, 700) : Math.min(weight, 800);
   const fitStep = isSmallCanvas ? 0.5 : 2;
@@ -515,11 +515,11 @@ export function drawEngravedTextFitted(
 }
 
 /**
- * Generates a razor-sharp 512×288 Canvas texture for KuroCat's signature 小鱼干猫牌 (Little Fish Cat Tag).
+ * Generates a razor-sharp 512×288 Canvas texture for MoyuBox's signature 小鱼干猫牌 (Little Fish Cat Tag).
  */
 export function buildFishTagFaceCanvas(cfg: CatNameTagConfig): HTMLCanvasElement {
   const pal = NAME_TAG_MATERIALS[cfg.material];
-  const name = sanitizeTagName(cfg.name) || 'Kuro';
+  const name = sanitizeTagName(cfg.name) || 'Moyu';
   const W = 512;
   const H = 288;
 
@@ -541,11 +541,11 @@ export function buildFishTagFaceCanvas(cfg: CatNameTagConfig): HTMLCanvasElement
   // Cute fish eye dot near head (left)
   g.fillStyle = pal.textColor;
   g.beginPath();
-  g.arc(W * 0.115, H * 0.47, 9.5, 0, Math.PI * 2);
+  g.arc(W * 0.102, H * 0.47, 8.2, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = pal.textOutlineColor;
   g.beginPath();
-  g.arc(W * 0.111, H * 0.455, 3, 0, Math.PI * 2);
+  g.arc(W * 0.098, H * 0.456, 2.6, 0, Math.PI * 2);
   g.fill();
 
   // Delicate tail fin lines on right tail
@@ -562,14 +562,14 @@ export function buildFishTagFaceCanvas(cfg: CatNameTagConfig): HTMLCanvasElement
   g.stroke();
 
   if (cfg.showPawIcon) {
-    drawMiniPawVector(g, W * 0.44, H * 0.225, 17, pal.pawColor);
+    drawMiniPawVector(g, W * 0.462, H * 0.225, 17, pal.pawColor);
   }
   drawEngravedTextFitted(
     g,
     name,
-    W * 0.44,
+    W * 0.462,
     cfg.showPawIcon ? H * 0.58 : H * 0.525,
-    W * 0.59,
+    W * 0.53,
     142,
     58,
     cfg.fontStyle,

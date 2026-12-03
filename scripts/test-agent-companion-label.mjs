@@ -7,7 +7,7 @@ const labelFor = (session, source) =>
   resolveDisplayLabel(session, source, (session || source || 'AI').trim() || 'AI');
 
 test('agent companion label: hyphenated machine ids fall back to the client name', () => {
-  // ZCode hooks (`KuroCat --hook --source ZCode`) forward `session_id` as "sess_<uuid>".
+  // ZCode hooks (`MoyuBox --hook --source ZCode`) forward `session_id` as "sess_<uuid>".
   assert.equal(isOpaqueSessionId('sess_814b715b-056c-4548-95b8-7a8442952a48'), true);
   assert.equal(labelFor('sess_814b715b-056c-4548-95b8-7a8442952a48', 'ZCode'), 'ZCode');
   assert.equal(labelFor('turn_33270549-0fbd-4bbb-8e68-aee790c4b03d', 'ZCode'), 'ZCode');

@@ -3,13 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KuroCat Menu</title>
+    <title>MoyuBox Menu</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body class="menu-window-body">
     <div id="context-menu" class="context-menu floating-side-menu tab-menu-layout scheme-a-menu">
       <!-- Top Bar -->
       <div class="menu-header-row">
-        <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat 小黑猫</div>
+        <div class="menu-brand-wrap">
+          <div class="menu-header" id="menu-header">🐈‍⬛ MoyuBox</div>
+          <span class="menu-series-badge" data-i18n="menu.series_badge">盲盒 S1</span>
+        </div>
         <div class="menu-header-actions">
           <button
             class="header-icon-btn hidden"
@@ -26,6 +30,21 @@
             <svg class="icon-shield-ok" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"></path>
               <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </button>
+          <button
+            class="header-icon-btn"
+            id="btn-header-guide"
+            data-action="open-guide"
+            type="button"
+            data-i18n-title="menu.guide_title"
+            title="盲盒开箱说明书（新手指引）"
+            aria-label="Open Onboarding Guide"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M9.6 9.3a2.6 2.6 0 0 1 5 .9c0 1.6-2.4 2.1-2.4 3.5"></path>
+              <circle cx="12" cy="17.2" r="0.9" fill="currentColor" stroke="none"></circle>
             </svg>
           </button>
           <button
@@ -153,7 +172,7 @@
                 aria-checked="true"
                 id="sw-switch-animation"
               >
-                <span data-i18n="menu.toggle_switch_animation">老吴换班</span>
+                <span data-i18n="menu.toggle_switch_animation">丝滑换班</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
             </div>
@@ -1022,6 +1041,14 @@
               </button>
             </div>
 
+            <button class="sub-action-btn guide-reopen-btn" data-action="open-guide" id="btn-open-guide" type="button" data-i18n-title="menu.guide_title" title="盲盒开箱说明书（新手指引）">
+              <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path>
+                <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path>
+              </svg>
+              <span data-i18n="menu.guide_reopen_btn">玩法图鉴</span>
+            </button>
+
             <button
               class="sub-action-btn admin-restart-btn hidden"
               data-action="restart-admin"
@@ -1133,7 +1160,7 @@
                 <span class="toggle-label" data-i18n="menu.live_hide_pet">仅直播显示（隐藏桌面猫）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
-              <div class="live-guide-hint" data-i18n="menu.live_guide_hint">窗口捕获选 KuroCat Live → 开绿幕抠图</div>
+              <div class="live-guide-hint" data-i18n="menu.live_guide_hint">窗口捕获选 MoyuBox Live → 开绿幕抠图</div>
             </div>
           </section>
         </div>
@@ -1141,8 +1168,223 @@
 
       <!-- Fixed Bottom Footer -->
       <div class="tab-footer">
-        <div class="footer-offline-pill" id="offline-version-pill">纯离线版 v5.1.8</div>
+        <div class="footer-offline-pill" id="offline-version-pill">纯离线版 v1.0.0</div>
         <button class="footer-btn danger" data-action="quit" data-i18n="menu.quit" type="button">退出</button>
+      </div>
+
+      <!-- First-Open Pop Mart Collector Unboxing Onboarding Overlay -->
+      <div class="onboarding-overlay hidden" id="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <div class="guide-topbar">
+          <span class="guide-eyebrow" id="guide-eyebrow" data-i18n="guide.eyebrow">SERIES 01 · 新猫开箱手册</span>
+          <div class="guide-dots" id="guide-dots" role="tablist" aria-label="Guide steps">
+            <button class="guide-dot active" data-guidestep="0" type="button" aria-label="1"></button>
+            <button class="guide-dot" data-guidestep="1" type="button" aria-label="2"></button>
+            <button class="guide-dot" data-guidestep="2" type="button" aria-label="3"></button>
+            <button class="guide-dot" data-guidestep="3" type="button" aria-label="4"></button>
+          </div>
+          <button class="guide-skip-btn" id="btn-guide-skip" type="button" data-i18n="guide.skip">跳过</button>
+        </div>
+
+        <div class="guide-stage" aria-hidden="true">
+          <!-- Diorama 0: Blind-Box Unboxing -->
+          <svg class="guide-art" data-art="0" viewBox="0 0 240 104" fill="none">
+            <defs>
+              <radialGradient id="g0-glow" cx="50%" cy="54%" r="48%">
+                <stop offset="0%" stop-color="#f5d278" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#f5d278" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="g0-box" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#363242" />
+                <stop offset="100%" stop-color="#1d1c27" />
+              </linearGradient>
+              <linearGradient id="g0-gold" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fae19c" />
+                <stop offset="100%" stop-color="#cf9b36" />
+              </linearGradient>
+            </defs>
+            <circle cx="120" cy="54" r="56" fill="url(#g0-glow)" />
+            <!-- Blind box open lid flaps -->
+            <path d="M62 56L44 43L76 34L86 48Z" fill="#2c2a38" stroke="#e9c167" stroke-width="1.2" stroke-linejoin="round" />
+            <path d="M178 56L196 43L164 34L154 48Z" fill="#2c2a38" stroke="#e9c167" stroke-width="1.2" stroke-linejoin="round" />
+            <!-- Back box rim -->
+            <rect x="74" y="45" width="92" height="44" rx="8" fill="#181822" stroke="rgba(243,203,106,0.45)" stroke-width="1.2" />
+            <!-- Pop Mart MoyuBox popping out -->
+            <path d="M90 38L84 18L104 28Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" stroke-linejoin="round" />
+            <path d="M150 38L156 18L136 28Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" stroke-linejoin="round" />
+            <path d="M91 34L88 23L99 29Z" fill="#4f3b4f" />
+            <path d="M149 34L152 23L141 29Z" fill="#4f3b4f" />
+            <ellipse cx="120" cy="46" rx="34" ry="26" fill="#191a24" stroke="rgba(182,192,226,0.34)" stroke-width="1.2" />
+            <!-- Cranial softbox sheen -->
+            <ellipse cx="111" cy="36" rx="16" ry="8" fill="rgba(164,178,220,0.16)" />
+            <!-- Jewel chartreuse eyes -->
+            <ellipse cx="107" cy="44" rx="7.6" ry="8.2" fill="#89d636" stroke="#0c0d12" stroke-width="1.2" />
+            <ellipse cx="133" cy="44" rx="7.6" ry="8.2" fill="#89d636" stroke="#0c0d12" stroke-width="1.2" />
+            <ellipse cx="107" cy="44.5" rx="4.2" ry="5.1" fill="#0d0e14" />
+            <ellipse cx="133" cy="44.5" rx="4.2" ry="5.1" fill="#0d0e14" />
+            <circle cx="104.8" cy="41.5" r="2.2" fill="#ffffff" />
+            <circle cx="130.8" cy="41.5" r="2.2" fill="#ffffff" />
+            <circle cx="109.5" cy="47.2" r="1" fill="rgba(255,255,215,0.75)" />
+            <circle cx="135.5" cy="47.2" r="1" fill="rgba(255,255,215,0.75)" />
+            <!-- Nose button & whiskers -->
+            <ellipse cx="120" cy="50.5" rx="2.3" ry="1.6" fill="#2c3040" stroke="rgba(255,255,255,0.22)" stroke-width="0.6" />
+            <path d="M116 53.5Q118 55.2 120 53.2Q122 55.2 124 53.5" stroke="#858da8" stroke-width="1.15" stroke-linecap="round" />
+            <!-- Crimson collar & gold fish charm front rim -->
+            <path d="M90 61Q120 68 150 61" stroke="#dc3f45" stroke-width="3.6" stroke-linecap="round" />
+            <!-- Paws gripping front box edge -->
+            <ellipse cx="100" cy="60" rx="8" ry="6.2" fill="#1e202c" stroke="rgba(182,192,226,0.34)" stroke-width="1" />
+            <ellipse cx="140" cy="60" rx="8" ry="6.2" fill="#1e202c" stroke="rgba(182,192,226,0.34)" stroke-width="1" />
+            <circle cx="97.5" cy="61" r="1.1" fill="#e59aaa" />
+            <circle cx="100" cy="60.4" r="1.1" fill="#e59aaa" />
+            <circle cx="102.5" cy="61" r="1.1" fill="#e59aaa" />
+            <circle cx="137.5" cy="61" r="1.1" fill="#e59aaa" />
+            <circle cx="140" cy="60.4" r="1.1" fill="#e59aaa" />
+            <circle cx="142.5" cy="61" r="1.1" fill="#e59aaa" />
+            <!-- Front collector box facade -->
+            <rect x="74" y="59" width="92" height="33" rx="7" fill="url(#g0-box)" stroke="url(#g0-gold)" stroke-width="1.4" />
+            <rect x="85" y="67" width="70" height="17" rx="8.5" fill="rgba(243,203,106,0.14)" stroke="rgba(243,203,106,0.42)" stroke-width="0.9" />
+            <text x="120" y="78.5" text-anchor="middle" fill="#f5d57e" font-size="8.5" font-weight="800" font-family="ui-monospace, Menlo, monospace" letter-spacing="1.4">MOYU · 01</text>
+            <!-- Enamel sparkle stars -->
+            <path d="M52 24L54.2 29.2L59.5 31.4L54.2 33.6L52 38.8L49.8 33.6L44.5 31.4L49.8 29.2Z" fill="#f5d278" />
+            <path d="M188 22L189.7 26L193.8 27.6L189.7 29.3L188 33.3L186.3 29.3L182.2 27.6L186.3 26Z" fill="#c8f538" />
+          </svg>
+
+          <!-- Diorama 1: Paid Slacking Diorama -->
+          <svg class="guide-art hidden" data-art="1" viewBox="0 0 240 104" fill="none">
+            <defs>
+              <radialGradient id="g1-glow" cx="50%" cy="54%" r="48%">
+                <stop offset="0%" stop-color="#f5c451" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#f5c451" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="54" r="56" fill="url(#g1-glow)" />
+            <!-- Pedestal -->
+            <ellipse cx="120" cy="86" rx="74" ry="8" fill="rgba(243,203,106,0.14)" stroke="rgba(243,203,106,0.34)" stroke-width="1" />
+            <!-- Cat body wearing quilted sleep mask -->
+            <path d="M88 39L83 20L102 30Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" />
+            <path d="M148 39L153 20L134 30Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" />
+            <path d="M88 83C88 60 95 54 118 54C141 54 148 60 148 83Z" fill="#191a24" stroke="rgba(182,192,226,0.3)" stroke-width="1.2" />
+            <ellipse cx="118" cy="45" rx="31" ry="23" fill="#191a24" stroke="rgba(182,192,226,0.32)" stroke-width="1.2" />
+            <!-- Quilted Twilight Sleep Mask -->
+            <path d="M92 40C97 34 109 34 118 38C127 34 139 34 144 40C146 47 140 53 128 52C123 51 120 49 118 49C116 49 113 51 108 52C96 53 90 47 92 40Z" fill="#2c3356" stroke="#f5d278" stroke-width="1.3" />
+            <path d="M100 44Q104 47 108 44" stroke="#f5d278" stroke-width="1.4" stroke-linecap="round" />
+            <path d="M128 44Q132 47 136 44" stroke="#f5d278" stroke-width="1.4" stroke-linecap="round" />
+            <circle cx="118" cy="43" r="2.2" fill="#f5d278" />
+            <!-- Red Collar + "摸鱼" tag -->
+            <path d="M93 61Q118 67 143 61" stroke="#dc3f45" stroke-width="3.2" stroke-linecap="round" />
+            <ellipse cx="118" cy="69" rx="13" ry="6.8" fill="#ebd07c" stroke="#9e7422" stroke-width="1" />
+            <polygon points="130,69 136,64 136,74" fill="#d9ad44" stroke="#9e7422" stroke-width="0.8" />
+            <!-- Cork coaster & stoneware coffee cup on left -->
+            <ellipse cx="64" cy="83" rx="16" ry="4.5" fill="#9c6c42" stroke="#6d4727" stroke-width="1" />
+            <path d="M53 64H75V79C75 82 53 82 53 79Z" fill="#f2eadb" stroke="#c8ba9f" stroke-width="1" />
+            <path d="M75 68C80 68 80 76 75 76" stroke="#e4dac8" stroke-width="2" stroke-linecap="round" />
+            <path d="M60 57Q58 51 62 47M68 57Q66 51 70 47" stroke="rgba(255,245,222,0.58)" stroke-width="1.4" stroke-linecap="round" />
+            <!-- Thermal receipt & Yen coin on right -->
+            <rect x="163" y="49" width="28" height="35" rx="4" fill="#faf5e8" stroke="#d5c69d" stroke-width="1.1" />
+            <line x1="168" y1="57" x2="186" y2="57" stroke="#c8b88c" stroke-width="1.5" stroke-linecap="round" />
+            <line x1="168" y1="63" x2="183" y2="63" stroke="#d7cab0" stroke-width="1.4" stroke-linecap="round" />
+            <text x="177" y="76" text-anchor="middle" fill="#b77712" font-size="10" font-weight="800" font-family="ui-monospace, Menlo, monospace">+¥</text>
+            <circle cx="159" cy="31" r="8.5" fill="#f5cf68" stroke="#9d6d14" stroke-width="1.2" />
+            <text x="159" y="34.5" text-anchor="middle" fill="#5e3e04" font-size="10.5" font-weight="900">¥</text>
+          </svg>
+
+          <!-- Diorama 2: Collector Wardrobe & Fish Tag -->
+          <svg class="guide-art hidden" data-art="2" viewBox="0 0 240 104" fill="none">
+            <defs>
+              <radialGradient id="g2-glow" cx="50%" cy="54%" r="48%">
+                <stop offset="0%" stop-color="#f3cb6a" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#f3cb6a" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="g2-tag" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fbe4a0" />
+                <stop offset="55%" stop-color="#e5b851" />
+                <stop offset="100%" stop-color="#b88425" />
+              </linearGradient>
+            </defs>
+            <circle cx="120" cy="54" r="56" fill="url(#g2-glow)" />
+            <!-- Showcase Pedestal -->
+            <rect x="46" y="76" width="148" height="14" rx="7" fill="#232432" stroke="rgba(243,203,106,0.38)" stroke-width="1.1" />
+            <!-- Left badge: 3D cube vs 2D palette -->
+            <rect x="52" y="34" width="38" height="36" rx="9" fill="#262838" stroke="rgba(243,203,106,0.42)" stroke-width="1.1" />
+            <polygon points="71,41 82,47.5 71,54 60,47.5" fill="#f7de96" />
+            <polygon points="60,47.5 71,54 71,64 60,57.5" fill="#d8a845" />
+            <polygon points="82,47.5 71,54 71,64 82,57.5" fill="#b48324" />
+            <!-- Center centerpiece: Boutique Gold Fish Name Tag + Collar Bell -->
+            <path d="M98 34Q120 26 142 34" stroke="#e44c54" stroke-width="5.5" stroke-linecap="round" />
+            <circle cx="136" cy="39" r="5.5" fill="#f7d574" stroke="#9b6d16" stroke-width="1.1" />
+            <circle cx="135" cy="41" r="1.4" fill="#6f4807" />
+            <path d="M94 55C101 42 128 41 139 51L151 44L151 66L139 59C128 69 101 68 94 55Z" fill="url(#g2-tag)" stroke="#fff3cf" stroke-width="1.2" stroke-linejoin="round" />
+            <circle cx="101.5" cy="55" r="1.7" fill="#3a280a" />
+            <text x="121" y="58.5" text-anchor="middle" fill="#2b1e08" font-size="9.5" font-weight="900" font-family="ui-monospace, Menlo, monospace" letter-spacing="0.8">MOYU</text>
+            <!-- Right prop: Squeeze Cat Treat -->
+            <g transform="rotate(14 176 54)">
+              <rect x="163" y="34" width="22" height="38" rx="5" fill="#d35c66" stroke="#fae0dc" stroke-width="1.1" />
+              <rect x="167" y="42" width="14" height="15" rx="3" fill="#faf2e6" />
+              <circle cx="174" cy="49.5" r="3.4" fill="#d35c66" />
+              <polygon points="169,34 179,34 176,27 172,27" fill="#f4d0c8" />
+            </g>
+          </svg>
+
+          <!-- Diorama 3: Shy Privacy Guard & Hotkeys -->
+          <svg class="guide-art hidden" data-art="3" viewBox="0 0 240 104" fill="none">
+            <defs>
+              <radialGradient id="g3-glow" cx="50%" cy="54%" r="48%">
+                <stop offset="0%" stop-color="#8fe06a" stop-opacity="0.25" />
+                <stop offset="100%" stop-color="#8fe06a" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="54" r="56" fill="url(#g3-glow)" />
+            <!-- Password field pill behind cat -->
+            <rect x="52" y="20" width="136" height="22" rx="7" fill="#171924" stroke="rgba(243,203,106,0.34)" stroke-width="1" />
+            <circle cx="72" cy="31" r="2.8" fill="#f3cb6a" />
+            <circle cx="84" cy="31" r="2.8" fill="#f3cb6a" />
+            <circle cx="96" cy="31" r="2.8" fill="#f3cb6a" />
+            <circle cx="108" cy="31" r="2.8" fill="#f3cb6a" />
+            <circle cx="120" cy="31" r="2.8" fill="#f3cb6a" />
+            <!-- Privacy shield badge -->
+            <path d="M168 23L176 26V32C176 36.2 172.6 39.2 168 41C163.4 39.2 160 36.2 160 32V26Z" fill="#2a3a30" stroke="#8fe06a" stroke-width="1.2" />
+            <path d="M165 31.8L167.4 34.2L171.6 29.6" stroke="#8fe06a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- Cat shyly covering both eyes with twin paws -->
+            <path d="M90 48L85 30L103 39Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" />
+            <path d="M150 48L155 30L137 39Z" fill="#1b1c26" stroke="#4b4f67" stroke-width="1" />
+            <ellipse cx="120" cy="61" rx="34" ry="26" fill="#191a24" stroke="rgba(182,192,226,0.34)" stroke-width="1.2" />
+            <!-- Twin raised paws over eyes with dusty-rose toe beans -->
+            <ellipse cx="104" cy="56" rx="11.5" ry="13.5" transform="rotate(-12 104 56)" fill="#212331" stroke="rgba(224,228,242,0.5)" stroke-width="1.2" />
+            <ellipse cx="136" cy="56" rx="11.5" ry="13.5" transform="rotate(12 136 56)" fill="#212331" stroke="rgba(224,228,242,0.5)" stroke-width="1.2" />
+            <circle cx="100" cy="51" r="1.4" fill="#f0a8b8" />
+            <circle cx="104" cy="49.5" r="1.4" fill="#f0a8b8" />
+            <circle cx="108" cy="51" r="1.4" fill="#f0a8b8" />
+            <ellipse cx="104" cy="56.5" rx="3.4" ry="2.6" fill="#f0a8b8" />
+            <circle cx="132" cy="51" r="1.4" fill="#f0a8b8" />
+            <circle cx="136" cy="49.5" r="1.4" fill="#f0a8b8" />
+            <circle cx="140" cy="51" r="1.4" fill="#f0a8b8" />
+            <ellipse cx="136" cy="56.5" rx="3.4" ry="2.6" fill="#f0a8b8" />
+            <!-- Pink blush & cute mouth -->
+            <ellipse cx="94" cy="69" rx="4.5" ry="2.4" fill="rgba(244,143,177,0.38)" />
+            <ellipse cx="146" cy="69" rx="4.5" ry="2.4" fill="rgba(244,143,177,0.38)" />
+            <path d="M116 68Q118 70 120 67.5Q122 70 124 68" stroke="#9aa2be" stroke-width="1.2" stroke-linecap="round" />
+            <!-- Frosted expression keycaps floating -->
+            <rect x="44" y="64" width="22" height="20" rx="5.5" fill="#f6f1e6" stroke="#d9ccb2" stroke-width="1" />
+            <text x="55" y="77.5" text-anchor="middle" font-size="11">😊</text>
+            <rect x="174" y="64" width="22" height="20" rx="5.5" fill="#f6f1e6" stroke="#d9ccb2" stroke-width="1" />
+            <text x="185" y="77.5" text-anchor="middle" font-size="11">💛</text>
+          </svg>
+        </div>
+
+        <div class="guide-body">
+          <div class="guide-tag" id="guide-tag">NO.01 · 盲盒拆箱</div>
+          <h2 class="guide-title" id="guide-title">恭喜开出「工位监工」一只</h2>
+          <p class="guide-sub" id="guide-sub"></p>
+
+          <div class="guide-features" id="guide-features"></div>
+
+          <button class="guide-try-btn" id="btn-guide-try" type="button">✨ 让旁边小猫卖个萌</button>
+          <button class="guide-try-btn guide-moyu-cta hidden" id="btn-guide-moyu" type="button" data-i18n="guide.cta_moyu">🐟 先去填年薪</button>
+        </div>
+
+        <div class="guide-nav">
+          <button class="guide-nav-btn" id="btn-guide-prev" type="button" data-i18n="guide.prev">上一步</button>
+          <button class="guide-nav-btn primary" id="btn-guide-next" type="button">下一张 (1/4)</button>
+        </div>
       </div>
     </div>
 

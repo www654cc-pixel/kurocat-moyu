@@ -417,13 +417,13 @@ mod win_impl {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *ENABLED.get_or_init(|| {
             std::env::args().any(|a| a == "--privacy-debug")
-                || std::env::var_os("KUROCAT_PRIVACY_DEBUG").is_some()
+                || std::env::var_os("MOYUBOX_PRIVACY_DEBUG").is_some()
         })
     }
 
     /// Optional low-overhead diagnostic logger enabled ONLY when `--privacy-debug` or
-    /// `KUROCAT_PRIVACY_DEBUG` is passed (#80). Writes sanitized metadata (never keystrokes!)
-    /// to `%APPDATA%\kuro-cat-pet\privacy.log`, auto-rotating at 256 KiB.
+    /// `MOYUBOX_PRIVACY_DEBUG` is passed (#80). Writes sanitized metadata (never keystrokes!)
+    /// to `%APPDATA%\moyubox\privacy.log`, auto-rotating at 256 KiB.
     fn write_privacy_debug_line(line: &str) {
         use std::io::Write;
         let path = crate::config::app_data_dir().join("privacy.log");
@@ -2476,7 +2476,7 @@ pub(crate) fn is_linux_password_prompt_window(wm_class: &str, wm_name: &str) -> 
         "discord",
         "telegram",
         "slack",
-        "kurocat",
+        "moyubox",
     ];
     if NEVER_TITLE_CLASSES.iter().any(|b| cls.contains(b)) {
         return false;
@@ -3822,8 +3822,8 @@ mod tests {
             EnumWindows, GetWindowTextW, IsWindowVisible,
         };
 
-        let html_path = std::env::temp_dir().join("kurocat_live_pwd_test.html");
-        let html = r#"<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>KuroCat Live Rust UIA Test</title></head><body>
+        let html_path = std::env::temp_dir().join("moyubox_live_pwd_test.html");
+        let html = r#"<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>MoyuBox Live Rust UIA Test</title></head><body>
           <input id="p1" type="password" autofocus />
           <input id="p2" type="password" placeholder="请输入密码" />
           <label for="p3">密码</label><input id="p3" type="password" />
@@ -3852,7 +3852,7 @@ mod tests {
                 let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
                 if len > 0 {
                     let title = String::from_utf16_lossy(&buf[..len as usize]);
-                    if title.contains("KuroCat Live Rust UIA Test") {
+                    if title.contains("MoyuBox Live Rust UIA Test") {
                         *(lparam as *mut windows_sys::Win32::Foundation::HWND) = hwnd;
                         return 0;
                     }
@@ -3887,7 +3887,7 @@ mod tests {
                 continue;
             }
             tested += 1;
-            let prof = std::env::temp_dir().join(format!("kurocat_live_prof_{}", label.to_lowercase()));
+            let prof = std::env::temp_dir().join(format!("moyubox_live_prof_{}", label.to_lowercase()));
             let _ = std::fs::remove_dir_all(&prof);
             let child = Command::new(exe)
                 .arg(format!("--user-data-dir={}", prof.display()))

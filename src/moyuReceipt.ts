@@ -105,7 +105,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
 
   const badgeImg = await loadImage(rankBadgeUrl(report.rankId));
 
-  // Obsidian backdrop matching KuroCat desktop styling
+  // Obsidian backdrop matching MoyuBox desktop styling
   const bg = ctx.createLinearGradient(0, 0, logicalW, logicalH);
   bg.addColorStop(0, '#181a24');
   bg.addColorStop(1, '#101219');
@@ -142,7 +142,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   ctx.font = '700 9.5px "SF Mono", "Consolas", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('KUROCAT · MOYU LEDGER', centerX, cardY + 26);
+  ctx.fillText('MOYUBOX · MOYU LEDGER', centerX, cardY + 26);
 
   ctx.fillStyle = '#181a22';
   ctx.font = '800 16px "Segoe UI", "PingFang SC", system-ui, sans-serif';

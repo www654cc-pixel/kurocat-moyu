@@ -1,4 +1,3 @@
-import './style.css';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -26,6 +25,7 @@ import {
   t,
 } from './i18n';
 import {
+  DEFAULT_MOYU_SETTINGS,
   computeRatePreview,
   formatYuanFromCents,
   hhmmToMinutes,
@@ -83,6 +83,7 @@ interface AppSettings {
   language?: string;
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
+  onboardingSeen?: boolean;
 }
 
 interface UpdateInfo {
@@ -132,8 +133,8 @@ interface DisplaySelectorState {
 type MenuTabId = 'appearance' | 'moyu' | 'interact' | 'system';
 type InteractSectionId = 'keyboard' | 'peripherals' | 'emotions' | 'companion';
 
-const BREED_COLLAPSED_STORAGE_KEY = 'kurocat_breed_collapsed';
-const INTERACT_COLLAPSED_STORAGE_KEY = 'kurocat_interact_collapsed_v2';
+const BREED_COLLAPSED_STORAGE_KEY = 'moyubox_breed_collapsed';
+const INTERACT_COLLAPSED_STORAGE_KEY = 'moyubox_interact_collapsed_v2';
 
 const DEFAULT_INTERACT_COLLAPSED: Record<InteractSectionId, boolean> = {
   keyboard: true,
@@ -229,6 +230,7 @@ let settings: AppSettings = {
   language: 'auto',
   treatFlavor: 'tuna',
   treatFedCount: 0,
+  onboardingSeen: false,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -236,7 +238,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '5.1.7';
+let currentAppVersion = '1.0.0';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -263,6 +265,14 @@ let moyuSaveFeedbackTimer: number | null = null;
 let nameTagComposing = false;
 let nameTagDebounceTimer: number | null = null;
 let lastSyncedTagBreed = '';
+let inTauri = true;
+let onboardingOpen = false;
+let onboardingStep = 0;
+let onboardingDismissedThisSession = false;
+let guideTriedStep1 = false;
+let guideTriedStep1Timer: number | null = null;
+let previewGuideMode: 'auto' | 'show' | 'hide' = 'auto';
+let previewGuideStep = 0;
 
 const menuEl = document.getElementById('context-menu') as HTMLDivElement;
 const tabBodyEl = document.getElementById('menu-tab-body') as HTMLDivElement | null;
@@ -312,6 +322,17 @@ const btnPauseHotkeyEl = document.getElementById('btn-pause-hotkey') as HTMLButt
 const btnPauseHotkeyClearEl = document.getElementById('btn-pause-hotkey-clear') as HTMLButtonElement | null;
 const pauseHotkeyHintEl = document.getElementById('pause-hotkey-hint') as HTMLDivElement | null;
 const offlineVersionPillEl = document.getElementById('offline-version-pill') as HTMLDivElement | null;
+const onboardingOverlayEl = document.getElementById('onboarding-overlay') as HTMLDivElement | null;
+const guideDotsEl = document.getElementById('guide-dots') as HTMLDivElement | null;
+const btnGuideSkipEl = document.getElementById('btn-guide-skip') as HTMLButtonElement | null;
+const guideTagEl = document.getElementById('guide-tag') as HTMLDivElement | null;
+const guideTitleEl = document.getElementById('guide-title') as HTMLHeadingElement | null;
+const guideSubEl = document.getElementById('guide-sub') as HTMLParagraphElement | null;
+const guideFeaturesEl = document.getElementById('guide-features') as HTMLDivElement | null;
+const btnGuideTryEl = document.getElementById('btn-guide-try') as HTMLButtonElement | null;
+const btnGuideMoyuEl = document.getElementById('btn-guide-moyu') as HTMLButtonElement | null;
+const btnGuidePrevEl = document.getElementById('btn-guide-prev') as HTMLButtonElement | null;
+const btnGuideNextEl = document.getElementById('btn-guide-next') as HTMLButtonElement | null;
 
 const moyuStatusPillEl = document.getElementById('moyu-menu-status-pill') as HTMLSpanElement | null;
 const moyuEarnedEl = document.getElementById('moyu-menu-earned') as HTMLSpanElement | null;
@@ -466,14 +487,19 @@ function formatBreedPillLabel(cat: CatSkinConfig): string {
   return `🐱 ${displayName}`;
 }
 
-function formatHeaderCatName(cat: CatSkinConfig): string {
+function formatHeaderCatTooltip(cat: CatSkinConfig): string {
   const emoji = cat.emoji || '🐱';
   const displayName = localizeBreedName(cat.id, cat.name, cat.builtin);
   const bareName =
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat · ${bareName}`;
+  return `${emoji} MoyuBox · ${bareName}`;
+}
+
+function formatHeaderCatName(cat: CatSkinConfig): string {
+  const emoji = cat.emoji || '🐱';
+  return `${emoji} MoyuBox`;
 }
 
 function switchTab(nextTab: MenuTabId): void {
@@ -494,6 +520,164 @@ function switchTab(nextTab: MenuTabId): void {
 function renderFooterUpdateState(_customLabel?: string, _ready = false): void {
   if (offlineVersionPillEl) {
     offlineVersionPillEl.textContent = t('menu.offline_edition', { ver: currentAppVersion });
+  }
+}
+
+function renderOnboardingUI(): void {
+  if (!onboardingOverlayEl) return;
+  onboardingOverlayEl.classList.toggle('hidden', !onboardingOpen);
+  if (!onboardingOpen) return;
+
+  const lockKey = isMacPlatform() ? 'Option' : 'Alt';
+  const toggleKey = formatHotkeyLabel(moyuSnap?.settings.toggleHotkey || 'Alt+Shift+M') || 'Alt+Shift+M';
+  const bossKey = formatHotkeyLabel(moyuSnap?.settings.bossHotkey || 'Alt+Shift+B') || 'Alt+Shift+B';
+  const exprKey = formatHotkeyLabel('Alt+Shift+1~6');
+
+  document.querySelectorAll<HTMLButtonElement>('#guide-dots [data-guidestep]').forEach((dot) => {
+    const isActive = Number(dot.dataset.guidestep) === onboardingStep;
+    dot.classList.toggle('active', isActive);
+    dot.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+
+  onboardingOverlayEl.querySelectorAll<SVGElement>('.guide-art[data-art]').forEach((art) => {
+    art.classList.toggle('hidden', Number(art.dataset.art) !== onboardingStep);
+  });
+
+  const stepConfigs = [
+    {
+      tag: t('guide.step1_tag'),
+      title: t('guide.step1_title'),
+      sub: t('guide.step1_sub'),
+      features: [
+        ['🧲', t('guide.step1_f1_title'), t('guide.step1_f1_desc')],
+        ['🐾', t('guide.step1_f2_title'), t('guide.step1_f2_desc')],
+        ['🎛️', t('guide.step1_f3_title'), t('guide.step1_f3_desc', { lockKey })],
+      ],
+    },
+    {
+      tag: t('guide.step2_tag'),
+      title: t('guide.step2_title'),
+      sub: t('guide.step2_sub'),
+      features: [
+        ['😴', t('guide.step2_f1_title', { toggleKey }), t('guide.step2_f1_desc')],
+        ['🕶', t('guide.step2_f2_title', { bossKey }), t('guide.step2_f2_desc')],
+        ['🧾', t('guide.step2_f3_title'), t('guide.step2_f3_desc')],
+      ],
+    },
+    {
+      tag: t('guide.step3_tag'),
+      title: t('guide.step3_title'),
+      sub: t('guide.step3_sub'),
+      features: [
+        ['🧊', t('guide.step3_f1_title'), t('guide.step3_f1_desc')],
+        ['🐟', t('guide.step3_f2_title'), t('guide.step3_f2_desc')],
+        ['🍭', t('guide.step3_f3_title'), t('guide.step3_f3_desc')],
+      ],
+    },
+    {
+      tag: t('guide.step4_tag'),
+      title: t('guide.step4_title'),
+      sub: t('guide.step4_sub'),
+      features: [
+        ['🙈', t('guide.step4_f1_title'), t('guide.step4_f1_desc')],
+        ['⚡', t('guide.step4_f2_title', { exprKey }), t('guide.step4_f2_desc')],
+        ['🛡️', t('guide.step4_f3_title'), t('guide.step4_f3_desc')],
+      ],
+    },
+  ];
+
+  const cur = stepConfigs[Math.max(0, Math.min(3, onboardingStep))];
+  if (guideTagEl) guideTagEl.textContent = cur.tag;
+  if (guideTitleEl) guideTitleEl.textContent = cur.title;
+  if (guideSubEl) guideSubEl.textContent = cur.sub;
+
+  if (guideFeaturesEl) {
+    guideFeaturesEl.replaceChildren();
+    for (const [icon, titleText, descText] of cur.features) {
+      const item = document.createElement('div');
+      item.className = 'guide-feature-item';
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'guide-feature-icon';
+      iconEl.setAttribute('aria-hidden', 'true');
+      iconEl.textContent = icon;
+
+      const copyEl = document.createElement('div');
+      copyEl.className = 'guide-feature-copy';
+
+      const fTitle = document.createElement('span');
+      fTitle.className = 'guide-feature-title';
+      fTitle.textContent = titleText;
+
+      const fDesc = document.createElement('span');
+      fDesc.className = 'guide-feature-desc';
+      fDesc.textContent = descText;
+
+      copyEl.appendChild(fTitle);
+      copyEl.appendChild(fDesc);
+      item.appendChild(iconEl);
+      item.appendChild(copyEl);
+      guideFeaturesEl.appendChild(item);
+    }
+  }
+
+  if (btnGuideTryEl && btnGuideMoyuEl) {
+    if (onboardingStep === 3) {
+      btnGuideTryEl.classList.add('hidden');
+      btnGuideMoyuEl.classList.remove('hidden');
+      btnGuideMoyuEl.textContent = t('guide.cta_moyu');
+    } else {
+      btnGuideTryEl.classList.remove('hidden');
+      btnGuideMoyuEl.classList.add('hidden');
+      if (onboardingStep === 0) {
+        btnGuideTryEl.classList.toggle('is-confirmed', guideTriedStep1);
+        btnGuideTryEl.textContent = guideTriedStep1 ? t('guide.step1_tried') : t('guide.step1_try');
+      } else if (onboardingStep === 1) {
+        const fishing = Boolean(moyuSnap?.isFishing);
+        btnGuideTryEl.classList.toggle('is-confirmed', fishing);
+        btnGuideTryEl.textContent = fishing ? t('guide.step2_try_off') : t('guide.step2_try');
+      } else {
+        const is2d = settings.renderMode === '2d';
+        btnGuideTryEl.classList.toggle('is-confirmed', is2d);
+        btnGuideTryEl.textContent = is2d ? t('guide.step3_try_to_3d') : t('guide.step3_try_to_2d');
+      }
+    }
+  }
+
+  if (btnGuidePrevEl) {
+    btnGuidePrevEl.disabled = onboardingStep <= 0;
+  }
+  if (btnGuideNextEl) {
+    btnGuideNextEl.textContent =
+      onboardingStep < 3
+        ? t('guide.next', { cur: onboardingStep + 1, total: 4 })
+        : t('guide.finish');
+  }
+}
+
+function openOnboardingGuide(step = 0): void {
+  onboardingStep = Math.max(0, Math.min(3, step));
+  onboardingOpen = true;
+  renderOnboardingUI();
+}
+
+function closeOnboardingGuide(markSeen = true, jumpToMoyu = false): void {
+  onboardingOpen = false;
+  if (markSeen) {
+    onboardingDismissedThisSession = true;
+    if (!settings.onboardingSeen) {
+      settings = { ...settings, onboardingSeen: true };
+      if (inTauri) {
+        void applySettingsPatch({ onboardingSeen: true });
+      }
+    }
+  }
+  renderOnboardingUI();
+  if (jumpToMoyu) {
+    switchTab('moyu');
+    window.setTimeout(() => {
+      moyuAnnualSalaryEl?.focus();
+    }, 60);
   }
 }
 
@@ -682,6 +866,9 @@ function renderMoyuUI(): void {
     btnMoyuResetTodayEl.classList.remove('armed');
   }
   renderMoyuHotkeysUI();
+  if (onboardingOpen && onboardingStep === 1) {
+    renderOnboardingUI();
+  }
 }
 
 async function patchMoyuSettings(
@@ -1278,11 +1465,15 @@ function syncUI(): void {
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     headerEl.textContent = formatHeaderCatName(activeCat);
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.title = formatHeaderCatTooltip(activeCat);
+    headerEl.style.removeProperty('color');
   }
 
   if (!updateBusy) {
     renderFooterUpdateState();
+  }
+  if (onboardingOpen) {
+    renderOnboardingUI();
   }
 }
 
@@ -1843,6 +2034,9 @@ async function bootstrap(): Promise<void> {
         case 'check-update':
           void triggerManualUpdateCheck();
           break;
+        case 'open-guide':
+          openOnboardingGuide(0);
+          break;
         case 'quit':
           void invoke('quit_app');
           break;
@@ -2003,7 +2197,7 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  let inTauri = true;
+  inTauri = true;
   try {
     const [
       loadedSettings,
@@ -2094,7 +2288,49 @@ async function bootstrap(): Promise<void> {
       }
     }
     const qTab = params.get('tab');
-    if (qTab === 'appearance' || qTab === 'interact' || qTab === 'system') activeTab = qTab;
+    if (qTab === 'appearance' || qTab === 'moyu' || qTab === 'interact' || qTab === 'system') {
+      activeTab = qTab;
+    }
+    const qGuide = params.get('guide');
+    if (qGuide === '1') previewGuideMode = 'show';
+    else if (qGuide === '0') previewGuideMode = 'hide';
+    const qStep = Number(params.get('step'));
+    if (Number.isInteger(qStep) && qStep >= 0 && qStep <= 3) {
+      previewGuideStep = qStep;
+    }
+    if (!moyuSnap) {
+      moyuSnap = {
+        settings: {
+          ...DEFAULT_MOYU_SETTINGS,
+          annualSalaryCents: 24_000_000,
+        },
+        mode: 'fishing_manual',
+        isFishing: true,
+        bossConcealed: false,
+        date: '2026-12-03',
+        inPaidWindow: true,
+        workSeconds: 18_400,
+        fishSeconds: 5_790,
+        accruedSeconds: 24_190,
+        dailyStandardSeconds: 28_800,
+        unloggedSeconds: 0,
+        scheduledPaidSecondsTotal: 28_800,
+        scheduleMismatchSeconds: 0,
+        dailySalaryCents: 91_954,
+        earnedTotalCents: 89_730,
+        workEarnedCents: 68_250,
+        fishEarnedCents: 21_480,
+        perSecondMicroYuan: 31_928,
+        fishRatioPct: 23.9,
+        progressWorkPct: 63.9,
+        progressFishPct: 20.1,
+        rankId: 'wellness',
+        rankTitle: 'Wellness',
+        toggleHotkeyStatus: 'active',
+        bossHotkeyStatus: 'active',
+        ratePendingNextDay: false,
+      };
+    }
     if (params.get('muted') === '1') settings.soundMuted = true;
     const qVol = params.get('vol');
     if (qVol !== null && Number.isFinite(Number(qVol))) {
@@ -2142,6 +2378,92 @@ async function bootstrap(): Promise<void> {
   renderFooterUpdateState();
   switchTab(activeTab);
   resolveInitReady();
+
+  if (previewGuideMode === 'show') {
+    openOnboardingGuide(previewGuideStep);
+  } else if (previewGuideMode === 'auto' && inTauri && !settings.onboardingSeen && !onboardingDismissedThisSession) {
+    openOnboardingGuide(0);
+  }
+
+  guideDotsEl?.addEventListener('click', (e) => {
+    const dot = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-guidestep]');
+    if (!dot) return;
+    const step = Number(dot.dataset.guidestep);
+    if (Number.isInteger(step) && step >= 0 && step <= 3) {
+      openOnboardingGuide(step);
+    }
+  });
+
+  btnGuideSkipEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeOnboardingGuide(true);
+  });
+
+  btnGuidePrevEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onboardingStep > 0) {
+      openOnboardingGuide(onboardingStep - 1);
+    }
+  });
+
+  btnGuideNextEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onboardingStep < 3) {
+      openOnboardingGuide(onboardingStep + 1);
+    } else {
+      closeOnboardingGuide(true);
+    }
+  });
+
+  btnGuideMoyuEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeOnboardingGuide(true, true);
+  });
+
+  btnGuideTryEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onboardingStep === 0) {
+      guideTriedStep1 = true;
+      renderOnboardingUI();
+      if (guideTriedStep1Timer !== null) window.clearTimeout(guideTriedStep1Timer);
+      guideTriedStep1Timer = window.setTimeout(() => {
+        guideTriedStep1 = false;
+        guideTriedStep1Timer = null;
+        if (onboardingOpen && onboardingStep === 0) {
+          renderOnboardingUI();
+        }
+      }, 1800);
+      if (inTauri) {
+        void invoke('trigger_pet_emotion', { emotion: 'happy' }).catch(() => {});
+      }
+    } else if (onboardingStep === 1) {
+      if (inTauri) {
+        void invoke<MoyuSnapshot>('toggle_moyu_mode', { source: 'onboarding' })
+          .then((snap) => {
+            moyuSnap = snap;
+            renderMoyuUI();
+            renderOnboardingUI();
+          })
+          .catch(() => {});
+      } else if (moyuSnap) {
+        moyuSnap = {
+          ...moyuSnap,
+          isFishing: !moyuSnap.isFishing,
+          mode: !moyuSnap.isFishing ? 'fishing_manual' : 'working',
+        };
+        renderMoyuUI();
+        renderOnboardingUI();
+      }
+    } else if (onboardingStep === 2) {
+      const nextMode: '2d' | '3d' = settings.renderMode === '2d' ? '3d' : '2d';
+      if (inTauri) {
+        void applySettingsPatch({ renderMode: nextMode });
+      } else {
+        settings = { ...settings, renderMode: nextMode };
+        syncUI();
+      }
+    }
+  });
 
   if (btnBreedCollapseEl) {
     btnBreedCollapseEl.addEventListener('click', (e) => {
@@ -2451,7 +2773,21 @@ async function bootstrap(): Promise<void> {
       !nameTagComposing &&
       document.activeElement !== nameTagInputEl
     ) {
-      closeMenu();
+      if (onboardingOpen) {
+        closeOnboardingGuide(true);
+      } else {
+        closeMenu();
+      }
+      return;
+    }
+    if (onboardingOpen && !e.isComposing && document.activeElement?.tagName !== 'INPUT') {
+      if (e.key === 'ArrowRight' && onboardingStep < 3) {
+        e.preventDefault();
+        openOnboardingGuide(onboardingStep + 1);
+      } else if (e.key === 'ArrowLeft' && onboardingStep > 0) {
+        e.preventDefault();
+        openOnboardingGuide(onboardingStep - 1);
+      }
     }
   });
 
@@ -2682,6 +3018,9 @@ async function bootstrap(): Promise<void> {
       syncUI();
       renderMoyuUI();
       renderFooterUpdateState();
+      if (!settings.onboardingSeen && !onboardingDismissedThisSession) {
+        openOnboardingGuide(0);
+      }
       if (tabBodyEl) tabBodyEl.scrollTop = 0;
     } catch {}
   });

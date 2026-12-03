@@ -20,6 +20,15 @@ import type { KeyboardOrientation } from './tailKeyTypes';
 export { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import { t } from './i18n';
+import {
+  createStudioToyMaterial,
+  STUDIO_FILL_DIR,
+  STUDIO_KEY_DIR,
+  STUDIO_RIM_DIR,
+  STUDIO_TONEMAP_GLSL,
+  type StudioToyMaterial,
+  type StudioToyMaterialOptions,
+} from './designerMaterials3d';
 
 export class Spring1D {
   public x: number;
@@ -282,6 +291,7 @@ interface KeyEntry3D {
   down: boolean;
   depth: number;
   glow: number;
+  neighborGlow: number;
 }
 
 interface KeyAtlasData {
@@ -734,30 +744,71 @@ function createInstancedKeyTopMaterial(atlasTex: THREE.CanvasTexture): THREE.Sha
   return new THREE.ShaderMaterial({
     uniforms: {
       uAtlas: { value: atlasTex },
+      uIs3D: { value: 1.0 },
     },
     vertexShader: `
       attribute vec4 aUvRect;
       attribute vec3 aTint;
       varying vec2 vAtlasUv;
+      varying vec2 vLocalUv;
       varying vec3 vTint;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
       void main() {
         vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
+        vLocalUv = uv;
         vTint = aTint;
+        vec3 objNormal = normal;
         vec4 mvPosition = vec4(position, 1.0);
         #ifdef USE_INSTANCING
           mvPosition = instanceMatrix * mvPosition;
+          mat3 instMat = mat3(instanceMatrix);
+          objNormal /= max(vec3(1e-5), vec3(dot(instMat[0], instMat[0]), dot(instMat[1], instMat[1]), dot(instMat[2], instMat[2])));
+          objNormal = instMat * objNormal;
         #endif
         mvPosition = modelViewMatrix * mvPosition;
+        vViewPos = -mvPosition.xyz;
+        vNormalV = normalize(normalMatrix * objNormal);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
     fragmentShader: `
       uniform sampler2D uAtlas;
+      uniform float uIs3D;
       varying vec2 vAtlasUv;
+      varying vec2 vLocalUv;
       varying vec3 vTint;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+
+      ${STUDIO_TONEMAP_GLSL}
+
       void main() {
         vec4 texel = texture2D(uAtlas, vAtlasUv);
-        gl_FragColor = vec4(texel.rgb * vTint, 1.0);
+        vec3 baseCol = texel.rgb * vTint;
+        vec3 col = baseCol;
+        if (uIs3D > 0.5) {
+          vec3 N = normalize(vNormalV);
+          vec3 V = normalize(vViewPos);
+          vec3 Lkey = ${STUDIO_KEY_DIR};
+          vec3 Lfill = ${STUDIO_FILL_DIR};
+          float keyWrap = smoothstep(-0.25, 0.95, dot(N, Lkey) * 0.5 + 0.5);
+          float fillAmt = max(0.0, dot(N, Lfill) * 0.5 + 0.4);
+          col = baseCol * (vec3(1.03, 0.99, 0.94) * mix(0.66, 1.06, keyWrap) + vec3(0.78, 0.88, 1.04) * fillAmt * 0.14);
+
+          // Subtle PBT keycap satin dish highlight & top front bevel sheen
+          vec3 Hkey = normalize(Lkey + V);
+          float spec = pow(max(dot(N, Hkey), 0.0), 34.0) * 0.10;
+          float dishCurve = smoothstep(0.0, 0.55, length(vLocalUv - vec2(0.5)));
+          float bevelGlint = (1.0 - smoothstep(0.0, 0.14, vLocalUv.y)) * 0.045;
+          col += vec3(spec * (0.75 + 0.25 * dishCurve) + bevelGlint);
+
+          // Pressed / reactive ripple glow boost
+          float glowSignal = max(vTint.r, max(vTint.g, vTint.b)) - min(vTint.r, min(vTint.g, vTint.b));
+          col += vTint * smoothstep(0.05, 0.55, glowSignal) * 0.18;
+          col = studioTone(col);
+        }
+        gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -773,14 +824,37 @@ export class KeyboardAndMouse3D {
   public readonly boardGroup = new THREE.Group();
   public readonly mouseGroup = new THREE.Group();
   public readonly deskGroup = new THREE.Group();
+  private readonly studioMats: StudioToyMaterial[] = [];
+  private is3DStyle = true;
+  private currentTopMat: THREE.ShaderMaterial | null = null;
+
+  private mkToyMat(opts: StudioToyMaterialOptions): StudioToyMaterial {
+    const m = createStudioToyMaterial(opts);
+    m.setIs3D(this.is3DStyle);
+    this.studioMats.push(m);
+    return m;
+  }
+
   private readonly coffeeCupGroup = new THREE.Group();
   private readonly coffeeCupHome = new THREE.Vector3(-1.18, 0.015, 0.44);
   private readonly coffeeCupTopLocal = new THREE.Vector3(0, 0.255, 0);
 
   private readonly capSideGeo: THREE.CylinderGeometry;
   private readonly capTopBaseGeo: THREE.PlaneGeometry;
-  private readonly capSideMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  private readonly chassisMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private readonly capSideMat = this.mkToyMat({
+    color: '#ffffff',
+    instancedColor: true,
+    roughness: 0.42,
+    clearcoat: 0.18,
+    rimStrength: 0.16,
+  });
+  private readonly chassisMat = this.mkToyMat({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.44,
+    clearcoat: 0.16,
+    rimStrength: 0.18,
+  });
   private readonly kbShadowMat: THREE.MeshBasicMaterial;
   private readonly shadowTex = makeSoftShadowTexture();
 
@@ -810,7 +884,7 @@ export class KeyboardAndMouse3D {
   private readonly clickMarker: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly padDots = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.023, 0.023, 0.003, 24),
-    new THREE.MeshBasicMaterial({ color: '#217982' }),
+    this.mkToyMat({ color: '#217982', roughness: 0.24, clearcoat: 0.65, selfLit: 0.45 }),
     16,
   );
   private readonly dotMatrix = new THREE.Matrix4();
@@ -833,10 +907,10 @@ export class KeyboardAndMouse3D {
 
   // Cordless 3D KuroCat Mini Mouse
   private readonly mouseShape = new THREE.Group();
-  private readonly mouseBodyMat: THREE.MeshBasicMaterial;
-  private readonly leftBtnMat: THREE.MeshBasicMaterial;
-  private readonly rightBtnMat: THREE.MeshBasicMaterial;
-  private readonly wheelMat: THREE.MeshBasicMaterial;
+  private readonly mouseBodyMat: StudioToyMaterial;
+  private readonly leftBtnMat: StudioToyMaterial;
+  private readonly rightBtnMat: StudioToyMaterial;
+  private readonly wheelMat: StudioToyMaterial;
   private readonly mouseLabelLMat: THREE.MeshBasicMaterial;
   private readonly mouseLabelRMat: THREE.MeshBasicMaterial;
   private readonly mouseHome = new THREE.Vector3(-1.32, 0.015, 1.04);
@@ -853,8 +927,8 @@ export class KeyboardAndMouse3D {
   private readonly tabletGroup = new THREE.Group();
   private readonly tabletHome = new THREE.Vector3(-1.26, 0.015, 1.04);
   private readonly stylusGroup = new THREE.Group();
-  private readonly tabletLedMat: THREE.MeshBasicMaterial;
-  private readonly stylusRingMat: THREE.MeshBasicMaterial;
+  private readonly tabletLedMat: StudioToyMaterial;
+  private readonly stylusRingMat: StudioToyMaterial;
   private readonly tabletPadCanvas: HTMLCanvasElement;
   private readonly tabletPadCtx: CanvasRenderingContext2D;
   private readonly tabletPadTex: THREE.CanvasTexture;
@@ -879,16 +953,21 @@ export class KeyboardAndMouse3D {
   private readonly gamepadHome = new THREE.Vector3(0.0, 0.015, 1.08);
   private readonly gpLeftStick = new THREE.Group();
   private readonly gpRightStick = new THREE.Group();
-  private readonly gpLeftStickCapMat = new THREE.MeshBasicMaterial({ color: '#4d566b' });
-  private readonly gpRightStickCapMat = new THREE.MeshBasicMaterial({ color: '#4d566b' });
-  private readonly gpHomeLedMat = new THREE.MeshBasicMaterial({ color: '#d4f044' });
+  private readonly gpLeftStickCapMat = this.mkToyMat({ color: '#4d566b', roughness: 0.56, clearcoat: 0.16 });
+  private readonly gpRightStickCapMat = this.mkToyMat({ color: '#4d566b', roughness: 0.56, clearcoat: 0.16 });
+  private readonly gpHomeLedMat = this.mkToyMat({
+    color: '#d4f044',
+    roughness: 0.16,
+    clearcoat: 0.78,
+    selfLit: 0.85,
+  });
   private readonly gpShoulderL: {
     side: -1 | 1;
     bumperGroup: THREE.Group;
-    bumperMat: THREE.MeshBasicMaterial;
-    bumperAccentMat: THREE.MeshBasicMaterial;
+    bumperMat: StudioToyMaterial;
+    bumperAccentMat: StudioToyMaterial;
     triggerPivot: THREE.Group;
-    triggerMat: THREE.MeshBasicMaterial;
+    triggerMat: StudioToyMaterial;
     bBadgeGroup: THREE.Group;
     bBadgeMat: THREE.MeshBasicMaterial;
     tBadgeGroup: THREE.Group;
@@ -898,27 +977,27 @@ export class KeyboardAndMouse3D {
   private readonly gpShoulderR: {
     side: -1 | 1;
     bumperGroup: THREE.Group;
-    bumperMat: THREE.MeshBasicMaterial;
-    bumperAccentMat: THREE.MeshBasicMaterial;
+    bumperMat: StudioToyMaterial;
+    bumperAccentMat: StudioToyMaterial;
     triggerPivot: THREE.Group;
-    triggerMat: THREE.MeshBasicMaterial;
+    triggerMat: StudioToyMaterial;
     bBadgeGroup: THREE.Group;
     bBadgeMat: THREE.MeshBasicMaterial;
     tBadgeGroup: THREE.Group;
     tBadgeMat: THREE.MeshBasicMaterial;
     tGaugeFill: THREE.Mesh;
   };
-  private readonly gpDpadMeshes: Record<'up' | 'down' | 'left' | 'right', { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseY: number }>;
+  private readonly gpDpadMeshes: Record<'up' | 'down' | 'left' | 'right', { mesh: THREE.Mesh; mat: StudioToyMaterial; baseY: number }>;
   private readonly gpFaceBtns: Array<{
     bit: number;
     group: THREE.Group;
-    sideMat: THREE.MeshBasicMaterial;
-    topMat: THREE.MeshBasicMaterial;
+    sideMat: StudioToyMaterial;
+    topMat: StudioToyMaterial;
     baseColor: THREE.Color;
     baseY: number;
   }> = [];
-  private readonly gpBackBtn: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseY: number };
-  private readonly gpStartBtn: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseY: number };
+  private readonly gpBackBtn: { mesh: THREE.Mesh; mat: StudioToyMaterial; baseY: number };
+  private readonly gpStartBtn: { mesh: THREE.Mesh; mat: StudioToyMaterial; baseY: number };
   private gpTarget: GamepadInputState = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
   private gpSmLx = 0;
   private gpSmLy = 0;
@@ -1009,12 +1088,25 @@ export class KeyboardAndMouse3D {
 
     const baseSkirt = new THREE.Mesh(
       new THREE.CylinderGeometry(MW * 0.96, MW * 0.92, 0.018, 24),
-      new THREE.MeshBasicMaterial({ color: '#b7b5ac' }),
+      this.mkToyMat({
+        color: '#b7b5ac',
+        metalness: 0.45,
+        roughness: 0.34,
+        clearcoat: 0.25,
+        rimStrength: 0.18,
+      }),
     );
     baseSkirt.scale.set(1, 1, ML / MW);
     baseSkirt.position.y = 0.008;
 
-    this.mouseBodyMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: '#ffffff' });
+    this.mouseBodyMat = this.mkToyMat({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.26,
+      clearcoat: 0.52,
+      rimColor: '#eef4ff',
+      rimStrength: 0.26,
+    });
     const dome = new THREE.Mesh(domeGeo, this.mouseBodyMat);
     dome.scale.set(MW, MH, ML);
     dome.position.y = 0.012;
@@ -1026,7 +1118,7 @@ export class KeyboardAndMouse3D {
         Math.sqrt(Math.max(0, 1 - (x / (MW * (1 - (0.07 * z) / ML))) ** 2 - (z / ML) ** 2));
 
     // Merge vertical & horizontal mouse seams into a single static draw call
-    const seamMat = new THREE.MeshBasicMaterial({ color: '#8e9099', depthTest: true });
+    const seamMat = this.mkToyMat({ color: '#8e9099', roughness: 0.56, rimStrength: 0.12, depthTest: true });
     const vSeam = new TaperTube3D(12, 4, seamMat, 6);
     vSeam.update(
       (t, out) => {
@@ -1053,7 +1145,14 @@ export class KeyboardAndMouse3D {
     const seamsMesh = new THREE.Mesh(mergedSeamsGeo, seamMat);
     seamsMesh.renderOrder = 6;
 
-    this.wheelMat = new THREE.MeshBasicMaterial({ color: '#555966', depthTest: true });
+    this.wheelMat = this.mkToyMat({
+      color: '#555966',
+      metalness: 0.68,
+      roughness: 0.28,
+      clearcoat: 0.42,
+      rimStrength: 0.24,
+      depthTest: true,
+    });
     const wheel = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), this.wheelMat);
     wheel.scale.set(0.016, 0.013, 0.036);
     wheel.position.set(0, onTop(0, ML * 0.44) + 0.005, ML * 0.44);
@@ -1076,10 +1175,12 @@ export class KeyboardAndMouse3D {
       return geo;
     };
 
-    this.leftBtnMat = new THREE.MeshBasicMaterial({
+    this.leftBtnMat = this.mkToyMat({
       color: '#d4f044',
       transparent: true,
       opacity: 0,
+      selfLit: 0.65,
+      clearcoat: 0.35,
       depthTest: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1088,10 +1189,12 @@ export class KeyboardAndMouse3D {
     leftBtn.renderOrder = 5;
     leftBtn.visible = false;
 
-    this.rightBtnMat = new THREE.MeshBasicMaterial({
+    this.rightBtnMat = this.mkToyMat({
       color: '#ff7b3b',
       transparent: true,
       opacity: 0,
+      selfLit: 0.65,
+      clearcoat: 0.35,
       depthTest: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1176,8 +1279,26 @@ export class KeyboardAndMouse3D {
     this.clickMarker.visible = false;
     this.clickMarker.renderOrder = 150;
     this.padGroup.add(
-      new THREE.Mesh(padBase, new THREE.MeshBasicMaterial({ color: '#aeb5bb' })),
-      new THREE.Mesh(padGlass, new THREE.MeshBasicMaterial({ vertexColors: true })),
+      new THREE.Mesh(
+        padBase,
+        this.mkToyMat({
+          color: '#aeb5bb',
+          metalness: 0.72,
+          roughness: 0.28,
+          clearcoat: 0.34,
+          rimStrength: 0.26,
+        }),
+      ),
+      new THREE.Mesh(
+        padGlass,
+        this.mkToyMat({
+          color: '#ffffff',
+          vertexColors: true,
+          roughness: 0.16,
+          clearcoat: 0.72,
+          rimStrength: 0.22,
+        }),
+      ),
       this.padDots,
       this.clickMarker,
     );
@@ -1224,11 +1345,22 @@ export class KeyboardAndMouse3D {
     for (const part of tabletParts) part.geo.dispose();
     const tabletBodyMesh = new THREE.Mesh(
       mergedTabletGeo,
-      new THREE.MeshBasicMaterial({ vertexColors: true }),
+      this.mkToyMat({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.46,
+        clearcoat: 0.18,
+        rimStrength: 0.18,
+      }),
     );
 
     // Status LED pill at top-left above express keys
-    this.tabletLedMat = new THREE.MeshBasicMaterial({ color: '#4a5264' });
+    this.tabletLedMat = this.mkToyMat({
+      color: '#4a5264',
+      roughness: 0.16,
+      clearcoat: 0.78,
+      selfLit: 0.80,
+    });
     const tabletLed = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.012), this.tabletLedMat);
     tabletLed.position.set(-0.214, TH + 0.004, -0.174);
 
@@ -1258,15 +1390,20 @@ export class KeyboardAndMouse3D {
     // 3D Stylus Pen anchored at the exact nib tip (0, 0, 0) so tilting keeps tip pinned to strokes!
     const nibTip = new THREE.Mesh(
       new THREE.CylinderGeometry(0.004, 0.0015, 0.018, 10),
-      new THREE.MeshBasicMaterial({ color: '#f3f5f8' }),
+      this.mkToyMat({ color: '#f3f5f8', roughness: 0.30, clearcoat: 0.35 }),
     );
     nibTip.position.y = 0.009;
     const nibCone = new THREE.Mesh(
       new THREE.CylinderGeometry(0.019, 0.004, 0.068, 14),
-      new THREE.MeshBasicMaterial({ color: '#171920' }),
+      this.mkToyMat({ color: '#171920', roughness: 0.34, clearcoat: 0.28 }),
     );
     nibCone.position.y = 0.052;
-    this.stylusRingMat = new THREE.MeshBasicMaterial({ color: '#d4f044' });
+    this.stylusRingMat = this.mkToyMat({
+      color: '#d4f044',
+      metalness: 0.65,
+      roughness: 0.24,
+      clearcoat: 0.60,
+    });
     const collarRing = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0205, 0.0195, 0.018, 14),
       this.stylusRingMat,
@@ -1274,22 +1411,22 @@ export class KeyboardAndMouse3D {
     collarRing.position.y = 0.095;
     const gripBand = new THREE.Mesh(
       new THREE.CylinderGeometry(0.022, 0.0205, 0.115, 14),
-      new THREE.MeshBasicMaterial({ color: '#1f232c' }),
+      this.mkToyMat({ color: '#1f232c', roughness: 0.68, velvet: 0.16 }),
     );
     gripBand.position.y = 0.162;
     const sideBtn = new THREE.Mesh(
       new THREE.BoxGeometry(0.009, 0.064, 0.013),
-      new THREE.MeshBasicMaterial({ color: '#6b7388' }),
+      this.mkToyMat({ color: '#6b7388', metalness: 0.45, roughness: 0.34 }),
     );
     sideBtn.position.set(0.019, 0.168, 0.004);
     const barrel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.022, 0.023, 0.255, 14),
-      new THREE.MeshBasicMaterial({ color: '#586075' }),
+      this.mkToyMat({ color: '#586075', metalness: 0.56, roughness: 0.30, clearcoat: 0.36 }),
     );
     barrel.position.y = 0.346;
     const tailCap = new THREE.Mesh(
       new THREE.SphereGeometry(0.022, 14, 10),
-      new THREE.MeshBasicMaterial({ color: '#a5b0c7' }),
+      this.mkToyMat({ color: '#b4bfd6', metalness: 0.85, roughness: 0.22, clearcoat: 0.65 }),
     );
     tailCap.position.y = 0.474;
     this.stylusGroup.add(nibTip, nibCone, collarRing, gripBand, sideBtn, barrel, tailCap);
@@ -1410,7 +1547,16 @@ export class KeyboardAndMouse3D {
     }
     const mergedGpGeo = mergeStaticGeometries(gpStaticParts);
     for (const p of gpStaticParts) p.geo.dispose();
-    const gpShellMesh = new THREE.Mesh(mergedGpGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    const gpShellMesh = new THREE.Mesh(
+      mergedGpGeo,
+      this.mkToyMat({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.44,
+        clearcoat: 0.22,
+        rimStrength: 0.20,
+      }),
+    );
     this.gamepadRig.add(gpShellMesh);
 
     // Center glowing KuroCat Home LED + BACK / START mini pills
@@ -1419,7 +1565,7 @@ export class KeyboardAndMouse3D {
     this.gamepadRig.add(homeLed);
 
     const makeMiniPill = (x: number) => {
-      const mat = new THREE.MeshBasicMaterial({ color: '#282d3a' });
+      const mat = this.mkToyMat({ color: '#282d3a', roughness: 0.40, clearcoat: 0.24 });
       const geo = makeRoundedSlabGeo(0.056, 0.024, 0.016, 0.010, 0);
       const mesh = new THREE.Mesh(geo, mat);
       const baseY = GP_TOP + 0.002;
@@ -1434,26 +1580,26 @@ export class KeyboardAndMouse3D {
     // + directly-underneath hinged curved Analog Triggers (LT/RT, Orange) + crisp press-time callout pills!
     const usbPortMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.11, 0.022, 0.018),
-      new THREE.MeshBasicMaterial({ color: '#141822' }),
+      this.mkToyMat({ color: '#141822', metalness: 0.45, roughness: 0.38 }),
     );
     usbPortMesh.position.set(0, GP_TOP - 0.044, -0.312);
     this.gamepadRig.add(usbPortMesh);
 
     const buildShoulderPair = (side: -1 | 1, bumperLabel: 'LB' | 'RB', triggerLabel: 'LT' | 'RT') => {
       // 1) Upper curved bumper hugging the ivory faceplate shoulder contour
-      const bumperMat = new THREE.MeshBasicMaterial({ color: '#343c4e' });
+      const bumperMat = this.mkToyMat({ color: '#343c4e', roughness: 0.40, clearcoat: 0.26 });
       const bumperGroup = new THREE.Group();
       bumperGroup.position.set(0, GP_TOP + 0.002, -0.018);
       bumperGroup.add(new THREE.Mesh(makeGamepadCurvedBumperGeo(side), bumperMat));
 
-      const bumperAccentMat = new THREE.MeshBasicMaterial({ color: '#58657f' });
+      const bumperAccentMat = this.mkToyMat({ color: '#58657f', roughness: 0.30, clearcoat: 0.40 });
       const bumperStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.008, 0.012), bumperAccentMat);
       bumperStrip.position.set(side * 0.315, -0.016, -0.314);
       bumperStrip.rotation.y = -side * 0.08;
       bumperGroup.add(bumperStrip);
 
       // 2) Lower hinged curved trigger directly underneath the bumper
-      const triggerMat = new THREE.MeshBasicMaterial({ color: '#202634' });
+      const triggerMat = this.mkToyMat({ color: '#202634', roughness: 0.42, clearcoat: 0.24 });
       const triggerPivot = new THREE.Group();
       triggerPivot.position.set(0, GP_TOP - 0.050, -0.315);
       const triggerMesh = new THREE.Mesh(makeGamepadCurvedTriggerGeo(side), triggerMat);
@@ -1549,16 +1695,16 @@ export class KeyboardAndMouse3D {
     this.gpShoulderR = buildShoulderPair(1, 'RB', 'RT');
 
     // Twin Pivoting Concave Analog Thumbsticks
-    const populateStick = (group: THREE.Group, rimMat: THREE.MeshBasicMaterial, x: number, z: number) => {
+    const populateStick = (group: THREE.Group, rimMat: StudioToyMaterial, x: number, z: number) => {
       group.position.set(x, GP_TOP - 0.008, z);
       const stem = new THREE.Mesh(
         new THREE.CylinderGeometry(0.026, 0.032, 0.066, 14),
-        new THREE.MeshBasicMaterial({ color: '#1b1f29' }),
+        this.mkToyMat({ color: '#1b1f29', roughness: 0.48, clearcoat: 0.16 }),
       );
       stem.position.y = 0.034;
       const cap = new THREE.Mesh(
         new THREE.CylinderGeometry(0.088, 0.072, 0.030, 20),
-        new THREE.MeshBasicMaterial({ color: '#2b3140' }),
+        this.mkToyMat({ color: '#2b3140', roughness: 0.62, velvet: 0.22 }),
       );
       cap.position.y = 0.072;
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.079, 0.013, 8, 22), rimMat);
@@ -1566,7 +1712,7 @@ export class KeyboardAndMouse3D {
       rim.position.y = 0.086;
       const innerDish = new THREE.Mesh(
         new THREE.CylinderGeometry(0.064, 0.064, 0.006, 18),
-        new THREE.MeshBasicMaterial({ color: '#212633' }),
+        this.mkToyMat({ color: '#212633', roughness: 0.70 }),
       );
       innerDish.position.y = 0.085;
       group.add(stem, cap, rim, innerDish);
@@ -1577,7 +1723,7 @@ export class KeyboardAndMouse3D {
 
     // 4-Way Cross D-Pad Arms
     const makeDpadArm = (dx: number, dz: number, w: number, d: number) => {
-      const mat = new THREE.MeshBasicMaterial({ color: '#282d3a' });
+      const mat = this.mkToyMat({ color: '#282d3a', roughness: 0.36, clearcoat: 0.28 });
       const geo = makeRoundedSlabGeo(w, d, 0.028, 0.010, 0);
       const mesh = new THREE.Mesh(geo, mat);
       const baseY = GP_TOP + 0.002;
@@ -1592,7 +1738,7 @@ export class KeyboardAndMouse3D {
       right: makeDpadArm(0.055, 0, 0.064, 0.056),
     };
 
-    // Diamond ABXY Buttons with crisp letter caps
+    // Diamond ABXY Buttons with crisp glossy candy resin letter caps
     const abxySideGeo = new THREE.CylinderGeometry(0.041, 0.043, 0.032, 18);
     const abxyTopGeo = new THREE.CircleGeometry(0.039, 18);
     abxyTopGeo.rotateX(-Math.PI / 2);
@@ -1600,10 +1746,13 @@ export class KeyboardAndMouse3D {
       const group = new THREE.Group();
       const baseY = GP_TOP + 0.018;
       group.position.set(0.335 + ab.dx, baseY, -0.045 + ab.dz);
-      const sideMat = new THREE.MeshBasicMaterial({ color: ab.bg });
-      const topMat = new THREE.MeshBasicMaterial({
-        map: makeGamepadBtnLetterTexture(ab.letter, ab.bg, ab.fg),
+      const sideMat = this.mkToyMat({ color: ab.bg, roughness: 0.18, clearcoat: 0.85, rimStrength: 0.24 });
+      const topMat = this.mkToyMat({
         color: '#ffffff',
+        map: makeGamepadBtnLetterTexture(ab.letter, ab.bg, ab.fg),
+        roughness: 0.16,
+        clearcoat: 0.85,
+        rimStrength: 0.24,
       });
       const cyl = new THREE.Mesh(abxySideGeo.clone(), sideMat);
       const top = new THREE.Mesh(abxyTopGeo.clone(), topMat);
@@ -1624,7 +1773,7 @@ export class KeyboardAndMouse3D {
 
     this.deskGroup.add(this.gamepadGroup);
 
-    // Cozy back-left ceramic coffee mug + cork coaster (shown during "摸鱼中" mode)
+    // Cozy back-left glazed stoneware ceramic coffee mug + matte cork coaster + latte heart (shown during "摸鱼中" mode)
     const mugShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.36, 0.36),
       new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.56 }),
@@ -1633,61 +1782,111 @@ export class KeyboardAndMouse3D {
     mugShadow.position.set(0, 0.002, 0.01);
     const coaster = new THREE.Mesh(
       new THREE.CylinderGeometry(0.145, 0.15, 0.014, 24),
-      new THREE.MeshBasicMaterial({ color: '#b88856' }),
+      this.mkToyMat({ color: '#b88856', roughness: 0.86, velvet: 0.16, rimStrength: 0.10 }),
     );
     coaster.position.y = 0.008;
+    const glazedCeramicMat = this.mkToyMat({
+      color: '#f6efe2',
+      roughness: 0.22,
+      clearcoat: 0.76,
+      rimColor: '#fff9ed',
+      rimStrength: 0.26,
+      side: THREE.DoubleSide,
+    });
     const cupBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.118, 0.104, 0.228, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: '#f5efe4', side: THREE.DoubleSide }),
+      new THREE.CylinderGeometry(0.118, 0.104, 0.228, 28, 1, true),
+      glazedCeramicMat,
     );
     cupBody.position.y = 0.128;
     const cupBottom = new THREE.Mesh(
       new THREE.CircleGeometry(0.104, 24),
-      new THREE.MeshBasicMaterial({ color: '#ddd4c5' }),
+      this.mkToyMat({ color: '#dfd6c7', roughness: 0.35, clearcoat: 0.42 }),
     );
     cupBottom.rotation.x = Math.PI / 2;
     cupBottom.position.y = 0.014;
     const cupRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.112, 0.010, 10, 24),
-      new THREE.MeshBasicMaterial({ color: '#faf6ee' }),
+      new THREE.TorusGeometry(0.112, 0.010, 10, 28),
+      this.mkToyMat({
+        color: '#faf6ee',
+        roughness: 0.20,
+        clearcoat: 0.82,
+        rimColor: '#fff9ed',
+        rimStrength: 0.28,
+      }),
     );
     cupRim.rotation.x = Math.PI / 2;
     cupRim.position.y = 0.242;
     const cupLiquid = new THREE.Mesh(
-      new THREE.CircleGeometry(0.107, 24),
-      new THREE.MeshBasicMaterial({ color: '#3b2113' }),
+      new THREE.CircleGeometry(0.107, 28),
+      this.mkToyMat({ color: '#361c0f', roughness: 0.10, clearcoat: 0.94, rimStrength: 0.24 }),
     );
     cupLiquid.rotation.x = -Math.PI / 2;
     cupLiquid.position.y = 0.224;
+    // Delicate creamy steamed-milk latte-art heart on espresso surface
+    const heartShape = new THREE.Shape();
+    heartShape.moveTo(0, -0.036);
+    heartShape.bezierCurveTo(-0.046, -0.006, -0.044, 0.036, 0, 0.016);
+    heartShape.bezierCurveTo(0.044, 0.036, 0.046, -0.006, 0, -0.036);
+    heartShape.closePath();
+    const latteMat = this.mkToyMat({
+      color: '#efe1cc',
+      roughness: 0.32,
+      clearcoat: 0.48,
+      rimStrength: 0.14,
+      side: THREE.DoubleSide,
+    });
+    const cupLatteHeart = new THREE.Mesh(new THREE.ShapeGeometry(heartShape, 12), latteMat);
+    cupLatteHeart.rotation.x = -Math.PI / 2;
+    cupLatteHeart.rotation.z = -0.22;
+    cupLatteHeart.position.set(0.004, 0.2258, 0.004);
     const cupCrema = new THREE.Mesh(
-      new THREE.RingGeometry(0.068, 0.098, 22, 1, 0.4, Math.PI * 1.15),
-      new THREE.MeshBasicMaterial({ color: '#8f5d38', side: THREE.DoubleSide }),
+      new THREE.RingGeometry(0.072, 0.098, 22, 1, 0.35, Math.PI * 1.1),
+      this.mkToyMat({
+        color: '#a36d44',
+        roughness: 0.36,
+        clearcoat: 0.40,
+        side: THREE.DoubleSide,
+      }),
     );
     cupCrema.rotation.x = -Math.PI / 2;
-    cupCrema.position.y = 0.225;
+    cupCrema.position.y = 0.2252;
     const cupHandle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.064, 0.015, 10, 20, Math.PI * 1.12),
-      new THREE.MeshBasicMaterial({ color: '#ebe2d3' }),
+      new THREE.TorusGeometry(0.064, 0.015, 10, 22, Math.PI * 1.12),
+      this.mkToyMat({
+        color: '#efe5d6',
+        roughness: 0.22,
+        clearcoat: 0.72,
+        rimColor: '#fff9ed',
+        rimStrength: 0.24,
+      }),
     );
     cupHandle.position.set(-0.112, 0.132, 0);
     cupHandle.rotation.z = Math.PI * 0.44;
+    const mugGoldMat = this.mkToyMat({
+      color: '#edc258',
+      metalness: 0.82,
+      roughness: 0.22,
+      clearcoat: 0.60,
+      rimColor: '#fff5d4',
+      rimStrength: 0.30,
+    });
     const emblemFish = new THREE.Mesh(
       new THREE.CircleGeometry(0.022, 12),
-      new THREE.MeshBasicMaterial({ color: '#e8be63' }),
+      mugGoldMat,
     );
     emblemFish.scale.set(1.45, 0.82, 1);
     emblemFish.position.set(0.025, 0.132, 0.114);
     emblemFish.rotation.y = 0.22;
     const emblemTail = new THREE.Mesh(
       new THREE.ConeGeometry(0.016, 0.022, 3),
-      new THREE.MeshBasicMaterial({ color: '#e8be63' }),
+      mugGoldMat,
     );
     emblemTail.rotation.z = Math.PI / 2;
     emblemTail.rotation.y = 0.22;
     emblemTail.position.set(-0.008, 0.132, 0.119);
     const mugVisual = new THREE.Group();
     mugVisual.rotation.y = 0.26;
-    mugVisual.add(coaster, cupBody, cupBottom, cupRim, cupLiquid, cupCrema, cupHandle, emblemFish, emblemTail);
+    mugVisual.add(coaster, cupBody, cupBottom, cupRim, cupLiquid, cupLatteHeart, cupCrema, cupHandle, emblemFish, emblemTail);
     this.coffeeCupGroup.add(mugShadow, mugVisual);
     this.coffeeCupGroup.position.copy(this.coffeeCupHome);
     this.coffeeCupGroup.scale.setScalar(0);
@@ -1707,7 +1906,11 @@ export class KeyboardAndMouse3D {
     }
     this.coffeeCupGroup.visible = true;
     this.coffeeCupGroup.position.copy(this.coffeeCupHome);
-    this.coffeeCupGroup.scale.setScalar(s);
+    const t = Math.min(1, s);
+    const bounce = t < 1 ? Math.sin(t * Math.PI) * 0.12 : 0;
+    const sy = s * (1 + bounce);
+    const sxz = s * (1 + bounce * 0.65);
+    this.coffeeCupGroup.scale.set(sxz, sy, sxz);
   }
 
   public getCoffeeCupTopWorld(out: THREE.Vector3): THREE.Vector3 {
@@ -2011,9 +2214,15 @@ export class KeyboardAndMouse3D {
 
   public setStyle(style: '3d' | '2d'): void {
     const is3D = style === '3d';
-    this.mouseBodyMat.vertexColors = is3D;
+    this.is3DStyle = is3D;
+    for (const m of this.studioMats) {
+      m.setIs3D(is3D);
+    }
+    if (this.currentTopMat) {
+      this.currentTopMat.uniforms.uIs3D.value = is3D ? 1.0 : 0.0;
+    }
+    this.mouseBodyMat.setUseVertexColors(is3D);
     this.mouseBodyMat.color.set(is3D ? '#ffffff' : '#f4f4f0');
-    this.mouseBodyMat.needsUpdate = true;
   }
 
   public setTrackpad(enabled: boolean): void {
@@ -2155,6 +2364,8 @@ export class KeyboardAndMouse3D {
     topGeo.setAttribute('aTint', tintAttr);
 
     const topMat = createInstancedKeyTopMaterial(atlas.tex);
+    topMat.uniforms.uIs3D.value = this.is3DStyle ? 1.0 : 0.0;
+    this.currentTopMat = topMat;
     const topInst = new THREE.InstancedMesh(topGeo, topMat, keyCount);
     topInst.frustumCulled = false;
     this.boardDisposables.push(sideInst, topInst, topGeo, topMat);
@@ -2217,6 +2428,7 @@ export class KeyboardAndMouse3D {
         down: false,
         depth: 0,
         glow: 0,
+        neighborGlow: 0,
       };
       this.keys.set(spec.id, entry);
       this.keysByIndex.push(entry);
@@ -2323,11 +2535,26 @@ export class KeyboardAndMouse3D {
   public setKeyDown(id: string, down: boolean): void {
     const k = this.keys.get(id);
     if (!k) return;
-    if (k.down !== down) {
+    const wasDown = k.down;
+    if (wasDown !== down) {
       k.down = down;
       this.activeKeys.add(k);
     } else if (down) {
       this.activeKeys.add(k);
+    }
+    if (down && !wasDown) {
+      for (let i = 0; i < this.keysByIndex.length; i++) {
+        const nk = this.keysByIndex[i];
+        if (nk === k) continue;
+        const dx = nk.x - k.x;
+        const dz = nk.z - k.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < 0.0784) {
+          const falloff = 1 - Math.sqrt(dSq) / 0.28;
+          nk.neighborGlow = Math.max(nk.neighborGlow, 0.28 * falloff);
+          this.activeKeys.add(nk);
+        }
+      }
     }
   }
 
@@ -2429,16 +2656,20 @@ export class KeyboardAndMouse3D {
       const kUpDepth = approach(24, dt);
       const kDownGlow = approach(44, dt);
       const kUpGlow = approach(6.5, dt);
+      const kNeighborFade = 1 - approach(8.5, dt);
 
       for (const k of this.activeKeys) {
         const targetDepth = k.down ? Math.min(0.032, this.capH * 0.7) : 0;
         k.depth += (targetDepth - k.depth) * (k.down ? kDownDepth : kUpDepth);
         k.glow += ((k.down ? 1 : 0) - k.glow) * (k.down ? kDownGlow : kUpGlow);
+        k.neighborGlow *= kNeighborFade;
+        if (k.neighborGlow < 0.002) k.neighborGlow = 0;
 
-        const settled = !k.down && k.depth < 0.00025 && k.glow < 0.002;
+        const settled = !k.down && k.depth < 0.00025 && k.glow < 0.002 && k.neighborGlow < 0.002;
         if (settled) {
           k.depth = 0;
           k.glow = 0;
+          k.neighborGlow = 0;
           this.activeKeys.delete(k);
         }
 
@@ -2449,7 +2680,8 @@ export class KeyboardAndMouse3D {
         this.topInstanced.setMatrixAt(k.index, this.tmpMat);
         matrixDirty = true;
 
-        this.tmpCol.copy(this.whiteColor).lerp(this.hitColor, k.glow * 0.90);
+        const effGlow = clamp(k.glow * 0.90 + k.neighborGlow, 0, 1);
+        this.tmpCol.copy(this.whiteColor).lerp(this.hitColor, effGlow);
         const off = k.index * 3;
         this.topTintArray[off] = this.tmpCol.r;
         this.topTintArray[off + 1] = this.tmpCol.g;
@@ -2604,7 +2836,7 @@ export class KeyboardAndMouse3D {
 
       // 4-Way Cross D-Pad arms sink and glow neon accent on press
       const syncDpad = (
-        part: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseY: number },
+        part: { mesh: THREE.Mesh; mat: StudioToyMaterial; baseY: number },
         amt: number,
       ) => {
         part.mesh.position.y = part.baseY - amt * 0.015;

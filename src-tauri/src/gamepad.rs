@@ -2193,7 +2193,7 @@ mod win_impl {
                 return;
             };
             let hid = load_hid_api();
-            let class_name: Vec<u16> = "KuroCatRawGamepadMsgWin\0".encode_utf16().collect();
+            let class_name: Vec<u16> = "MoyuBoxRawGamepadMsgWin\0".encode_utf16().collect();
             unsafe {
                 let hinstance = GetModuleHandleW(std::ptr::null());
                 let wc = WNDCLASSEXW {

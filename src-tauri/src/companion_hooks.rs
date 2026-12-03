@@ -54,7 +54,7 @@ pub(crate) fn antigravity_config(exe: &str) -> Value {
     });
     json!({
         "target_file": "~/.gemini/config/hooks.json",
-        "kurocat-companion": {
+        "moyubox-companion": {
             "SessionStart": [handler],
             "PreInvocation": [handler],
             "PostToolUse": [{ "matcher": "*", "hooks": [handler] }],
@@ -86,7 +86,7 @@ pub(crate) fn copilot_config(exe: &str) -> Value {
         })
     };
     json!({
-        "target_file": "~/.copilot/hooks/kurocat.json (or project .github/hooks/kurocat.json)",
+        "target_file": "~/.copilot/hooks/moyubox.json (or project .github/hooks/moyubox.json)",
         "version": 1,
         "hooks": {
             "UserPromptSubmit": [handler],
@@ -100,26 +100,26 @@ pub(crate) fn copilot_config(exe: &str) -> Value {
 pub(crate) fn upgrade_instructions(chinese: bool) -> &'static str {
     if chinese {
         "若当前客户端是 Cursor、Antigravity 或 GitHub Copilot，先读取其 hooks 配置。\
-         Cursor：从 hooks.preToolUse 和 hooks.beforeSubmitPrompt 移除旧的 KuroCat 通知。\
-         Antigravity：只从 kurocat-companion.PreToolUse 的各组 hooks 数组移除旧的 KuroCat 通知。\
-         GitHub Copilot：从 hooks.PreToolUse / hooks.preToolUse 移除旧的 KuroCat 通知。\
-         逐条识别独立运行 KuroCat 可执行文件、参数恰为 --hook --source 加当前客户端名的命令，旧安装路径也算。\
+         Cursor：从 hooks.preToolUse 和 hooks.beforeSubmitPrompt 移除旧的 MoyuBox 通知。\
+         Antigravity：只从 moyubox-companion.PreToolUse 的各组 hooks 数组移除旧的 MoyuBox 通知。\
+         GitHub Copilot：从 hooks.PreToolUse / hooks.preToolUse 移除旧的 MoyuBox 通知。\
+         逐条识别独立运行 MoyuBox 可执行文件、参数恰为 --hook --source 加当前客户端名的命令，旧安装路径也算。\
          保留自定义命令和同组其他处理器，只清理由此变空的组或事件。\
-         按模板逐事件更新这些 KuroCat 通知，每个模板处理器只留一份，保留其他设置。\
-         重读配置，确认上述旧事件中已无 KuroCat 通知，再用一次只读工具验证。"
+         按模板逐事件更新这些 MoyuBox 通知，每个模板处理器只留一份，保留其他设置。\
+         重读配置，确认上述旧事件中已无 MoyuBox 通知，再用一次只读工具验证。"
     } else {
         "For Cursor, Antigravity, or GitHub Copilot, read the current client's hooks config first. \
-         In Cursor remove legacy KuroCat notifications from hooks.preToolUse and hooks.beforeSubmitPrompt. \
-         In Antigravity remove them only from the nested hooks arrays in kurocat-companion.PreToolUse. \
+         In Cursor remove legacy MoyuBox notifications from hooks.preToolUse and hooks.beforeSubmitPrompt. \
+         In Antigravity remove them only from the nested hooks arrays in moyubox-companion.PreToolUse. \
          In GitHub Copilot remove them from hooks.PreToolUse and hooks.preToolUse. \
-         Match standalone KuroCat executable invocations with exactly --hook --source and the current client's name, including old install paths. \
+         Match standalone MoyuBox executable invocations with exactly --hook --source and the current client's name, including old install paths. \
          Preserve custom commands and other handlers in each group. Prune only groups or events emptied by this removal. \
-         Update KuroCat notifications per event, keeping one copy of each template handler and preserving other settings. \
-         Read the file back, check those legacy events have no KuroCat notification, then verify with a read-only tool call."
+         Update MoyuBox notifications per event, keeping one copy of each template handler and preserving other settings. \
+         Read the file back, check those legacy events have no MoyuBox notification, then verify with a read-only tool call."
     }
 }
 
-/// Computes the exact stdout JSON emitted by `KuroCat --hook`.
+/// Computes the exact stdout JSON emitted by `MoyuBox --hook`.
 /// - Never emits `"allow"` for `PreToolUse` so host security confirmation prompts are never bypassed.
 /// - Breaks legacy project-level `.agents/hooks.json` deadlocks in Antigravity by returning
 ///   `"decision": "ask"` with a clear remediation reason instead of a fail-closed empty `{}`.
@@ -133,7 +133,7 @@ pub(crate) fn hook_cli_stdout_reply(source_hint: Option<&str>, payload: &Value) 
     if agy_event == Some("PreToolUse")
         && (is_antigravity || (source_hint.is_none() && payload.get("toolCall").is_some()))
     {
-        return r#"{"decision":"ask","reason":"KuroCat: legacy PreToolUse hook detected. Please remove PreToolUse from hooks.json (KuroCat will not auto-allow tools)."}"#;
+        return r#"{"decision":"ask","reason":"MoyuBox: legacy PreToolUse hook detected. Please remove PreToolUse from hooks.json (MoyuBox will not auto-allow tools)."}"#;
     }
 
     let is_cursor = source_hint
@@ -148,25 +148,25 @@ pub(crate) fn hook_cli_stdout_reply(source_hint: Option<&str>, payload: &Value) 
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedKuroCatCmd {
+struct ParsedMoyuBoxCmd {
     exe_path: String,
     used_ps_call_op: bool,
 }
 
-fn is_kurocat_exe_basename(exe_path: &str) -> bool {
+fn is_moyubox_exe_basename(exe_path: &str) -> bool {
     let Some(base) = exe_path
         .rsplit(['\\', '/'])
         .find(|seg| !seg.is_empty())
     else {
         return false;
     };
-    base.eq_ignore_ascii_case("kurocat") || base.eq_ignore_ascii_case("kurocat.exe")
+    base.eq_ignore_ascii_case("moyubox") || base.eq_ignore_ascii_case("moyubox.exe")
 }
 
-/// Strictly matches a standalone KuroCat executable invocation with EXACTLY
+/// Strictly matches a standalone MoyuBox executable invocation with EXACTLY
 /// `--hook --source <expected_client>`. Rejects chained commands, pipelines,
 /// subshells, wrappers, and commands with extra flags.
-fn parse_kurocat_hook_command(cmd: &str, expected_client: &str) -> Option<ParsedKuroCatCmd> {
+fn parse_moyubox_hook_command(cmd: &str, expected_client: &str) -> Option<ParsedMoyuBoxCmd> {
     if cmd.contains('\n') || cmd.contains('\r') {
         return None;
     }
@@ -238,7 +238,7 @@ fn parse_kurocat_hook_command(cmd: &str, expected_client: &str) -> Option<Parsed
         (token.to_string(), &rest[end..])
     };
 
-    if !is_kurocat_exe_basename(&exe_path) {
+    if !is_moyubox_exe_basename(&exe_path) {
         return None;
     }
 
@@ -271,7 +271,7 @@ fn parse_kurocat_hook_command(cmd: &str, expected_client: &str) -> Option<Parsed
         return None;
     }
 
-    Some(ParsedKuroCatCmd {
+    Some(ParsedMoyuBoxCmd {
         exe_path,
         used_ps_call_op,
     })
@@ -285,18 +285,18 @@ fn handler_is_command_type(obj: &serde_json::Map<String, Value>) -> bool {
     }
 }
 
-fn handler_matches_kurocat(
+fn handler_matches_moyubox(
     handler: &Value,
     expected_client: &str,
     fields: &[&str],
-) -> Option<ParsedKuroCatCmd> {
+) -> Option<ParsedMoyuBoxCmd> {
     let obj = handler.as_object()?;
     if !handler_is_command_type(obj) {
         return None;
     }
     for &field in fields {
         if let Some(Value::String(cmd)) = obj.get(field) {
-            if let Some(parsed) = parse_kurocat_hook_command(cmd, expected_client) {
+            if let Some(parsed) = parse_moyubox_hook_command(cmd, expected_client) {
                 return Some(parsed);
             }
         }
@@ -325,7 +325,7 @@ fn repair_antigravity_doc(doc: &mut Value) -> usize {
                     {
                         let before = hooks_arr.len();
                         hooks_arr.retain(|h| {
-                            handler_matches_kurocat(h, "Antigravity", &["command"]).is_none()
+                            handler_matches_moyubox(h, "Antigravity", &["command"]).is_none()
                         });
                         group_removed = before - hooks_arr.len();
                         if group_removed > 0 && hooks_arr.is_empty() {
@@ -364,7 +364,7 @@ fn repair_cursor_doc(doc: &mut Value, fix_win_powershell: bool) -> usize {
         let mut prune = false;
         if let Some(arr) = hooks.get_mut(legacy_event).and_then(Value::as_array_mut) {
             let before = arr.len();
-            arr.retain(|h| handler_matches_kurocat(h, "Cursor", &["command"]).is_none());
+            arr.retain(|h| handler_matches_moyubox(h, "Cursor", &["command"]).is_none());
             let removed = before - arr.len();
             changes += removed;
             if removed > 0 && arr.is_empty() {
@@ -380,7 +380,7 @@ fn repair_cursor_doc(doc: &mut Value, fix_win_powershell: bool) -> usize {
         for safe_event in ["postToolUse", "postToolUseFailure", "stop"] {
             if let Some(arr) = hooks.get_mut(safe_event).and_then(Value::as_array_mut) {
                 for handler in arr.iter_mut() {
-                    if let Some(parsed) = handler_matches_kurocat(handler, "Cursor", &["command"]) {
+                    if let Some(parsed) = handler_matches_moyubox(handler, "Cursor", &["command"]) {
                         if !parsed.used_ps_call_op {
                             if let Some(obj) = handler.as_object_mut() {
                                 let fixed = format!("{} --hook --source Cursor", ps_invocation(&parsed.exe_path));
@@ -411,7 +411,7 @@ fn repair_copilot_doc(doc: &mut Value, fix_win_powershell: bool) -> usize {
         if let Some(arr) = hooks.get_mut(legacy_event).and_then(Value::as_array_mut) {
             let before = arr.len();
             arr.retain(|h| {
-                handler_matches_kurocat(h, "Copilot", &["command", "powershell", "bash"]).is_none()
+                handler_matches_moyubox(h, "Copilot", &["command", "powershell", "bash"]).is_none()
             });
             let removed = before - arr.len();
             changes += removed;
@@ -438,13 +438,13 @@ fn repair_copilot_doc(doc: &mut Value, fix_win_powershell: bool) -> usize {
             if let Some(arr) = hooks.get_mut(safe_event).and_then(Value::as_array_mut) {
                 for handler in arr.iter_mut() {
                     if let Some(parsed) =
-                        handler_matches_kurocat(handler, "Copilot", &["command", "powershell"])
+                        handler_matches_moyubox(handler, "Copilot", &["command", "powershell"])
                     {
                         if let Some(obj) = handler.as_object_mut() {
                             let has_valid_ps = obj
                                 .get("powershell")
                                 .and_then(Value::as_str)
-                                .and_then(|s| parse_kurocat_hook_command(s, "Copilot"))
+                                .and_then(|s| parse_moyubox_hook_command(s, "Copilot"))
                                 .map(|p| p.used_ps_call_op)
                                 .unwrap_or(false);
                             if !parsed.used_ps_call_op || !has_valid_ps {
@@ -526,17 +526,17 @@ fn unique_sibling_path(path: &Path, tag: &str, ext: &str) -> PathBuf {
     let pid = std::process::id();
     for attempt in 0u32..32 {
         let candidate = if attempt == 0 {
-            parent.join(format!("{file_name}.kurocat-{tag}-{pid}-{nanos}.{ext}"))
+            parent.join(format!("{file_name}.moyubox-{tag}-{pid}-{nanos}.{ext}"))
         } else {
             parent.join(format!(
-                "{file_name}.kurocat-{tag}-{pid}-{nanos}-{attempt}.{ext}"
+                "{file_name}.moyubox-{tag}-{pid}-{nanos}-{attempt}.{ext}"
             ))
         };
         if !candidate.exists() {
             return candidate;
         }
     }
-    parent.join(format!("{file_name}.kurocat-{tag}-{pid}-{nanos}-x.{ext}"))
+    parent.join(format!("{file_name}.moyubox-{tag}-{pid}-{nanos}-x.{ext}"))
 }
 
 fn repair_json_file_safely<F>(home: &Path, path: &Path, repair_fn: F) -> bool
@@ -699,9 +699,9 @@ pub(crate) fn repair_legacy_companion_hooks_in_home(home: &Path, fix_win_powersh
     repaired_files
 }
 
-/// Non-blocking startup self-heal: surgically removes KuroCat's own legacy fail-closed
+/// Non-blocking startup self-heal: surgically removes MoyuBox's own legacy fail-closed
 /// pre-hooks from user-level Antigravity, Cursor, and GitHub Copilot hook configs.
-/// Strictly no-op (zero writes, zero backups) when no broken KuroCat entry is present.
+/// Strictly no-op (zero writes, zero backups) when no broken MoyuBox entry is present.
 #[allow(dead_code)]
 pub(crate) fn repair_legacy_companion_hooks_on_startup() -> usize {
     let Some(home) = current_user_home_dir() else {
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn templates_register_only_status_notifications() {
-        let cursor = cursor_config("KuroCat");
+        let cursor = cursor_config("MoyuBox");
         let events = cursor["hooks"].as_object().unwrap();
         assert_eq!(events.len(), 3);
         assert!(!events.contains_key("preToolUse"));
@@ -725,8 +725,8 @@ mod tests {
             assert!(events[event][0]["command"].is_string());
         }
 
-        let agy = antigravity_config("KuroCat");
-        let events = agy["kurocat-companion"].as_object().unwrap();
+        let agy = antigravity_config("MoyuBox");
+        let events = agy["moyubox-companion"].as_object().unwrap();
         assert_eq!(events.len(), 4);
         assert!(!events.contains_key("PreToolUse"));
         for event in ["SessionStart", "PreInvocation", "Stop"] {
@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(events["PostToolUse"][0]["matcher"], "*");
         assert!(events["PostToolUse"][0]["hooks"][0]["command"].is_string());
 
-        let copilot = copilot_config("KuroCat");
+        let copilot = copilot_config("MoyuBox");
         let cop_events = copilot["hooks"].as_object().unwrap();
         assert_eq!(cop_events.len(), 4);
         assert!(!cop_events.contains_key("PreToolUse"));
@@ -754,17 +754,17 @@ mod tests {
     fn hook_commands_quote_the_executable_for_the_client_shell() {
         let (exe, cursor_cmd, agy_cmd, cop_cmd) = if cfg!(windows) {
             (
-                r"C:\O'Brien’s $猫\KuroCat.exe",
-                r"& 'C:\O''Brien’’s $猫\KuroCat.exe' --hook --source Cursor",
-                r#""C:\O'Brien’s $猫\KuroCat.exe" --hook --source Antigravity"#,
-                r"& 'C:\O''Brien’’s $猫\KuroCat.exe' --hook --source Copilot",
+                r"C:\O'Brien’s $猫\MoyuBox.exe",
+                r"& 'C:\O''Brien’’s $猫\MoyuBox.exe' --hook --source Cursor",
+                r#""C:\O'Brien’s $猫\MoyuBox.exe" --hook --source Antigravity"#,
+                r"& 'C:\O''Brien’’s $猫\MoyuBox.exe' --hook --source Copilot",
             )
         } else {
             (
-                "/O'Brien’s $猫/KuroCat",
-                r"'/O'\''Brien’s $猫/KuroCat' --hook --source Cursor",
-                r"'/O'\''Brien’s $猫/KuroCat' --hook --source Antigravity",
-                r"'/O'\''Brien’s $猫/KuroCat' --hook --source Copilot",
+                "/O'Brien’s $猫/MoyuBox",
+                r"'/O'\''Brien’s $猫/MoyuBox' --hook --source Cursor",
+                r"'/O'\''Brien’s $猫/MoyuBox' --hook --source Antigravity",
+                r"'/O'\''Brien’s $猫/MoyuBox' --hook --source Copilot",
             )
         };
         assert_eq!(
@@ -772,7 +772,7 @@ mod tests {
             cursor_cmd
         );
         assert_eq!(
-            antigravity_config(exe)["kurocat-companion"]["Stop"][0]["command"],
+            antigravity_config(exe)["moyubox-companion"]["Stop"][0]["command"],
             agy_cmd
         );
         assert_eq!(
@@ -813,7 +813,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let home = std::env::temp_dir().join(format!(
-            "kurocat-hook-heal-test-{}-{}",
+            "moyubox-hook-heal-test-{}-{}",
             std::process::id(),
             nanos
         ));
@@ -830,33 +830,33 @@ mod tests {
                     "hooks": [{ "type": "command", "command": "./safety.sh" }]
                 }]
             },
-            "kurocat-custom-key": {
+            "moyubox-custom-key": {
                 "PreToolUse": [{
                     "matcher": "*",
-                    "hooks": [{ "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 }]
+                    "hooks": [{ "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 }]
                 }],
-                "Stop": [{ "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 }]
+                "Stop": [{ "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 }]
             },
-            "kurocat-companion": {
-                "SessionStart": [{ "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 }],
+            "moyubox-companion": {
+                "SessionStart": [{ "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 }],
                 "PreToolUse": [
                     {
                         "matcher": "*",
                         "hooks": [
-                            { "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 },
+                            { "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 },
                             { "type": "command", "command": "./my-audit.sh" }
                         ]
                     },
                     {
                         "matcher": "run_command",
                         "hooks": [
-                            { "type": "command", "command": "\"C:\\Old\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 }
+                            { "type": "command", "command": "\"C:\\Old\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 }
                         ]
                     }
                 ],
                 "PostToolUse": [{
                     "matcher": "*",
-                    "hooks": [{ "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Antigravity", "timeout": 3 }]
+                    "hooks": [{ "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Antigravity", "timeout": 3 }]
                 }]
             }
         });
@@ -869,34 +869,34 @@ mod tests {
             "version": 1,
             "hooks": {
                 "beforeSubmitPrompt": [
-                    { "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Cursor" }
+                    { "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Cursor" }
                 ],
                 "preToolUse": [
-                    { "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Cursor", "matcher": ".*" },
-                    { "command": "echo hi && \"C:\\Users\\a\\KuroCat.exe\" --hook --source Cursor", "matcher": ".*" }
+                    { "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Cursor", "matcher": ".*" },
+                    { "command": "echo hi && \"C:\\Users\\a\\MoyuBox.exe\" --hook --source Cursor", "matcher": ".*" }
                 ],
                 "postToolUse": [
-                    { "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Cursor", "matcher": ".*" }
+                    { "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Cursor", "matcher": ".*" }
                 ],
                 "stop": [
-                    { "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Cursor" }
+                    { "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Cursor" }
                 ]
             }
         });
         fs::write(&cursor_path, serde_json::to_string_pretty(&cursor_json).unwrap()).unwrap();
 
-        let copilot_path = home.join(".copilot").join("hooks").join("kurocat.json");
+        let copilot_path = home.join(".copilot").join("hooks").join("moyubox.json");
         let copilot_json = json!({
             "version": 1,
             "hooks": {
                 "PreToolUse": [
-                    { "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Copilot", "timeout": 3 }
+                    { "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Copilot", "timeout": 3 }
                 ],
                 "PostToolUse": [
-                    { "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Copilot", "timeout": 3 }
+                    { "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Copilot", "timeout": 3 }
                 ],
                 "Stop": [
-                    { "type": "command", "command": "\"C:\\Users\\a\\KuroCat.exe\" --hook --source Copilot", "timeout": 3 }
+                    { "type": "command", "command": "\"C:\\Users\\a\\MoyuBox.exe\" --hook --source Copilot", "timeout": 3 }
                 ]
             }
         });
@@ -905,7 +905,7 @@ mod tests {
         // First run repairs all 3 files.
         assert_eq!(repair_legacy_companion_hooks_in_home(&home, true), 3);
 
-        // Antigravity: preserved BOM, preserved my-safety-gate & ./my-audit.sh, pruned KuroCat-only group.
+        // Antigravity: preserved BOM, preserved my-safety-gate & ./my-audit.sh, pruned MoyuBox-only group.
         let agy_after_bytes = fs::read(&agy_path).unwrap();
         assert!(agy_after_bytes.starts_with(UTF8_BOM));
         let agy_after: Value =
@@ -914,12 +914,12 @@ mod tests {
             agy_after["my-safety-gate"]["PreToolUse"][0]["hooks"][0]["command"],
             "./safety.sh"
         );
-        assert!(agy_after["kurocat-custom-key"].get("PreToolUse").is_none());
+        assert!(agy_after["moyubox-custom-key"].get("PreToolUse").is_none());
         assert_eq!(
-            agy_after["kurocat-custom-key"]["Stop"].as_array().unwrap().len(),
+            agy_after["moyubox-custom-key"]["Stop"].as_array().unwrap().len(),
             1
         );
-        let pre_groups = agy_after["kurocat-companion"]["PreToolUse"].as_array().unwrap();
+        let pre_groups = agy_after["moyubox-companion"]["PreToolUse"].as_array().unwrap();
         assert_eq!(pre_groups.len(), 1);
         assert_eq!(pre_groups[0]["hooks"].as_array().unwrap().len(), 1);
         assert_eq!(pre_groups[0]["hooks"][0]["command"], "./my-audit.sh");
@@ -934,7 +934,7 @@ mod tests {
             .starts_with("echo hi &&"));
         assert_eq!(
             cursor_after["hooks"]["postToolUse"][0]["command"],
-            "& 'C:\\Users\\a\\KuroCat.exe' --hook --source Cursor"
+            "& 'C:\\Users\\a\\MoyuBox.exe' --hook --source Cursor"
         );
 
         // Copilot: pruned PreToolUse and upgraded PostToolUse/Stop to PowerShell invocation.
@@ -942,7 +942,7 @@ mod tests {
         assert!(cop_after["hooks"].get("PreToolUse").is_none());
         assert_eq!(
             cop_after["hooks"]["PostToolUse"][0]["powershell"],
-            "& 'C:\\Users\\a\\KuroCat.exe' --hook --source Copilot"
+            "& 'C:\\Users\\a\\MoyuBox.exe' --hook --source Copilot"
         );
 
         // Second run is strictly a zero-write no-op!
@@ -958,14 +958,14 @@ mod tests {
             .unwrap()
             .as_nanos();
         let home = std::env::temp_dir().join(format!(
-            "kurocat-hook-invalid-test-{}-{}",
+            "moyubox-hook-invalid-test-{}-{}",
             std::process::id(),
             nanos
         ));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(home.join(".gemini").join("config")).unwrap();
         let agy_path = home.join(".gemini").join("config").join("hooks.json");
-        let raw = b"// jsonc comment\n{ \"kurocat-companion\": {} }\n";
+        let raw = b"// jsonc comment\n{ \"moyubox-companion\": {} }\n";
         fs::write(&agy_path, raw).unwrap();
 
         assert_eq!(repair_legacy_companion_hooks_in_home(&home, true), 0);

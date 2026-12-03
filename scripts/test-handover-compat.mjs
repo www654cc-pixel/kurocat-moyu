@@ -175,7 +175,7 @@ test('#182 static audit: zero Safari 13-15 incompatible APIs in handoverLite and
   // Verify siameseHandover.ts logs prepare errors instead of bare `catch {}`
   const siameseSrc = fs.readFileSync(path.join(repoRoot, 'src', 'siameseHandover.ts'), 'utf8');
   assert.equal(/catch\s*\{/.test(siameseSrc), false, 'siameseHandover.ts must not swallow errors in bare catch {}');
-  assert.match(siameseSrc, /console\.warn\('\[KuroCat\] CastHandover prepare failed:'/);
+  assert.match(siameseSrc, /console\.warn\('\[MoyuBox\] CastHandover prepare failed:'/);
 });
 
 test('#182 imageLoader: fetches via blob URL, infers webp MIME, and revokes immediately after decode()', async () => {

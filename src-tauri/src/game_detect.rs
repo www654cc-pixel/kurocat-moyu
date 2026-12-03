@@ -1,4 +1,4 @@
-//! Lightweight, anti-cheat-safe automatic game detector for KuroCat gaming headphones.
+//! Lightweight, anti-cheat-safe automatic game detector for MoyuBox gaming headphones.
 //!
 //! - Read-only foreground window/executable metadata query ONLY (never injects DLLs, never opens
 //!   game memory, uses `PROCESS_QUERY_LIMITED_INFORMATION` on Windows).
@@ -78,8 +78,7 @@ pub fn should_suggest_admin_elevation(
 /// Known non-game apps (browsers, video players, office, chat, IDEs, streaming tools) that must
 /// NEVER trigger gaming headphones even when playing fullscreen video or running hardware acceleration.
 const EXCLUDED_EXES: &[&str] = &[
-    "kurocat.exe",
-    "kuro-cat-pet.exe",
+    "moyubox.exe",
     "explorer.exe",
     "searchhost.exe",
     "shellexperiencehost.exe",
@@ -422,7 +421,7 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
         || bid.contains("obsproject")
         || bid.contains("videolan.vlc")
         || bid.contains("iina")
-        || bid.contains("kurocat")
+        || bid.contains("moyubox")
     {
         return None;
     }
@@ -863,7 +862,7 @@ pub fn classify_linux_foreground(
         return None;
     }
 
-    // 1) Never classify drawing apps, CAD/3D tools, browsers, terminals, IDEs, chat, video, or KuroCat as PC games
+    // 1) Never classify drawing apps, CAD/3D tools, browsers, terminals, IDEs, chat, video, or MoyuBox as PC games
     if classify_linux_drawing_app(wm_class, exe_path, cmdline).is_some()
         || classify_linux_heavy_gpu_app(wm_class, exe_path, cmdline)
     {
@@ -871,8 +870,7 @@ pub fn classify_linux_foreground(
     }
 
     const LINUX_EXCLUDED_MARKERS: &[&str] = &[
-        "kurocat",
-        "kuro-cat-pet",
+        "moyubox",
         "firefox",
         "chromium",
         "google-chrome",
