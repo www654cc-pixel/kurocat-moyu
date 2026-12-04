@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.1',
-  releaseDate: '2026-12-03',
+  version: '1.2.2',
+  releaseDate: '2026-12-04',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -145,9 +145,20 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.2',
+    date: '2026.12.04',
+    label: '最新版本',
+    items: [
+      '设置新增「自动检查更新」开关，默认关闭、不联网；手动或开启后检查时通过官网签名清单与 SHA-256 校验，下载后原地替换并自动重启，设置与摸鱼流水完整保留',
+      '桌面存钱罐新增奶油萌猪 / 樱花粉猪 / 招财猫罐 / 鎏金招财 / 赛博金库 5 款造型，咖啡杯新增奶油陶杯 / 冰美式 / 抹茶茶碗 / 猫耳萌杯 / 极客保温杯 5 款，设置与官网试玩均可即时切换',
+      '官网在线试玩支持切换咖啡杯与存钱罐款式，并同步「默认不联网、可选更新」的说明，明确只在检查更新时联网、不上传使用数据',
+      '新增更新清单生成与校验工具及回归测试，发布包附带 Ed25519 签名清单，更新链路可自动验证',
+    ],
+  },
+  {
     version: 'v1.2.1',
     date: '2026.12.03',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '官网新增「带薪摸鱼算薪引擎」专题介绍与实时互动算薪模拟器，透明展示日薪 / 时薪 / 秒薪公式、午休扣减、老板键隐蔽与 4 档小票段位',
       '官网首页实时预览小猫开放桌角存钱罐与冰拿铁互动摆件，支持直接点击切换摸鱼、查看并导出热敏小票，并与算薪模拟器实时联动',
