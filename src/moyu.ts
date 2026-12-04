@@ -244,6 +244,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       active: fishing,
       forcedIdle: fishing,
       sleepMask: fishing && snap.settings.propSleepMask,
+      sleepMaskStyle: snap.settings.sleepMaskStyle,
       coffeeCup: showCoffee,
       coffeeSteaming: fishing,
       coffeeCupStyle: snap.settings.coffeeCupStyle,

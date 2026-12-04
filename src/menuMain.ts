@@ -36,6 +36,7 @@ import {
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeSleepMaskStyle,
 } from './moyuVisualTypes';
 
 interface AppSettings {
@@ -367,6 +368,7 @@ const btnMoyuSaveScheduleEl = document.getElementById('btn-moyu-save-schedule') 
 const swMoyuHudEl = document.getElementById('sw-moyu-hud') as HTMLButtonElement | null;
 const moyuPiggyStyleRowEl = document.getElementById('moyu-piggy-style-row') as HTMLDivElement | null;
 const swMoyuMaskEl = document.getElementById('sw-moyu-mask') as HTMLButtonElement | null;
+const moyuMaskStyleRowEl = document.getElementById('moyu-mask-style-row') as HTMLDivElement | null;
 const swMoyuCoffeeEl = document.getElementById('sw-moyu-coffee') as HTMLButtonElement | null;
 const moyuCoffeeStyleRowEl = document.getElementById('moyu-coffee-style-row') as HTMLDivElement | null;
 const swMoyuCollarEl = document.getElementById('sw-moyu-collar') as HTMLButtonElement | null;
@@ -934,8 +936,10 @@ function renderMoyuUI(): void {
 
   const activePiggyStyle = normalizePiggyBankStyle(s.piggyBankStyle);
   const activeCoffeeStyle = normalizeCoffeeCupStyle(s.coffeeCupStyle);
+  const activeMaskStyle = normalizeSleepMaskStyle(s.sleepMaskStyle);
   moyuPiggyStyleRowEl?.classList.toggle('is-disabled', !s.hudVisible);
   moyuCoffeeStyleRowEl?.classList.toggle('is-disabled', !s.propCoffeeCup);
+  moyuMaskStyleRowEl?.classList.toggle('is-disabled', !s.propSleepMask);
   document.querySelectorAll<HTMLButtonElement>('[data-piggystyle]').forEach((btn) => {
     const active = btn.dataset.piggystyle === activePiggyStyle;
     btn.classList.toggle('active', active);
@@ -943,6 +947,11 @@ function renderMoyuUI(): void {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-coffeestyle]').forEach((btn) => {
     const active = btn.dataset.coffeestyle === activeCoffeeStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-maskstyle]').forEach((btn) => {
+    const active = btn.dataset.maskstyle === activeMaskStyle;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -2723,6 +2732,14 @@ async function bootstrap(): Promise<void> {
       e.stopPropagation();
       const style = normalizeCoffeeCupStyle(btn.dataset.coffeestyle);
       void patchMoyuSettings({ coffeeCupStyle: style, propCoffeeCup: true }, false);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-maskstyle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const style = normalizeSleepMaskStyle(btn.dataset.maskstyle);
+      void patchMoyuSettings({ sleepMaskStyle: style, propSleepMask: true }, false);
     });
   });
 

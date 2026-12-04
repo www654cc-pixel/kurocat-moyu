@@ -2631,6 +2631,22 @@ html.win7-ulw-mode .scheme-a-menu #render-mode-row {
   background: linear-gradient(135deg, #347478 0%, #14363a 100%);
 }
 
+.moyu-prop-swatch.mask-classic {
+  background: linear-gradient(135deg, #342f54 0%, #ebc46b 100%);
+}
+.moyu-prop-swatch.mask-sakura {
+  background: linear-gradient(135deg, #f9dce6 0%, #d98aa4 100%);
+}
+.moyu-prop-swatch.mask-cloud {
+  background: linear-gradient(135deg, #fff6e8 0%, #c9a06b 100%);
+}
+.moyu-prop-swatch.mask-frog {
+  background: linear-gradient(135deg, #86c96e 0%, #3f7c36 100%);
+}
+.moyu-prop-swatch.mask-cyber {
+  background: linear-gradient(135deg, #3fe3ff 0%, #b46bff 100%);
+}
+
 .moyu-reset-btn {
   margin-top: 6px;
   width: 100%;

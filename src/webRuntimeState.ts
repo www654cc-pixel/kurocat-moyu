@@ -11,6 +11,7 @@ import type {
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeSleepMaskStyle,
 } from './moyuVisualTypes';
 
 export interface WebAppSettings {
@@ -111,6 +112,7 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   hudVisible: true,
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
+  sleepMaskStyle: 'classic',
 };
 
 export const WEB_DEMO_MOYU_SETTINGS: MoyuSettings = {
@@ -245,6 +247,7 @@ export function normalizeMoyuSettings(
     hudVisible: Boolean(s.hudVisible),
     coffeeCupStyle: normalizeCoffeeCupStyle(s.coffeeCupStyle),
     piggyBankStyle: normalizePiggyBankStyle(s.piggyBankStyle),
+    sleepMaskStyle: normalizeSleepMaskStyle(s.sleepMaskStyle),
   };
 }
 

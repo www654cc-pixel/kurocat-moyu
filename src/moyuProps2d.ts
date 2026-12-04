@@ -9,6 +9,8 @@ import type {
 export interface MoyuCoffeeCup2DParams {
   x: number;
   y: number;
+  /** Optional tilt in radians (moyu sip skit). */
+  rotation?: number;
   scaleX: number;
   scaleY: number;
   hot: number;
@@ -61,6 +63,7 @@ export function paintMoyuCoffeeCup2D(
   const hot = Math.max(0, Math.min(1, p.hot));
   ctx.save();
   ctx.translate(p.x, p.y);
+  if (p.rotation) ctx.rotate(p.rotation);
   ctx.scale(p.scaleX, p.scaleY);
 
   switch (p.style) {

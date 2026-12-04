@@ -2,7 +2,7 @@ import badgeMasterUrl from './assets/moyu/badge-master.png';
 import badgePunctualUrl from './assets/moyu/badge-punctual.png';
 import badgeRollKingUrl from './assets/moyu/badge-roll-king.png';
 import badgeWellnessUrl from './assets/moyu/badge-wellness.png';
-import type { MoyuCoffeeCupStyle, MoyuPiggyBankStyle } from './moyuVisualTypes';
+import type { MoyuCoffeeCupStyle, MoyuPiggyBankStyle, MoyuSleepMaskStyle } from './moyuVisualTypes';
 
 export type MoyuMode = 'working' | 'fishing_manual' | 'fishing_auto';
 export type MoyuSalaryBasis = 'pre_tax' | 'post_tax';
@@ -31,6 +31,7 @@ export interface MoyuSettings {
   hudVisible: boolean;
   coffeeCupStyle: MoyuCoffeeCupStyle;
   piggyBankStyle: MoyuPiggyBankStyle;
+  sleepMaskStyle: MoyuSleepMaskStyle;
 }
 
 export interface MoyuSnapshot {
@@ -111,6 +112,7 @@ export const DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   hudVisible: true,
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
+  sleepMaskStyle: 'classic',
 };
 
 export function rankBadgeUrl(rankId: string): string {

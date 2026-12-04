@@ -38,13 +38,17 @@ import { paintMoyuCoffeeCup2D, paintMoyuPiggyBank2D } from './moyuProps2d';
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeSleepMaskStyle,
   type MoyuCoffeeCupStyle,
   type MoyuDeskPropId,
   type MoyuPiggyBankStyle,
   type MoyuPiggyDisplayState,
   type MoyuPropClientRects,
+  type MoyuSleepMaskStyle,
   type MoyuVisualOptions,
 } from './moyuVisualTypes';
+import { paintSleepMask2D } from './sleepMask2d';
+import { MoyuSkitDirector } from './moyuSkits';
 import {
   paintBlackCatButtonNoseAndSmile2D,
   paintEnamelAnger2D,
@@ -378,6 +382,17 @@ export class KuroCatEngine {
   private moyuWantCoffeeSteaming = false;
   private moyuCoffeeCupStyle: MoyuCoffeeCupStyle = 'classic';
   private moyuPiggyBankStyle: MoyuPiggyBankStyle = 'classic';
+  private moyuSleepMaskStyle: MoyuSleepMaskStyle = 'classic';
+  private moyuActive = false;
+  private readonly skitDirector = new MoyuSkitDirector(import.meta.env.DEV);
+  private skitPeek = 0;
+  private skitLook = 0;
+  private skitSip = 0;
+  private skitSipTilt = 0;
+  private skitSatisfy = 0;
+  private skitSuppressZzz = false;
+  private skitDream: string | null = null;
+  public onMoyuDream: ((text: string | null) => void) | null = null;
   private moyuPiggyState: MoyuPiggyDisplayState | null = null;
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
@@ -1389,7 +1404,11 @@ export class KuroCatEngine {
 
   public setMoyuVisualState(opts: MoyuVisualOptions): void {
     const active = Boolean(opts.active);
+    this.moyuActive = active;
     this.moyuWantSleepMask = active ? opts.sleepMask ?? true : (opts.sleepMask ?? false);
+    if (opts.sleepMaskStyle !== undefined) {
+      this.moyuSleepMaskStyle = normalizeSleepMaskStyle(opts.sleepMaskStyle);
+    }
     this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
     this.moyuWantCoffeeSteaming =
       opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
@@ -1411,6 +1430,17 @@ export class KuroCatEngine {
     }
 
     if (opts.instant && !active) {
+      this.skitDirector.reset();
+      this.skitPeek = 0;
+      this.skitLook = 0;
+      this.skitSip = 0;
+      this.skitSipTilt = 0;
+      this.skitSatisfy = 0;
+      this.skitSuppressZzz = false;
+      if (this.skitDream) {
+        this.skitDream = null;
+        this.onMoyuDream?.(null);
+      }
       this.sleepMaskAmt = 0;
       this.coffeeCupAmt = 0;
       this.coffeeSteamAmt = 0;
@@ -4243,6 +4273,21 @@ export class KuroCatEngine {
     this.sleepAmount += (wantSleep - this.sleepAmount) * (1 - Math.exp(-(wantSleep ? 1.5 : 6.5) * dt));
     if (this.sleepAmount < 0.002 && !wantSleep) this.sleepAmount = 0;
 
+    // Moyu skits: doze / mask-lift boss peek / coffee sip / dream mumbling
+    const skitActive =
+      isCatMode && this.moyuActive && !this.privacyMode && !this.isDragging && this.catBreed !== 'dafeiyu';
+    const skit = this.skitDirector.update(dt, skitActive);
+    this.skitPeek = skit.peek;
+    this.skitLook = skit.look;
+    this.skitSip = skit.sip;
+    this.skitSipTilt = skit.sipTilt;
+    this.skitSatisfy = skit.satisfy;
+    this.skitSuppressZzz = skit.suppressZzz;
+    if (skit.dream !== this.skitDream) {
+      this.skitDream = skit.dream;
+      this.onMoyuDream?.(skit.dream);
+    }
+
     // Phase-integrated breath & tail drift oscillators: varying frequency smoothly NEVER chirps or jitters after long uptime!
     const breathFreq = 2.1 - this.sleepAmount * 0.95;
     this.breathPhase = (this.breathPhase + dt * breathFreq) % (Math.PI * 2);
@@ -4876,7 +4921,7 @@ export class KuroCatEngine {
     }
 
     // Floating sleepy comic "Z" particles when asleep
-    if (isCatMode && this.sleepAmount > 0.68 && now >= this.nextZAt) {
+    if (isCatMode && this.sleepAmount > 0.68 && !this.skitSuppressZzz && now >= this.nextZAt) {
       this.nextZAt = now + 1350;
       const headPt = this.spinePoint(0.18, 0);
       this.fxParticles.push({
@@ -5809,8 +5854,18 @@ export class KuroCatEngine {
   private drawMoyuCoffeeCup2D(ctx: CanvasRenderingContext2D): void {
     const s = Math.max(0, Math.min(1, this.coffeeCupAmt));
     if (s <= 0.005) return;
-    const x = Math.max(26, this.mouseBaseX - 4);
-    const y = this.mouseBaseY - 46 + this.deskHopY - this.coffeeHoverAmt * 2.5;
+    const baseX = Math.max(26, this.mouseBaseX - 4);
+    const baseY = this.mouseBaseY - 46 + this.deskHopY - this.coffeeHoverAmt * 2.5;
+    let x = baseX;
+    let y = baseY;
+    if (this.skitSip > 0.001) {
+      // Raise the cup beside the left cheek (outside the head silhouette so the head never covers it)
+      const headPt = this.spinePoint(0.18, 0);
+      const mouthX = headPt.x + this.faceTurnX * 0.55 - 64;
+      const mouthY = headPt.y + 30;
+      x = baseX + (mouthX - baseX) * this.skitSip;
+      y = baseY + (mouthY - baseY) * this.skitSip;
+    }
     const hot = Math.max(0, Math.min(1, this.coffeeSteamAmt));
     const bounceY = Math.max(0.78, Math.min(1.24, 1 + this.coffeeBouncePos * 0.16));
     const bounceX = Math.max(0.85, Math.min(1.18, 1 - this.coffeeBouncePos * 0.10));
@@ -5818,6 +5873,7 @@ export class KuroCatEngine {
     paintMoyuCoffeeCup2D(ctx, {
       x,
       y,
+      rotation: this.skitSipTilt * 0.42,
       scaleX: s * hoverScale * bounceX,
       scaleY: s * hoverScale * bounceY,
       hot,
@@ -5850,11 +5906,11 @@ export class KuroCatEngine {
     });
   }
 
-  private drawMoyuSleepMask2D(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
+  private drawMoyuSleepMask2D(ctx: CanvasRenderingContext2D, cx: number, eyeY: number, headHalfW = 59): void {
     if (this.catBreed === 'dafeiyu' || this.sleepMaskAmt <= 0.005) return;
     const p = Math.max(0, Math.min(1, this.sleepMaskAmt));
     const eased = p * p * (3 - 2 * p);
-    const slideY = (1 - eased) * -18;
+    const slideY = (1 - eased) * -18 - this.skitPeek * 26;
     const sc = 0.88 + 0.12 * eased;
 
     ctx.save();
@@ -5862,72 +5918,7 @@ export class KuroCatEngine {
     ctx.scale(sc, sc);
     ctx.globalAlpha *= Math.min(1, eased * 1.25);
 
-    // Elastic side straps toward head temples
-    ctx.strokeStyle = '#1a1828';
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-40, 0);
-    ctx.lineTo(-49, 1);
-    ctx.moveTo(40, 0);
-    ctx.lineTo(49, 1);
-    ctx.stroke();
-
-    // Plush twilight-navy quilted pillow velvet mask body
-    ctx.beginPath();
-    ctx.moveTo(0, -12.5);
-    ctx.bezierCurveTo(18, -17.5, 42, -13, 42, 0.5);
-    ctx.bezierCurveTo(42, 13.5, 19, 16.5, 8.5, 9.5);
-    ctx.quadraticCurveTo(0, 5.5, -8.5, 9.5);
-    ctx.bezierCurveTo(-19, 16.5, -42, 13.5, -42, 0.5);
-    ctx.bezierCurveTo(-42, -13, -18, -17.5, 0, -12.5);
-    ctx.closePath();
-
-    const vGrad = ctx.createLinearGradient(0, -15, 0, 15);
-    vGrad.addColorStop(0.0, '#342f54');
-    vGrad.addColorStop(0.5, '#201c38');
-    vGrad.addColorStop(1.0, '#161326');
-    ctx.fillStyle = vGrad;
-    ctx.fill();
-
-    // Quilted pillow cushion highlights on left & right eye domes
-    for (const s of [-1, 1] as const) {
-      const puffGrad = ctx.createRadialGradient(s * 22, -4, 2, s * 22, 0, 14);
-      puffGrad.addColorStop(0.0, 'rgba(130, 122, 188, 0.28)');
-      puffGrad.addColorStop(1.0, 'rgba(130, 122, 188, 0.0)');
-      ctx.fillStyle = puffGrad;
-      ctx.beginPath();
-      ctx.ellipse(s * 22, 0, 15, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Brushed warm-gold border piping
-    ctx.strokeStyle = '#ebc46b';
-    ctx.lineWidth = 1.9;
-    ctx.stroke();
-
-    // Golden crescent moon emblem centered between sleeping curves
-    ctx.save();
-    ctx.fillStyle = '#f2cc70';
-    ctx.beginPath();
-    ctx.arc(0, -1.6, 3.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#241f3e';
-    ctx.beginPath();
-    ctx.arc(1.2, -2.0, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Embroidered golden sleeping curves (∪ ∪)
-    ctx.strokeStyle = '#f2cc70';
-    ctx.lineWidth = 2.1;
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1] as const) {
-      ctx.beginPath();
-      ctx.moveTo(side * 22 - 8.5, -1);
-      ctx.quadraticCurveTo(side * 22, 5.0, side * 22 + 8.5, -1);
-      ctx.stroke();
-    }
+    paintSleepMask2D(ctx, this.moyuSleepMaskStyle, headHalfW);
 
     ctx.restore();
   }
@@ -6767,7 +6758,7 @@ export class KuroCatEngine {
 
     // 6) Expressive eyes (lemon-chartreuse for Black Cat / luminous sapphire-blue for Ragdoll!)
     this.drawEyes(ctx, wShift, -1);
-    this.drawMoyuSleepMask2D(ctx, wShift, -1);
+    this.drawMoyuSleepMask2D(ctx, wShift, -1, 59);
     this.drawHeadphonesFront(ctx);
 
     ctx.restore(); // end head
@@ -7125,15 +7116,18 @@ export class KuroCatEngine {
     const yawnClose = Math.min(1, this.yawnAmount * 1.45);
     const stretchClose = Math.min(1, this.stretchAmount * 1.25);
     const groomClose = Math.min(0.85, this.groomAmount * 0.95);
+    const sleepForEyes = this.sleepAmount * (1 - this.skitPeek);
+    const dozeForEyes = this.dozeLidClose * (1 - this.skitPeek);
     const closedness = Math.max(
       blinkVal,
       this.squintAmount * 0.85,
       this.privacyClose,
-      this.sleepAmount,
-      this.dozeLidClose,
+      sleepForEyes,
+      dozeForEyes,
       yawnClose,
       stretchClose,
       groomClose,
+      this.skitSatisfy * 0.85,
     );
     const curious = Math.min(1, this.curiousAmount);
     const scruff = Math.min(1, this.scruffAmount);
@@ -7149,7 +7143,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.translate(ex, eyeY);
 
-      if (this.privacyClose > 0.45 || this.sleepAmount > 0.52) {
+      if (this.privacyClose > 0.45 || sleepForEyes > 0.52) {
         ctx.strokeStyle = isRagdoll ? '#212533' : '#d4f044';
         ctx.lineWidth = 2.9;
         ctx.lineCap = 'round';
@@ -7263,7 +7257,7 @@ export class KuroCatEngine {
           const maxTravelY = Math.max(2.2, openRy - pupilRy - 0.6);
           const crossEyeDir = idx === 0 ? 1 : -1;
           const gazeXEff =
-            this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye;
+            this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye + this.skitLook;
           const gazeYEff =
             this.eyeLookY * (1 - this.boopCrossEye) + 0.48 * this.boopCrossEye;
           const px = Math.max(-maxTravelX, Math.min(maxTravelX, gazeXEff * maxTravelX));
@@ -9931,7 +9925,12 @@ export class KuroCatEngine {
     }
 
     this.drawCustomEyes(ctx, s, wShift, -1 + contour.eyeOffsetY * 11.0);
-    this.drawMoyuSleepMask2D(ctx, wShift, -1 + contour.eyeOffsetY * 11.0);
+    this.drawMoyuSleepMask2D(
+      ctx,
+      wShift,
+      -1 + contour.eyeOffsetY * 11.0,
+      59 * contour.headWidth * (1 + contour.jawSquareness * 0.10) * (contour.faceShape === 'oval' ? 0.96 : 1.0),
+    );
     this.drawHeadphonesFront(ctx);
 
     ctx.restore();
@@ -9948,15 +9947,18 @@ export class KuroCatEngine {
     const yawnClose = Math.min(1, this.yawnAmount * 1.45);
     const stretchClose = Math.min(1, this.stretchAmount * 1.25);
     const groomClose = Math.min(0.85, this.groomAmount * 0.95);
+    const sleepForEyes = this.sleepAmount * (1 - this.skitPeek);
+    const dozeForEyes = this.dozeLidClose * (1 - this.skitPeek);
     const closedness = Math.max(
       blinkVal,
       this.squintAmount * 0.85,
       this.privacyClose,
-      this.sleepAmount,
-      this.dozeLidClose,
+      sleepForEyes,
+      dozeForEyes,
       yawnClose,
       stretchClose,
       groomClose,
+      this.skitSatisfy * 0.85,
     );
     const curious = Math.min(1, this.curiousAmount);
     const scruff = Math.min(1, this.scruffAmount);
@@ -9973,7 +9975,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.translate(eyeXs[idx], eyeY);
 
-      if (this.privacyClose > 0.45 || this.sleepAmount > 0.52) {
+      if (this.privacyClose > 0.45 || sleepForEyes > 0.52) {
         ctx.strokeStyle = s.squintColor;
         ctx.lineWidth = 2.9;
         ctx.lineCap = 'round';
@@ -10089,7 +10091,7 @@ export class KuroCatEngine {
           const maxTravelY = Math.max(1.8, openRy - pupilRy - 0.6);
           const crossEyeDir = idx === 0 ? 1 : -1;
           const gazeXEff =
-            this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye;
+            this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye + this.skitLook;
           const gazeYEff =
             this.eyeLookY * (1 - this.boopCrossEye) + 0.48 * this.boopCrossEye;
           const px = Math.max(-maxTravelX, Math.min(maxTravelX, gazeXEff * maxTravelX));

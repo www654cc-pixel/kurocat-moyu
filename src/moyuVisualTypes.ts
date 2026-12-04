@@ -18,6 +18,25 @@ export const MOYU_PIGGY_BANK_STYLES = [
 ] as const;
 export type MoyuPiggyBankStyle = (typeof MOYU_PIGGY_BANK_STYLES)[number];
 
+export const MOYU_SLEEP_MASK_STYLES = [
+  'classic',
+  'sakura',
+  'cloud',
+  'frog',
+  'cyber',
+] as const;
+export type MoyuSleepMaskStyle = (typeof MOYU_SLEEP_MASK_STYLES)[number];
+
+export function normalizeSleepMaskStyle(raw: unknown): MoyuSleepMaskStyle {
+  if (typeof raw === 'string') {
+    const key = raw.trim().toLowerCase();
+    for (const s of MOYU_SLEEP_MASK_STYLES) {
+      if (s === key) return s;
+    }
+  }
+  return 'classic';
+}
+
 export function normalizeCoffeeCupStyle(raw: unknown): MoyuCoffeeCupStyle {
   if (typeof raw === 'string') {
     const key = raw.trim().toLowerCase();
@@ -63,6 +82,8 @@ export interface MoyuVisualOptions {
   forcedIdle?: boolean;
   /** Whether to show the plush velvet sleep mask prop (defaults to `active`). */
   sleepMask?: boolean;
+  /** Selectable visual style for the sleep mask prop. */
+  sleepMaskStyle?: MoyuSleepMaskStyle;
   /** Whether to show the desk coffee cup prop (defaults to `active`). */
   coffeeCup?: boolean;
   /** Whether the desk coffee cup shows steaming hot latte art (defaults to `active`). */

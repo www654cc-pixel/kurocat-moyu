@@ -38,7 +38,7 @@ let bridgeInitialized = false;
 let webSettings: WebAppSettings = loadWebSettings();
 let moyuSettings: MoyuSettings = loadMoyuSettings();
 let moyuDays: Record<string, MoyuDayRecord> = loadMoyuDays();
-let moyuMode: MoyuMode = 'working';
+let moyuMode: MoyuMode = loadMoyuMode();
 let moyuBossConcealed = false;
 let moyuTickerStarted = false;
 let petVisible = true;
@@ -75,8 +75,27 @@ function saveWebSettings(next: WebAppSettings): void {
   writeStorageJson(SETTINGS_STORAGE_KEY, next);
 }
 
-function loadMoyuSettings(): MoyuSettings {
-  const saved = readStorageJson<Partial<MoyuSettings>>(MOYU_SETTINGS_STORAGE_KEY);
+const MOYU_MODE_STORAGE_KEY = 'kuro-moyu-mode';
+
+function loadMoyuMode(): MoyuMode {
+  try {
+    const v = localStorage.getItem(MOYU_MODE_STORAGE_KEY);
+    if (v === 'working' || v === 'fishing_manual' || v === 'fishing_auto') return v;
+  } catch {
+    // localStorage unavailable
+  }
+  return 'working';
+}
+
+function saveMoyuMode(): void {
+  try {
+    localStorage.setItem(MOYU_MODE_STORAGE_KEY, moyuMode);
+  } catch {
+    // localStorage unavailable
+  }
+}
+
+function loadMoyuSettings(): MoyuSettings {  const saved = readStorageJson<Partial<MoyuSettings>>(MOYU_SETTINGS_STORAGE_KEY);
   if (!saved || typeof saved !== 'object') {
     const seeded = { ...WEB_DEMO_MOYU_SETTINGS };
     writeStorageJson(MOYU_SETTINGS_STORAGE_KEY, seeded);
@@ -164,6 +183,7 @@ function ensureMoyuTicker(): void {
   moyuTickerStarted = true;
   window.setInterval(() => {
     if (moyuBossConcealed) return;
+    moyuMode = loadMoyuMode(); // re-read the shared source of truth every tick
     moyuSettings = loadMoyuSettings();
     moyuDays = loadMoyuDays();
     if (moyuSettings.annualSalaryCents <= 0) return;
@@ -237,6 +257,8 @@ function ensureWebBridgeInitialized(): void {
               incoming.mode === 'fishing_manual' ||
               incoming.mode === 'fishing_auto'
             ) {
+              // In-memory echo only: localStorage stays the single source of truth,
+              // so a freshly loaded (working) document can never clobber a running fishing session.
               moyuMode = incoming.mode;
             }
             if (typeof incoming.bossConcealed === 'boolean') {
@@ -565,6 +587,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       moyuDays = loadMoyuDays();
       moyuBossConcealed = false;
       moyuMode = moyuMode === 'working' ? 'fishing_manual' : 'working';
+      saveMoyuMode();
       const snap = currentMoyuSnapshot();
       emitWebEvent('kuro-moyu-state', snap);
       return snap as unknown as T;
@@ -576,6 +599,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       moyuBossConcealed = !moyuBossConcealed;
       if (moyuBossConcealed) {
         moyuMode = 'working';
+        saveMoyuMode();
       }
       emitWebEvent('kuro-moyu-boss', { concealed: moyuBossConcealed });
       const snap = currentMoyuSnapshot();
@@ -589,6 +613,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       moyuBossConcealed = Boolean(args?.concealed);
       if (moyuBossConcealed) {
         moyuMode = 'working';
+        saveMoyuMode();
       }
       emitWebEvent('kuro-moyu-boss', { concealed: moyuBossConcealed });
       const snap = currentMoyuSnapshot();

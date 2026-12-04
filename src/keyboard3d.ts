@@ -1817,6 +1817,19 @@ export class KeyboardAndMouse3D {
     this.coffeeCup.setState(scale, steamingAmt, hoverAmt, bounceOffset);
   }
 
+  /** Moyu skit: raise the cup toward the cat's mouth and tilt it for a sip. */
+  public setCoffeeCupSip(sip: number, tilt: number, mouthWorld: THREE.Vector3 | null): void {
+    const g = this.coffeeCup.group;
+    if (sip <= 0.001 || !mouthWorld) {
+      g.rotation.z = 0;
+      return; // home position is already restored by setCoffeeCupState each frame
+    }
+    this.deskGroup.updateWorldMatrix(true, false);
+    const local = this.deskGroup.worldToLocal(mouthWorld.clone());
+    g.position.copy(this.coffeeCupHome).lerp(local, sip);
+    g.rotation.z = -tilt * 0.55;
+  }
+
   public getCoffeeCupTopWorld(out: THREE.Vector3): THREE.Vector3 {
     return this.coffeeCup.getTopWorld(out);
   }

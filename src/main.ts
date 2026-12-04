@@ -1167,6 +1167,23 @@ function schedule2dDisposeIf3D(): void {
   }, IDLE_2D_DISPOSE_MS);
 }
 
+const moyuDreamBubbleEl = document.getElementById('moyu-dream-bubble');
+
+/** Dream-mumble speech bubble driven by the moyu skit director (2D & 3D). */
+function setMoyuDreamBubble(text: string | null): void {
+  if (!moyuDreamBubbleEl) return;
+  if (text) {
+    moyuDreamBubbleEl.textContent = `💤 ${text}`;
+    moyuDreamBubbleEl.classList.remove('hidden');
+    moyuDreamBubbleEl.classList.remove('show');
+    void moyuDreamBubbleEl.offsetWidth;
+    moyuDreamBubbleEl.classList.add('show');
+  } else {
+    moyuDreamBubbleEl.classList.remove('show');
+    moyuDreamBubbleEl.classList.add('hidden');
+  }
+}
+
 function ensureEngine2D(): Promise<KuroCatEngine | null> {
   if (engine) return Promise.resolve(engine);
   if (loading2dPromise) return loading2dPromise;
@@ -1179,6 +1196,7 @@ function ensureEngine2D(): Promise<KuroCatEngine | null> {
       };
       created.onInteractionSync = syncPetInteractionToLive;
       created.onTreatUpdate = (st) => handleTreatEngineUpdate('2d', st);
+      created.onMoyuDream = setMoyuDreamBubble;
       if (win7AfterRenderHook) {
         created.onAfterRender = win7AfterRenderHook;
       }
@@ -1334,6 +1352,7 @@ function activateRenderEngine(): void {
         };
         engine3d.onInteractionSync = syncPetInteractionToLive;
         engine3d.onTreatUpdate = (st) => handleTreatEngineUpdate('3d', st);
+        engine3d.onMoyuDream = setMoyuDreamBubble;
         activateRenderEngine();
       })
       .catch((err) => {

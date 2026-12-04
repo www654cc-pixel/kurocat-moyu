@@ -8,8 +8,10 @@ import {
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeSleepMaskStyle,
   type MoyuCoffeeCupStyle,
   type MoyuPiggyBankStyle,
+  type MoyuSleepMaskStyle,
 } from './moyuVisualTypes';
 import {
   CHANGELOG_RELEASES,
@@ -37,6 +39,9 @@ const stageCoffeeBtns = Array.from(
 );
 const stagePiggyBtns = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-stage-piggy]'),
+);
+const stageMaskBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-stage-mask]'),
 );
 
 const calcAnnualWanEl = document.getElementById('calc-annual-wan') as HTMLInputElement | null;
@@ -69,6 +74,7 @@ let collarOn = true;
 let slackingOn = false;
 let activeCoffeeStyle: MoyuCoffeeCupStyle = 'classic';
 let activePiggyStyle: MoyuPiggyBankStyle = 'classic';
+let activeMaskStyle: MoyuSleepMaskStyle = 'classic';
 
 const currentPackages: DownloadPackage[] = buildDefaultDownloadPackages();
 const currentVersion: string = SITE_RELEASE_CONFIG.version;
@@ -152,6 +158,11 @@ function syncToolbarVisuals(): void {
   }
   for (const btn of stagePiggyBtns) {
     const active = btn.dataset.stagePiggy === activePiggyStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  for (const btn of stageMaskBtns) {
+    const active = btn.dataset.stageMask === activeMaskStyle;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
@@ -353,6 +364,21 @@ function initShowcaseControls(): void {
     });
   }
 
+  for (const btn of stageMaskBtns) {
+    btn.addEventListener('click', () => {
+      const style = normalizeSleepMaskStyle(btn.dataset.stageMask);
+      activeMaskStyle = style;
+      syncToolbarVisuals();
+      void invoke<MoyuSnapshot>('update_moyu_settings', {
+        patch: { sleepMaskStyle: style, propSleepMask: true },
+      })
+        .then((snap) => {
+          if (snap) renderMoyuSnapshot(snap);
+        })
+        .catch(() => {});
+    });
+  }
+
   stageIframe?.addEventListener('load', () => {
     void syncShowcaseToPet(getCurrentShowcasePatch());
   });
@@ -368,6 +394,7 @@ function renderMoyuSnapshot(snap: MoyuSnapshot): void {
   slackingOn = Boolean(snap.isFishing);
   activeCoffeeStyle = normalizeCoffeeCupStyle(snap.settings?.coffeeCupStyle);
   activePiggyStyle = normalizePiggyBankStyle(snap.settings?.piggyBankStyle);
+  activeMaskStyle = normalizeSleepMaskStyle(snap.settings?.sleepMaskStyle);
   syncToolbarVisuals();
 
   if (stageMoyuPillEl) {

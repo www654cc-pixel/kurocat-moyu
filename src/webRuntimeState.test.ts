@@ -178,18 +178,23 @@ test('official website data exposes 7 cats, self-hosted downloads without GitHub
 test('normalizeMoyuSettings preserves valid prop styles and falls back to classic', () => {
   assert.equal(WEB_DEFAULT_MOYU_SETTINGS.coffeeCupStyle, 'classic');
   assert.equal(WEB_DEFAULT_MOYU_SETTINGS.piggyBankStyle, 'classic');
+  assert.equal(WEB_DEFAULT_MOYU_SETTINGS.sleepMaskStyle, 'classic');
 
   const custom = normalizeMoyuSettings({
     coffeeCupStyle: 'matcha',
     piggyBankStyle: 'cyber',
+    sleepMaskStyle: 'frog',
   });
   assert.equal(custom.coffeeCupStyle, 'matcha');
   assert.equal(custom.piggyBankStyle, 'cyber');
+  assert.equal(custom.sleepMaskStyle, 'frog');
 
   const fallback = normalizeMoyuSettings({
     coffeeCupStyle: 'not-a-cup' as never,
     piggyBankStyle: 'not-a-piggy' as never,
+    sleepMaskStyle: 'not-a-mask' as never,
   });
   assert.equal(fallback.coffeeCupStyle, 'classic');
   assert.equal(fallback.piggyBankStyle, 'classic');
+  assert.equal(fallback.sleepMaskStyle, 'classic');
 });

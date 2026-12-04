@@ -43,6 +43,17 @@ import type {
   MoyuVisualOptions,
 } from './moyuVisualTypes';
 import {
+  MOYU_SLEEP_MASK_STYLES,
+  normalizeSleepMaskStyle,
+  type MoyuSleepMaskStyle,
+} from './moyuVisualTypes';
+import {
+  buildSleepMaskBodyGeometry,
+  buildSleepMaskStyleGroup,
+  type SleepMask3DHost,
+} from './sleepMask3d';
+import { MoyuSkitDirector } from './moyuSkits';
+import {
   createStudioToyMaterial,
   STUDIO_KEY_DIR,
   STUDIO_TONEMAP_GLSL,
@@ -1463,6 +1474,18 @@ export class KuroCatEngine3D {
   private headsetOn = false;
   public onCameraBoundsChanged: (() => void) | null = null;
   private readonly sleepMaskGroup = new THREE.Group();
+  private readonly sleepMaskStyleGroups = new Map<MoyuSleepMaskStyle, THREE.Group>();
+  private moyuSleepMaskStyle: MoyuSleepMaskStyle = 'classic';
+  private moyuActive = false;
+  private readonly skitDirector = new MoyuSkitDirector(import.meta.env.DEV);
+  private skitPeek = 0;
+  private skitLook = 0;
+  private skitSip = 0;
+  private skitSipTilt = 0;
+  private skitSatisfy = 0;
+  private skitSuppressZzz = false;
+  private skitDream: string | null = null;
+  public onMoyuDream: ((text: string | null) => void) | null = null;
   private sleepMaskAmt = 0;
   private coffeeCupAmt = 0;
   private coffeeSteamAmt = 0;
@@ -3650,141 +3673,28 @@ export class KuroCatEngine3D {
   }
 
   private buildMoyuSleepMask(): void {
-    const velvetMat = this.registerToyMat({
-      color: '#26213d',
-      roughness: 0.80,
-      velvet: 0.68,
-      rimColor: '#a696e0',
-      rimStrength: 0.34,
-    });
-    const goldMat = this.registerToyMat({
-      color: '#ecc264',
-      metalness: 0.82,
-      roughness: 0.24,
-      clearcoat: 0.60,
-      rimColor: '#fff1bc',
-      rimStrength: 0.34,
-    });
-    const strapMat = this.registerToyMat({
-      color: '#1b192a',
-      roughness: 0.86,
-      velvet: 0.28,
-      rimColor: '#564c78',
-      rimStrength: 0.14,
-    });
-
-    const cols = 32;
-    const rows = 12;
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
-
-    const maskYCenter = (u: number): number => 0.114 + 0.01 * Math.cos(u * Math.PI * 0.5);
-    const maskHalfH = (u: number): number => {
-      const pinch = 0.098 - 0.032 * Math.exp(-u * u * 18.0);
-      return pinch * Math.pow(Math.max(0.0001, 1 - u * u), 0.36);
+    const surfaceZ = (x: number, y: number) => this.surfaceZ(x, y);
+    const bodyGeo = buildSleepMaskBodyGeometry(surfaceZ);
+    const host: SleepMask3DHost = {
+      surfaceZ,
+      registerToyMat: (opts) => this.registerToyMat(opts),
+      headRadiusAt: (y) => this.radiusAtY(HEAD_CY + y),
+      zScale: Z_SCALE,
     };
-
-    for (let r = 0; r <= rows; r++) {
-      const v = (r / rows) * 2 - 1;
-      for (let c = 0; c <= cols; c++) {
-        const u = (c / cols) * 2 - 1;
-        const x = u * 0.415;
-        const y = maskYCenter(u) + v * maskHalfH(u);
-        const pillow = 0.012 * (1 - u * u * 0.45) * (1 - v * v);
-        const quilt = 0.003 * Math.cos(u * Math.PI * 3.0) * (1 - v * v);
-        // Clear +0.052 above sculpted face surface so convex glass eye cabochons never poke through
-        const z = this.surfaceZ(x, y) + 0.052 + pillow + quilt;
-        positions.push(x, y, z);
-        uvs.push(c / cols, r / rows);
-      }
+    for (const style of MOYU_SLEEP_MASK_STYLES) {
+      const group = buildSleepMaskStyleGroup(style, bodyGeo, host);
+      group.visible = style === this.moyuSleepMaskStyle;
+      this.sleepMaskStyleGroups.set(style, group);
+      this.sleepMaskGroup.add(group);
     }
-    const stride = cols + 1;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i0 = r * stride + c;
-        const i1 = i0 + 1;
-        const i2 = i0 + stride;
-        const i3 = i2 + 1;
-        indices.push(i0, i1, i2, i1, i3, i2);
-      }
-    }
-
-    const maskGeo = new THREE.BufferGeometry();
-    maskGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    maskGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    maskGeo.setIndex(indices);
-    maskGeo.computeVertexNormals();
-
-    const maskMesh = new THREE.Mesh(maskGeo, velvetMat);
-    maskMesh.renderOrder = 22;
-    this.sleepMaskGroup.add(maskMesh);
-
-    // Top & bottom brushed-gold contour piping
-    for (const vSign of [-1, 1] as const) {
-      const rim = new TaperTube3D(30, 6, goldMat, 23);
-      rim.update(
-        (t, out) => {
-          const u = t * 2 - 1;
-          const x = u * 0.415;
-          const y = maskYCenter(u) + vSign * maskHalfH(u);
-          out.set(x, y, this.surfaceZ(x, y) + 0.053);
-        },
-        (t) => 0.0085 + 0.002 * Math.sin(t * Math.PI),
-      );
-      this.sleepMaskGroup.add(rim.mesh);
-    }
-
-    // Embroidered golden closed happy eyelashes on mask front
-    for (const side of [-1, 1] as const) {
-      const lash = new TaperTube3D(14, 6, goldMat, 24);
-      lash.update(
-        (t, out) => {
-          const x = side * 0.21 + mix(-0.088, 0.088, t);
-          const y = 0.11 - 0.026 * Math.sin(t * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.067);
-        },
-        (t) => 0.0065 + 0.0025 * Math.sin(t * Math.PI),
-      );
-      this.sleepMaskGroup.add(lash.mesh);
-    }
-
-    // Tiny brushed-gold crescent moon motif on nose bridge
-    const moonShape = new THREE.Shape();
-    moonShape.absarc(0, 0, 0.022, Math.PI * 0.28, Math.PI * 1.72, false);
-    moonShape.absarc(0.011, 0.002, 0.018, Math.PI * 1.65, Math.PI * 0.35, true);
-    moonShape.closePath();
-    const moonGeo = new THREE.ExtrudeGeometry(moonShape, {
-      depth: 0.005,
-      bevelEnabled: true,
-      bevelThickness: 0.002,
-      bevelSize: 0.002,
-      bevelSegments: 2,
-      curveSegments: 10,
-    });
-    const moonMesh = new THREE.Mesh(moonGeo, goldMat);
-    moonMesh.position.set(0, 0.126, this.surfaceZ(0, 0.126) + 0.064);
-    moonMesh.renderOrder = 25;
-    this.sleepMaskGroup.add(moonMesh);
-
-    // Elastic straps wrapping past temples around head sides
-    for (const side of [-1, 1] as const) {
-      const strap = new TaperTube3D(12, 6, strapMat, 21);
-      strap.update(
-        (t, out) => {
-          const ang = mix(0.95, 2.35, t);
-          const x = side * (0.405 + 0.115 * Math.sin(t * Math.PI * 0.72));
-          const y = 0.112 - 0.012 * t;
-          const z = mix(this.surfaceZ(side * 0.405, 0.112) + 0.048, -0.22, t * 0.92 + Math.cos(ang) * 0.04);
-          out.set(x, y, z);
-        },
-        () => 0.015,
-      );
-      this.sleepMaskGroup.add(strap.mesh);
-    }
-
     this.sleepMaskGroup.visible = false;
     this.headMount.add(this.sleepMaskGroup);
+  }
+
+  private applySleepMaskStyleVisibility(): void {
+    for (const [style, group] of this.sleepMaskStyleGroups) {
+      group.visible = style === this.moyuSleepMaskStyle;
+    }
   }
 
   private clearMoyuFxSprites(): void {
@@ -4439,8 +4349,16 @@ export class KuroCatEngine3D {
 
   public setMoyuVisualState(opts: MoyuVisualOptions): void {
     const active = Boolean(opts.active);
+    this.moyuActive = active;
     const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
     this.moyuWantSleepMask = active ? opts.sleepMask ?? true : (opts.sleepMask ?? false);
+    if (opts.sleepMaskStyle !== undefined) {
+      const next = normalizeSleepMaskStyle(opts.sleepMaskStyle);
+      if (next !== this.moyuSleepMaskStyle) {
+        this.moyuSleepMaskStyle = next;
+        this.applySleepMaskStyleVisibility();
+      }
+    }
     this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
     this.moyuWantCoffeeSteaming =
       opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
@@ -4462,6 +4380,17 @@ export class KuroCatEngine3D {
     }
 
     if (opts.instant && !active) {
+      this.skitDirector.reset();
+      this.skitPeek = 0;
+      this.skitLook = 0;
+      this.skitSip = 0;
+      this.skitSipTilt = 0;
+      this.skitSatisfy = 0;
+      this.skitSuppressZzz = false;
+      if (this.skitDream) {
+        this.skitDream = null;
+        this.onMoyuDream?.(null);
+      }
       this.sleepMaskAmt = 0;
       this.coffeeCupAmt = 0;
       this.coffeeSteamAmt = 0;
@@ -4679,8 +4608,8 @@ export class KuroCatEngine3D {
     if (this.sleepMaskAmt > 0.003 && !isDaFeiYu) {
       this.sleepMaskGroup.visible = true;
       const p = smoothstep(0, 1, clamp(this.sleepMaskAmt, 0, 1));
-      this.sleepMaskGroup.position.set(0, (1 - p) * 0.25, (1 - p) * 0.065);
-      this.sleepMaskGroup.rotation.x = -(1 - p) * 0.44;
+      this.sleepMaskGroup.position.set(0, (1 - p) * 0.25 + this.skitPeek * 0.30, (1 - p) * 0.065);
+      this.sleepMaskGroup.rotation.x = -(1 - p) * 0.44 - this.skitPeek * 0.55;
       const sc = mix(0.92, 1.0, p);
       this.sleepMaskGroup.scale.set(sc, sc, 1);
     } else {
@@ -4714,6 +4643,16 @@ export class KuroCatEngine3D {
     const compact = (this.canvas.parentElement?.clientWidth ?? 420) < 250;
 
     this.desk.setCoffeeCupState(this.coffeeCupAmt, this.coffeeSteamAmt, this.coffeeHoverAmt, coffeeBounce);
+    if (this.skitSip > 0.001) {
+      // Raise the cup toward the mouth for a blissful sip
+      this.headMount.updateWorldMatrix(true, false);
+      const mouthWorld = this.headMount.localToWorld(
+        this.tmpFxPos.set(-0.20, -0.14, this.surfaceZ(-0.20, -0.14) + 0.10),
+      );
+      this.desk.setCoffeeCupSip(this.skitSip, this.skitSipTilt, mouthWorld);
+    } else {
+      this.desk.setCoffeeCupSip(0, 0, null);
+    }
     this.desk.setPiggyBankState(
       this.piggyBankAmt,
       this.moyuPiggyState,
@@ -6972,6 +6911,21 @@ export class KuroCatEngine3D {
     this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep ? 1.5 : 6.5, dt);
     if (this.sleepAmt < 0.002 && !wantSleep) this.sleepAmt = 0;
 
+    // Moyu skits: doze / mask-lift boss peek / coffee sip / dream mumbling
+    const skitActive =
+      this.moyuActive && !this.privacyMode && !this.isDragging && this.currentSkin?.id !== 'dafeiyu';
+    const skit = this.skitDirector.update(dt, skitActive);
+    this.skitPeek = skit.peek;
+    this.skitLook = skit.look;
+    this.skitSip = skit.sip;
+    this.skitSipTilt = skit.sipTilt;
+    this.skitSatisfy = skit.satisfy;
+    this.skitSuppressZzz = skit.suppressZzz;
+    if (skit.dream !== this.skitDream) {
+      this.skitDream = skit.dream;
+      this.onMoyuDream?.(skit.dream);
+    }
+
     this.privacyClose += ((this.privacyMode ? 1 : 0) - this.privacyClose) * approach(14, dt);
 
     if (this.petting && t > this.petUntil) {
@@ -7689,19 +7643,20 @@ export class KuroCatEngine3D {
     if (act && act.kind === 'slowBlink') {
       blinkClose = Math.max(blinkClose, Math.sin(actU * Math.PI));
     }
-    const dozeClose = this.dozeLidClose;
+    const dozeClose = this.dozeLidClose * (1 - this.skitPeek);
     const yawnClose = Math.min(1, this.yawnAmt * 1.45);
     const stretchClose = Math.min(1, this.stretchAmt * 1.25);
     const groomClose = Math.min(0.85, this.groomAmt * 0.95);
 
     const forceOpenEye = boopActive || dizzy > 0.05;
-    const isSleepOrPrivacy = this.sleepAmt > 0.45 || this.privacyClose > 0.45;
+    const isSleepOrPrivacy = this.sleepAmt * (1 - this.skitPeek) > 0.45 || this.privacyClose > 0.45;
     const isHappyArc =
       !isSleepOrPrivacy &&
       !forceOpenEye &&
       (yawnClose > 0.48 ||
         stretchClose > 0.52 ||
         this.treatBlissAmt > 0.36 ||
+        this.skitSatisfy > 0.45 ||
         (this.chinAmt > 0.36 && blinkClose < 0.3));
     const isPetSquint = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && (this.squintAmt > 0.38 || groomClose > 0.48) && blinkClose < 0.3;
     const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.78;
@@ -7815,7 +7770,7 @@ export class KuroCatEngine3D {
         (e.mat.uniforms.uScale.value as THREE.Vector2).set(irisRx / this.eyePatchRx, irisRy / this.eyePatchRy);
         e.mat.uniforms.uTilt.value =
           e.s * -((0.06 + 0.06 * (typingActive ? 1 : 0)) * (1 - scruff * 0.8) + this.currentContour.eyeTilt);
-        (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(px / irisRx, py / irisRy);
+        (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(px / irisRx + this.skitLook * 0.38, py / irisRy);
         (e.mat.uniforms.uPupilRad.value as THREE.Vector2).set(pRx / irisRx, pRy / irisRy);
         e.mat.uniforms.uCross.value = dizzy > 0.2 ? 0 : Math.max(cross, this.tailGlanceAmt * 0.42, this.treatImpatientAmt * 0.62);
         e.mat.uniforms.uBlink.value = lidCurtain;
@@ -8371,7 +8326,7 @@ export class KuroCatEngine3D {
       }
     }
 
-    if (this.sleepAmt > 0.65 && t >= this.nextZ) {
+    if (this.sleepAmt > 0.65 && !this.skitSuppressZzz && t >= this.nextZ) {
       this.nextZ = t + 1.35;
       this.headMount.updateMatrixWorld(false);
       const zPos = this.tmpFxPos.set(0.46, 0.42, 0.16).applyMatrix4(this.headMount.matrixWorld);

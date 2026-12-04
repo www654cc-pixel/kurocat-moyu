@@ -581,6 +581,22 @@ button {
   background: linear-gradient(135deg, #273142 0%, #5df2d6 100%);
 }
 
+.stage-prop-dot.mask-classic {
+  background: linear-gradient(135deg, #342f54 0%, #ebc46b 100%);
+}
+.stage-prop-dot.mask-sakura {
+  background: linear-gradient(135deg, #f9dce6 0%, #d98aa4 100%);
+}
+.stage-prop-dot.mask-cloud {
+  background: linear-gradient(135deg, #fff6e8 0%, #c9a06b 100%);
+}
+.stage-prop-dot.mask-frog {
+  background: linear-gradient(135deg, #86c96e 0%, #3f7c36 100%);
+}
+.stage-prop-dot.mask-cyber {
+  background: linear-gradient(135deg, #3fe3ff 0%, #b46bff 100%);
+}
+
 .segmented-control {
   display: inline-flex;
   align-items: center;
