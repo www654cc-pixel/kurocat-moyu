@@ -1041,6 +1041,14 @@ function showWebglUnavailableNotice(): void {
   document.getElementById('webgl-unavailable')?.classList.remove('hidden');
 }
 
+// Defensive: a successfully rendering 3D engine must never show the unavailable notice
+// (init can transiently fail then recover; any successful activation hides it within 1s).
+window.setInterval(() => {
+  if (engine3d && active3d) {
+    document.getElementById('webgl-unavailable')?.classList.add('hidden');
+  }
+}, 1000);
+
 function activateRenderEngine(): void {
   cancelPending3dDispose();
 
@@ -1118,6 +1126,12 @@ function activateRenderEngine(): void {
         activateRenderEngine();
       })
       .catch((err) => {
+        if (engine3d) {
+          // Engine created fine but a later state sync threw: not a WebGL failure.
+          console.error('[MoyuBox-3D] post-init error:', err);
+          document.getElementById('webgl-unavailable')?.classList.add('hidden');
+          return;
+        }
         console.error('[MoyuBox-3D] WebGL unavailable:', err);
         webgl3dUnavailable = true;
         active3d = false;

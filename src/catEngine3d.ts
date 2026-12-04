@@ -4652,7 +4652,7 @@ export class KuroCatEngine3D {
       // Raise the cup toward the mouth for a blissful sip
       this.headMount.updateWorldMatrix(true, false);
       const mouthWorld = this.headMount.localToWorld(
-        this.tmpFxPos.set(-0.20, -0.14, this.surfaceZ(-0.20, -0.14) + 0.10),
+        this.tmpFxPos.set(-0.30, -0.16, this.surfaceZ(-0.30, -0.16) + 0.10),
       );
       this.desk.setCoffeeCupSip(this.skitSip, this.skitSipTilt, mouthWorld);
     } else {
@@ -8093,8 +8093,9 @@ export class KuroCatEngine3D {
       if (activeForSip) {
         // Sip skit: the left paw genuinely grips the cup and carries it to the mouth & back
         this.desk.getCoffeeCupTopWorld(this.tmpV1);
-        this.tmpV1.y -= 0.055;
-        this.tmpV1.x += 0.035;
+        this.tmpV1.y -= 0.075;
+        this.tmpV1.x += 0.055;
+        this.tmpV1.z += 0.02;
         paw.pos.lerp(this.tmpV1, approach(14, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
