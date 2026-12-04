@@ -221,6 +221,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -289,8 +291,12 @@ jobs:
           ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "mkdir -p '${VPS_WEB_ROOT}/downloads' '${VPS_WEB_ROOT}/downloads/.tmp' '${VPS_WEB_ROOT}/updates'"
 
           # Upload installers first so clients never see a manifest pointing to missing files
-          find release-artifacts -maxdepth 2 -type f \( -name 'MoyuBox-*-x64-setup.exe' -o -name 'MoyuBox-*-windows-x64.exe' -o -name 'MoyuBox-*-macos-universal.app.tar.gz' -o -name 'MoyuBox-*-macos-universal.dmg' \) -print0 | \
+          find release-artifacts -maxdepth 2 -type f \( -name 'MoyuBox-*-x64-setup.exe' -o -name 'MoyuBox-*-windows-x64.exe' -o -name 'MoyuBox-*-x64-portable.zip' -o -name 'MoyuBox-*-macos-universal.app.tar.gz' -o -name 'MoyuBox-*-macos-universal.dmg' \) -print0 | \
             xargs -0 -r -I{} rsync -avz --partial --temp-dir=.tmp -e "ssh ${SSH_OPTS}" "{}" "${VPS_USER}@${VPS_HOST}:${VPS_WEB_ROOT}/downloads/"
+
+          # Refresh the website's stable download filenames to point at this release
+          VER="${GITHUB_REF_NAME#v}"
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "cd '${VPS_WEB_ROOT}/downloads' && cp -f 'MoyuBox-${VER}-x64-setup.exe' MoyuBox-Windows-Setup.exe && cp -f 'MoyuBox-${VER}-x64-portable.zip' MoyuBox-Windows-Portable.zip && cp -f 'MoyuBox-${GITHUB_REF_NAME}-macos-universal.dmg' MoyuBox-macOS.dmg"
 
           # Atomically swap latest.json only after all binaries are in place
           scp -i ~/.ssh/id_deploy -P "${VPS_PORT}" -o StrictHostKeyChecking=yes \
