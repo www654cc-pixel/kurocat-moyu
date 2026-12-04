@@ -2031,7 +2031,7 @@ fn tool_definitions() -> Value {
                     "alwaysOnTop": { "type": "boolean" },
                     "yieldOnFullscreen": { "type": "boolean", "description": "Automatically yield behind fullscreen videos and games while keeping always-on-top over normal and maximized windows (default: false)." },
                     "clickThroughLocked": { "type": "boolean" },
-                    "eyeGazeMode": { "type": "string", "enum": ["screen", "window"], "description": "Eye tracking reference: 'screen' (screen-center basis to avoid corner eye-rolling, default) or 'window' (classic pet-window-relative tracking)." },
+                    "eyeGazeMode": { "type": "string", "enum": ["window", "screen"], "description": "Eye tracking reference: 'window' (tracks actual physical cursor position relative to the pet's real location on screen, default) or 'screen' (screen-center basis)." },
                     "fpsCap": { "type": "integer", "enum": [0, 30, 60], "description": "Frame rate cap: 0 (auto 60), 30 (eco), or 60." },
                     "language": { "type": "string", "enum": ["auto", "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR", "es-ES", "pt-BR", "ru-RU", "de-DE"] },
                     "liveCaptureEnabled": { "type": "boolean", "description": "Enable/open the borderless chroma-key capture window ('MoyuBox Live') for Live Companion Window Capture." },
@@ -2370,6 +2370,7 @@ fn execute_tool(
             }
             if let Some(gm) = args.get("eyeGazeMode").and_then(|v| v.as_str()) {
                 s.eye_gaze_mode = crate::config::normalize_eye_gaze_mode(gm);
+                s.eye_gaze_mode_v2 = true;
             }
             if let Some(cap) = args.get("fpsCap").and_then(|v| v.as_u64()) {
                 s.fps_cap = crate::config::normalize_fps_cap(cap as u16);

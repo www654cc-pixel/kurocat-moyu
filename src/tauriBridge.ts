@@ -67,6 +67,15 @@ function writeStorageJson(key: string, value: unknown): void {
 function loadWebSettings(): WebAppSettings {
   const defaults = createDefaultWebSettings(isMacPlatform());
   const saved = readStorageJson<Partial<WebAppSettings>>(SETTINGS_STORAGE_KEY);
+  if (saved && saved.eyeGazeModeV2 !== true) {
+    const migrated = mergeWebSettings(defaults, {
+      ...saved,
+      eyeGazeMode: 'window',
+      eyeGazeModeV2: true,
+    });
+    writeStorageJson(SETTINGS_STORAGE_KEY, migrated);
+    return migrated;
+  }
   return mergeWebSettings(defaults, saved);
 }
 

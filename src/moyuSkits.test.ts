@@ -1,21 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MoyuSkitDirector, type MoyuSkitFrame, type MoyuSkitId } from './moyuSkits';
+import {
+  MoyuSkitDirector,
+  computeSipLiftArc,
+  getCoffeeCupSipProfile,
+  type MoyuSkitFrame,
+  type MoyuSkitId,
+} from './moyuSkits';
+import { MOYU_COFFEE_CUP_STYLES } from './moyuVisualTypes';
 
 const LINES = ['A', 'B', 'C', 'D'] as const;
 const STEP = 1 / 30;
 
-function untilId(d: MoyuSkitDirector, id: MoyuSkitId, maxSec = 25): MoyuSkitFrame {
+function untilId(
+  d: MoyuSkitDirector,
+  id: MoyuSkitId,
+  maxSec = 25,
+  allowSip = true,
+): MoyuSkitFrame {
   for (let t = 0; t < maxSec; t += STEP) {
-    const f = d.update(STEP, true);
+    const f = d.update(STEP, true, { allowSip });
     if (f.id === id) return f;
   }
   throw new Error(`skit ${id} never started within ${maxSec}s`);
 }
 
-function advance(d: MoyuSkitDirector, seconds: number): MoyuSkitFrame {
+function advance(d: MoyuSkitDirector, seconds: number, allowSip = true): MoyuSkitFrame {
   let f: MoyuSkitFrame | null = null;
-  for (let t = 0; t < seconds; t += STEP) f = d.update(STEP, true);
+  for (let t = 0; t < seconds; t += STEP) f = d.update(STEP, true, { allowSip });
   return f!;
 }
 
@@ -25,6 +37,7 @@ test('inactive director stays at doze with zeroed parameters', () => {
   assert.equal(f.id, 'doze');
   assert.equal(f.peek, 0);
   assert.equal(f.sip, 0);
+  assert.equal(f.sipGrip, 0);
   assert.equal(f.dream, null);
   assert.equal(f.suppressZzz, false);
 });
@@ -47,17 +60,51 @@ test('deterministic cycle: doze → peek (scan left/right) → sip → no immedi
     assert.equal(f.id, 'peek');
     assert.ok(f.look > 0.5, `look=${f.look}`);
     // Sip next (never the same skit twice in a row)
-    untilId(d, 'sip');
-    f = advance(d, 2.6);
+    const sipStart = untilId(d, 'sip');
+    assert.ok(sipStart.sipGrip >= sipStart.sip);
+    // Early reach: paw reaches cup before cup leaves coaster
+    const fReach = advance(d, 0.45);
+    assert.equal(fReach.id, 'sip');
+    assert.ok(fReach.sipGrip > 0.45 && fReach.sip < 0.05, `sipGrip=${fReach.sipGrip}, sip=${fReach.sip}`);
+    // Mid sip: full lift & tilt
+    f = advance(d, 2.2);
     assert.equal(f.id, 'sip');
     assert.ok(f.sip > 0.9, `sip=${f.sip}`);
+    assert.ok(f.sipGrip > 0.99, `sipGrip=${f.sipGrip}`);
     assert.ok(f.sipTilt > 0.9, `sipTilt=${f.sipTilt}`);
     assert.ok(f.satisfy > 0.8, `satisfy=${f.satisfy}`);
     assert.equal(f.suppressZzz, true);
     // Sip ends cleanly: cup back on the desk
     f = untilId(d, 'peek'); // rng 0 → peek again after sip
     assert.equal(f.sip, 0);
+    assert.equal(f.sipGrip, 0);
     assert.equal(f.sipTilt, 0);
+  } finally {
+    Math.random = orig;
+  }
+});
+
+test('allowSip: false excludes sip skit and aborts sip cleanly if disabled', () => {
+  const orig = Math.random;
+  Math.random = () => 0.45; // normally picks middle item ('sip')
+  try {
+    const d = new MoyuSkitDirector(true, LINES);
+    const seen = new Set<MoyuSkitId>();
+    for (let t = 0; t < 30; t += STEP) {
+      const f = d.update(STEP, true, { allowSip: false });
+      seen.add(f.id);
+    }
+    assert.equal(seen.has('sip'), false);
+    assert.ok(seen.has('peek') || seen.has('dream'));
+
+    // Also cancels active sip cleanly if cup is hidden mid-skit
+    d.reset();
+    untilId(d, 'sip', 25, true);
+    advance(d, 1.5, true);
+    const aborted = d.update(STEP, true, { allowSip: false });
+    assert.equal(aborted.id, 'doze');
+    assert.equal(aborted.sip, 0);
+    assert.equal(aborted.sipGrip, 0);
   } finally {
     Math.random = orig;
   }
@@ -94,3 +141,24 @@ test('deactivating mid-skit resets immediately', () => {
     Math.random = orig;
   }
 });
+
+test('all 5 cup styles keep left-paw grip outside vessel body with outward normal and valid lift arc', () => {
+  for (const style of MOYU_COFFEE_CUP_STYLES) {
+    const p = getCoffeeCupSipProfile(style);
+    const radialDist = Math.hypot(p.gripLocal[0], p.gripLocal[2]);
+    // Grip surface must stay on or outside vessel cylinder (with paw pad offset pushing further outward)
+    assert.ok(
+      radialDist >= p.vesselRadius - 0.004,
+      `${style} grip radial ${radialDist.toFixed(3)} clips inside vesselRadius ${p.vesselRadius}`,
+    );
+    assert.ok(p.gripLocal[0] < 0, `${style} left-paw grip should sit on -X side`);
+    assert.ok(p.gripNormal[0] < -0.5, `${style} grip normal should point outward -X`);
+    const nLen = Math.hypot(p.gripNormal[0], p.gripNormal[1], p.gripNormal[2]);
+    assert.ok(Math.abs(nLen - 1) < 0.01, `${style} gripNormal length=${nLen}`);
+    assert.ok(p.drinkLocal[1] > 0.18, `${style} drink rim height too low`);
+  }
+  assert.equal(computeSipLiftArc(0), 0);
+  assert.ok(computeSipLiftArc(0.5) > 0.08);
+  assert.ok(computeSipLiftArc(1) < 1e-6);
+});
+

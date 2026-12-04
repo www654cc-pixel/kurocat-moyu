@@ -49,8 +49,9 @@ import {
 } from './moyuVisualTypes';
 import {
   buildSleepMaskBodyGeometry,
-  buildSleepMaskStyleGroup,
+  buildSleepMaskStyleRig,
   type SleepMask3DHost,
+  type SleepMaskStyleRig,
 } from './sleepMask3d';
 import { MoyuSkitDirector } from './moyuSkits';
 import {
@@ -61,6 +62,7 @@ import {
   type StudioToyMaterialOptions,
 } from './designerMaterials3d';
 import { compute3DCameraDistance, computeNativeWindowScale } from './cat3dMath';
+import { computeEyeGaze } from './eyeGaze';
 import {
   AnimDirector3D,
   anticipatePop,
@@ -1475,12 +1477,15 @@ export class KuroCatEngine3D {
   public onCameraBoundsChanged: (() => void) | null = null;
   private readonly sleepMaskGroup = new THREE.Group();
   private readonly sleepMaskStyleGroups = new Map<MoyuSleepMaskStyle, THREE.Group>();
+  private readonly sleepMaskStyleRigs = new Map<MoyuSleepMaskStyle, SleepMaskStyleRig>();
+  private sleepMaskBodyGeo: THREE.BufferGeometry | null = null;
   private moyuSleepMaskStyle: MoyuSleepMaskStyle = 'classic';
   private moyuActive = false;
   private readonly skitDirector = new MoyuSkitDirector(import.meta.env.DEV);
   private skitPeek = 0;
   private skitLook = 0;
   private skitSip = 0;
+  private skitSipGrip = 0;
   private skitSipActive = false;
   private skitSipTilt = 0;
   private skitSatisfy = 0;
@@ -1507,6 +1512,11 @@ export class KuroCatEngine3D {
   private nextMoyuSteamAt = 0;
   private readonly tmpCoffeeTop = new THREE.Vector3();
   private readonly tmpPiggySlot = new THREE.Vector3();
+  private readonly tmpSipPawTarget = new THREE.Vector3();
+  private readonly tmpSipNormal = new THREE.Vector3();
+  private readonly tmpSipWristDir = new THREE.Vector3();
+  private readonly tmpSipWristEnd = new THREE.Vector3();
+  private lastMoyuSkitDatasetKey = '';
   private readonly moyuFxList: MoyuFx3D[] = [];
   private userNameTagConfig: CatNameTagConfig;
   private readonly collarGroup = new THREE.Group();
@@ -1759,7 +1769,7 @@ export class KuroCatEngine3D {
   private lastMouseNX = 0.5;
   private lastMouseNY = 0.5;
   private hasGlobalScreenCursor = false;
-  private eyeGazeMode: 'screen' | 'window' = 'screen';
+  private eyeGazeMode: 'screen' | 'window' = 'window';
   private cursorOverCat = false;
   private lastCursorRelX = 0.49;
   private lastCursorRelY = 0.37;
@@ -3448,6 +3458,21 @@ export class KuroCatEngine3D {
     this.eyebrowMesh.geometry = this.buildEyebrowsGeometry(contour);
     oldBrows.dispose();
     this.eyebrowMesh.visible = contour.eyebrowStyle !== 'none';
+
+    if (this.sleepMaskStyleRigs.size > 0) {
+      const nextMaskBodyGeo = buildSleepMaskBodyGeometry(
+        (x, y) => this.surfaceZ(x, y),
+        contour.eyeOffsetY,
+        contour.eyeSpacing,
+      );
+      const oldMaskBodyGeo = this.sleepMaskBodyGeo;
+      this.sleepMaskBodyGeo = nextMaskBodyGeo;
+      const maskHost = this.buildSleepMaskHost(contour);
+      for (const rig of this.sleepMaskStyleRigs.values()) {
+        rig.updateContour(nextMaskBodyGeo, maskHost);
+      }
+      oldMaskBodyGeo?.dispose();
+    }
   }
 
   /** Mathematically exact Z depth on the sculpted front face at headMount-local (x, y). */
@@ -3643,7 +3668,7 @@ export class KuroCatEngine3D {
   }
 
   public setEyeGazeMode(mode: 'screen' | 'window'): void {
-    const next = mode === 'window' ? 'window' : 'screen';
+    const next = mode === 'screen' ? 'screen' : 'window';
     if (this.eyeGazeMode !== next) {
       this.eyeGazeMode = next;
       this.cursorActiveAt = this.elapsed;
@@ -3673,20 +3698,31 @@ export class KuroCatEngine3D {
     }
   }
 
-  private buildMoyuSleepMask(): void {
-    const surfaceZ = (x: number, y: number) => this.surfaceZ(x, y);
-    const bodyGeo = buildSleepMaskBodyGeometry(surfaceZ);
-    const host: SleepMask3DHost = {
-      surfaceZ,
+  private buildSleepMaskHost(contour = this.currentContour): SleepMask3DHost {
+    return {
+      surfaceZ: (x, y) => this.surfaceZ(x, y),
       registerToyMat: (opts) => this.registerToyMat(opts),
-      headRadiusAt: (y) => this.radiusAtY(HEAD_CY + y),
+      headRadiusAt: (y) => this.radiusAtY(HEAD_CY + y) * (1 + contour.jawSquareness * 0.04),
       zScale: Z_SCALE,
+      eyeOffsetY: contour.eyeOffsetY,
+      eyeSpacing: contour.eyeSpacing,
     };
+  }
+
+  private buildMoyuSleepMask(): void {
+    const host = this.buildSleepMaskHost();
+    const bodyGeo = buildSleepMaskBodyGeometry(
+      host.surfaceZ,
+      host.eyeOffsetY ?? 0,
+      host.eyeSpacing ?? 1,
+    );
+    this.sleepMaskBodyGeo = bodyGeo;
     for (const style of MOYU_SLEEP_MASK_STYLES) {
-      const group = buildSleepMaskStyleGroup(style, bodyGeo, host);
-      group.visible = style === this.moyuSleepMaskStyle;
-      this.sleepMaskStyleGroups.set(style, group);
-      this.sleepMaskGroup.add(group);
+      const rig = buildSleepMaskStyleRig(style, bodyGeo, host);
+      rig.group.visible = style === this.moyuSleepMaskStyle;
+      this.sleepMaskStyleGroups.set(style, rig.group);
+      this.sleepMaskStyleRigs.set(style, rig);
+      this.sleepMaskGroup.add(rig.group);
     }
     this.sleepMaskGroup.visible = false;
     this.headMount.add(this.sleepMaskGroup);
@@ -3792,6 +3828,9 @@ export class KuroCatEngine3D {
       Math.abs(this.sPiggyBounce.v) > 0.02 ||
       Math.abs(this.sCoffeeBounce.x) > 0.01 ||
       Math.abs(this.sCoffeeBounce.v) > 0.02 ||
+      this.skitSipActive ||
+      this.skitSipGrip > 0.005 ||
+      this.skitPeek > 0.005 ||
       this.moyuFxList.length > 0;
     const headsetSettling =
       moyuPropSettling ||
@@ -4613,12 +4652,19 @@ export class KuroCatEngine3D {
     if (this.sleepMaskAmt > 0.003 && !isDaFeiYu) {
       this.sleepMaskGroup.visible = true;
       const p = smoothstep(0, 1, clamp(this.sleepMaskAmt, 0, 1));
-      this.sleepMaskGroup.position.set(0, (1 - p) * 0.25 + this.skitPeek * 0.30, (1 - p) * 0.065);
-      this.sleepMaskGroup.rotation.x = -(1 - p) * 0.44 - this.skitPeek * 0.55;
-      const sc = mix(0.92, 1.0, p);
+      const drop = 1 - p;
+      // Slide onto brow smoothly on entry and rest flush against the forehead (instead of floating overhead) on peek
+      this.sleepMaskGroup.position.set(
+        0,
+        drop * 0.16 + this.skitPeek * 0.13,
+        drop * 0.045 - this.skitPeek * 0.095,
+      );
+      this.sleepMaskGroup.rotation.x = -drop * 0.28 - this.skitPeek * 0.22;
+      const sc = mix(0.94, 1.0, p);
       this.sleepMaskGroup.scale.set(sc, sc, 1);
     } else {
       this.sleepMaskGroup.visible = false;
+      this.sleepMaskGroup.position.set(0, 0, 0);
       this.sleepMaskGroup.rotation.x = 0;
     }
 
@@ -4649,10 +4695,14 @@ export class KuroCatEngine3D {
 
     this.desk.setCoffeeCupState(this.coffeeCupAmt, this.coffeeSteamAmt, this.coffeeHoverAmt, coffeeBounce);
     if (this.skitSip > 0.001) {
-      // Raise the cup toward the mouth for a blissful sip
+      // Align the cup's style-specific drinking rim/straw tip cleanly at the lips while the head tilts back to sip
       this.headMount.updateWorldMatrix(true, false);
+      const mouthLocalY = -0.074 - this.currentContour.mouthOffsetY * 0.048;
+      const chubbyExtraZ = Math.max(0, this.currentContour.bodyChubbiness - 1) * 0.11;
+      const tagExtraZ = this.nameTag3d.isCollarTagActive() ? 0.042 : 0;
+      const mouthLocalZ = this.surfaceZ(0, mouthLocalY) + 0.094 + chubbyExtraZ + tagExtraZ * 0.45;
       const mouthWorld = this.headMount.localToWorld(
-        this.tmpFxPos.set(-0.30, -0.16, this.surfaceZ(-0.30, -0.16) + 0.10),
+        this.tmpFxPos.set(-0.022, mouthLocalY, mouthLocalZ),
       );
       this.desk.setCoffeeCupSip(this.skitSip, this.skitSipTilt, mouthWorld);
     } else {
@@ -4672,7 +4722,12 @@ export class KuroCatEngine3D {
       this.onCameraBoundsChanged?.();
     }
 
-    if (this.coffeeCupAmt > 0.72 && this.coffeeSteamAmt > 0.55 && t >= this.nextMoyuSteamAt) {
+    if (
+      this.coffeeCupAmt > 0.72 &&
+      this.coffeeSteamAmt > 0.55 &&
+      this.skitSip < 0.22 &&
+      t >= this.nextMoyuSteamAt
+    ) {
       this.nextMoyuSteamAt = t + 0.85 + Math.random() * 0.55;
       this.desk.getCoffeeCupTopWorld(this.tmpCoffeeTop);
       this.spawnMoyuFx(
@@ -5825,7 +5880,9 @@ export class KuroCatEngine3D {
     if (delta > 0.0015) {
       this.cursorNdc.set(clamp(relX * 2 - 1, -1.6, 1.6), clamp(1 - relY * 2, -1.4, 1.4));
       this.cursorActiveAt = this.elapsed;
-      this.wakeRendering();
+      if (!(this.asleep && this.sleepAmt > 0.92 && !overCat)) {
+        this.wakeRendering();
+      }
     }
     if (
       overCat &&
@@ -6919,14 +6976,24 @@ export class KuroCatEngine3D {
     // Moyu skits: doze / mask-lift boss peek / coffee sip / dream mumbling
     const skitActive =
       this.moyuActive && !this.privacyMode && !this.isDragging && this.currentSkin?.id !== 'dafeiyu';
-    const skit = this.skitDirector.update(dt, skitActive);
+    const canSipCoffee =
+      this.moyuWantCoffeeCup && this.coffeeCupAmt > 0.75 && this.desk.isCoffeeCupVisible();
+    const skit = this.skitDirector.update(dt, skitActive, { allowSip: canSipCoffee });
     this.skitPeek = skit.peek;
     this.skitLook = skit.look;
     this.skitSip = skit.sip;
+    this.skitSipGrip = skit.sipGrip;
     this.skitSipActive = skit.id === 'sip';
     this.skitSipTilt = skit.sipTilt;
     this.skitSatisfy = skit.satisfy;
     this.skitSuppressZzz = skit.suppressZzz;
+    const skitDsKey = `${skit.id}|${this.skitSip >= 0.92 ? 1 : 0}|${this.skitSipTilt >= 0.85 ? 1 : 0}|${this.skitPeek >= 0.85 ? 1 : 0}`;
+    if (skitDsKey !== this.lastMoyuSkitDatasetKey) {
+      this.lastMoyuSkitDatasetKey = skitDsKey;
+      this.canvas.dataset.moyuSkit = skit.id;
+      this.canvas.dataset.moyuSipPeak = this.skitSip >= 0.92 && this.skitSipTilt >= 0.85 ? '1' : '0';
+      this.canvas.dataset.moyuPeekPeak = this.skitPeek >= 0.85 ? '1' : '0';
+    }
     if (skit.dream !== this.skitDream) {
       this.skitDream = skit.dream;
       this.onMoyuDream?.(skit.dream);
@@ -7202,6 +7269,8 @@ export class KuroCatEngine3D {
       targetShift = 0.08 * this.tailTap.reach;
     } else if (this.kneadAmt > 0.05) {
       targetShift = Math.sin(this.kneadPhase) * 0.06 * this.kneadAmt;
+    } else if (this.asleep && this.skitSip > 0.01) {
+      targetShift = -0.08 * this.skitSip;
     }
 
     const targetHunch = scruff > 0.1
@@ -7212,12 +7281,16 @@ export class KuroCatEngine3D {
           ? 0.08 + 0.07 * this.excite
           : typingActive
             ? 0.09 + 0.08 * this.excite
-            : curious * 0.07 + this.stretchAmt * 0.16 + this.kneadAmt * 0.06 + (petActive ? -0.05 : 0);
+            : curious * 0.07 +
+              this.stretchAmt * 0.16 +
+              this.kneadAmt * 0.06 +
+              (this.asleep ? 0.045 * this.skitSip : 0) +
+              (petActive ? -0.05 : 0);
     const moyuActive = Boolean(this.moyuForcedIdle || this.moyuWantSleepMask || this.sleepMaskAmt > 0.1);
     const breath = this.director.sampleBreath(dt, this.sleepAmt, this.excite, moyuActive);
     const stretchPrepSquash = act && act.kind === 'stretch' && actU < 0.18 ? 0.07 * easeInOutCubic(actU / 0.18) : 0;
     const targetSquash =
-      (this.sleepAmt * 0.20 +
+      (this.sleepAmt * (0.20 - 0.09 * this.skitSip) +
         (petActive ? 0.06 : 0) +
         this.dozeNod * 0.07 -
         curious * 0.04 -
@@ -7294,29 +7367,33 @@ export class KuroCatEngine3D {
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14;
     }
 
-    // 5) Head pose & silky eye tracking (eye-centered radial vector in 'window' mode so tiny
-    //    scaled cats point accurately toward faraway cursors without pinning to a 45° corner,
-    //    and per-monitor screen-center basis in 'screen' mode with smooth local eye-contact blend!)
-    const eyeDx = (this.lastCursorRelX - 0.49) * 2;
-    const eyeDy = (0.37 - this.lastCursorRelY) * 2;
-    const eyeDist = Math.hypot(eyeDx, eyeDy);
-    const radialScale = eyeDist > 1e-4 ? Math.tanh(eyeDist * 1.15) / eyeDist : 0;
-    const localGx = eyeDx * radialScale;
-    const localGy = eyeDy * radialScale;
-    let gx = localGx;
-    let gy = localGy;
-    if (this.eyeGazeMode === 'screen' && this.hasGlobalScreenCursor && !this.embedded) {
-      const screenDx = clamp((this.lastMouseNX - 0.5) * 2, -1, 1);
-      // 3D gaze +Y is UP, whereas lastMouseNY is Y-down (0 = top edge, 1 = bottom edge)
-      const screenDyUp = clamp((0.5 - this.lastMouseNY) * 2, -1, 1);
-      const screenGx = Math.tanh(screenDx * 1.15);
-      // Keep upward gaze gentle so working near the top of the screen never looks like rolling eyes back
-      const screenGy = Math.tanh(screenDyUp * (screenDyUp > 0 ? 0.82 : 1.05));
-      const localDist = Math.hypot(this.lastCursorRelX - 0.49, this.lastCursorRelY - 0.37);
-      const localBlend = this.cursorOverCat ? 1 : 1 - smoothstep(0.38, 0.82, localDist);
-      gx = mix(screenGx, localGx, localBlend);
-      gy = mix(screenGy, localGy, localBlend);
-    }
+    // 5) Head pose & silky eye tracking: project the cat's actual eye midpoint in canvas space
+    //    so gaze always tracks the true physical cursor direction from wherever the pet sits on screen!
+    this.catRoot.updateMatrixWorld(false);
+    this.camera.updateMatrixWorld(false);
+    const eyeWorldMid = this.tmpV1
+      .set(0, HEAD_CY + 0.10 - this.currentContour.eyeOffsetY * 0.085, 0.15)
+      .applyMatrix4(this.catRoot.matrixWorld)
+      .project(this.camera);
+    const eyeRefX = Number.isFinite(eyeWorldMid.x) ? eyeWorldMid.x * 0.5 + 0.5 : 0.49;
+    const eyeRefY = Number.isFinite(eyeWorldMid.y) ? -eyeWorldMid.y * 0.5 + 0.5 : 0.37;
+    const gazeVec = computeEyeGaze({
+      mode: this.eyeGazeMode,
+      cursorRelX: this.lastCursorRelX,
+      cursorRelY: this.lastCursorRelY,
+      eyeRefX,
+      eyeRefY,
+      canvasW: this.canvas.clientWidth || 400,
+      canvasH: this.canvas.clientHeight || 400,
+      yUp: true,
+      screenNX: this.lastMouseNX,
+      screenNY: this.lastMouseNY,
+      hasGlobalScreenCursor: this.hasGlobalScreenCursor,
+      embedded: this.embedded,
+      cursorOverCat: this.cursorOverCat,
+    });
+    const gx = gazeVec.gx;
+    const gy = gazeVec.gy;
     const lookCursor = t - this.cursorActiveAt < 2.5;
 
     let targetYaw = 0;
@@ -7357,6 +7434,20 @@ export class KuroCatEngine3D {
     } else if (this.asleep) {
       targetPitch = 0.16;
       targetRoll = 0.08;
+      if (this.skitSipGrip > 0.005 || this.skitSip > 0.005 || this.skitSatisfy > 0.005) {
+        // 3-beat coffee reaction: anticipate & sniff -> tilt chin UP to drink with gulp micro-bob -> happy sway!
+        const anticipate = clamp(this.skitSipGrip * (1 - this.skitSip * 0.5), 0, 1);
+        const gulp = Math.sin(t * 9.5) * 0.045 * this.skitSipTilt;
+        const satisfySway =
+          Math.sin(t * 4.2) * 0.11 * this.skitSatisfy * (1 - this.skitSipTilt * 0.65);
+        const sipPitch = mix(0.05, -0.17 + gulp, this.skitSipTilt) - 0.06 * this.skitSatisfy;
+        const sipYaw = mix(-0.14, -0.22, this.skitSip) + satisfySway * 0.35;
+        const sipRoll = mix(-0.06, -0.13, this.skitSip) + satisfySway;
+        const w = clamp(Math.max(this.skitSip, this.skitSipGrip * 0.45, this.skitSatisfy * 0.8), 0, 1);
+        targetPitch = mix(targetPitch, sipPitch, w) - anticipate * 0.04;
+        targetYaw = mix(targetYaw, sipYaw, w);
+        targetRoll = mix(targetRoll, sipRoll, w);
+      }
     } else if (scruff > 0.15) {
       targetPitch = -0.08;
       targetRoll = -this.scruffSwing * 0.10 * scruff;
@@ -7459,8 +7550,9 @@ export class KuroCatEngine3D {
       curious * 0.58 +
       this.excite * 0.42 +
       scruff * 0.35 +
-      (this.treatActive ? 0.48 : 0) -
-      this.sleepAmt * 0.28;
+      (this.treatActive ? 0.48 : 0) +
+      this.skitSip * 0.24 -
+      this.sleepAmt * 0.28 * (1 - this.skitSip * 0.7);
     const wFan = this.director.stepWhiskerFan(dt, whiskerTarget);
     const whiskerBreath = breath.bellySwell * 0.45;
     this.whiskerMesh.scale.x = wFan.scaleX + whiskerBreath;
@@ -7554,11 +7646,16 @@ export class KuroCatEngine3D {
           : this.treatPhase === 'licking'
             ? Math.sin(this.treatLickPhase) * 0.008
             : 0;
+      const sipSniff =
+        this.skitSip > 0.15 && this.skitSipTilt < 0.45
+          ? Math.sin(t * 14) * 0.009 * this.skitSip * (1 - this.skitSipTilt)
+          : 0;
       this.noseMesh.position.y =
         this.noseBaseY +
         this.boopCrossEye * 0.018 +
         Math.max(this.yawnAmt, this.tailYowlAmt * 0.85) * 0.014 +
-        treatSniff;
+        treatSniff +
+        sipSniff;
     }
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
@@ -7601,7 +7698,9 @@ export class KuroCatEngine3D {
       0.28 * dizzy -
       0.24 * this.yawnAmt -
       0.20 * this.stretchAmt -
-      0.10 * this.sleepAmt;
+      0.10 * this.sleepAmt +
+      0.13 * this.skitSip * (1 - this.skitSipTilt) -
+      0.22 * this.skitSatisfy;
     const earState = this.sEars.step(earTarget, dt);
     const earFlick = act && act.kind === 'ear' ? Math.sin(actU * Math.PI * 2) * 0.22 : 0;
     const earSec = this.director.stepEarSecondary(
@@ -7610,7 +7709,10 @@ export class KuroCatEngine3D {
       this.headRot.pitch,
       this.headRot.yaw,
       this.headRot.roll,
-      !this.asleep && !this.privacyMode && cross < 0.25 && scruff < 0.15,
+      (!this.asleep || this.skitSip > 0.05 || this.skitPeek > 0.05) &&
+        !this.privacyMode &&
+        cross < 0.25 &&
+        scruff < 0.15,
     );
     const isFloppyEar = this.currentContour.earShape === 'floppy';
     for (const e of this.ears) {
@@ -7649,13 +7751,24 @@ export class KuroCatEngine3D {
     if (act && act.kind === 'slowBlink') {
       blinkClose = Math.max(blinkClose, Math.sin(actU * Math.PI));
     }
+    const maskLiftProgress = smoothstep(0.06, 0.42, this.skitPeek);
+    const maskCoverAmt =
+      this.sleepMaskGroup.visible && !this.privacyMode
+        ? smoothstep(0.24, 0.76, this.sleepMaskAmt) * (1 - maskLiftProgress)
+        : 0;
+    const hideEyesUnderMask = maskCoverAmt > 0.68;
+    blinkClose = Math.max(blinkClose, smoothstep(0.20, 0.62, maskCoverAmt));
+
     const dozeClose = this.dozeLidClose * (1 - this.skitPeek);
     const yawnClose = Math.min(1, this.yawnAmt * 1.45);
     const stretchClose = Math.min(1, this.stretchAmt * 1.25);
     const groomClose = Math.min(0.85, this.groomAmt * 0.95);
 
     const forceOpenEye = boopActive || dizzy > 0.05;
-    const isSleepOrPrivacy = this.sleepAmt * (1 - this.skitPeek) > 0.45 || this.privacyClose > 0.45;
+    const isSleepOrPrivacy =
+      this.sleepAmt * (1 - this.skitPeek) > 0.45 ||
+      maskCoverAmt > 0.48 ||
+      this.privacyClose > 0.45;
     const isHappyArc =
       !isSleepOrPrivacy &&
       !forceOpenEye &&
@@ -7666,7 +7779,7 @@ export class KuroCatEngine3D {
         (this.chinAmt > 0.36 && blinkClose < 0.3));
     const isPetSquint = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && (this.squintAmt > 0.38 || groomClose > 0.48) && blinkClose < 0.3;
     const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.78;
-    const showOpenEye = !isSleepOrPrivacy && !isHappyArc && !isPetSquint && !isBlinkClosed;
+    const showOpenEye = !hideEyesUnderMask && !isSleepOrPrivacy && !isHappyArc && !isPetSquint && !isBlinkClosed;
 
     const blushFloor = this.currentContour.blushAlways ? 0.38 : 0;
     const blushGoal = Math.max(
@@ -7716,9 +7829,9 @@ export class KuroCatEngine3D {
     for (const e of this.eyes) {
       e.blush.visible = showBlush;
       e.mesh.visible = showOpenEye;
-      e.closedArc.visible = isSleepOrPrivacy || isBlinkClosed;
-      e.happyArc.visible = isHappyArc;
-      e.squintSlit.visible = isPetSquint;
+      e.closedArc.visible = !hideEyesUnderMask && (isSleepOrPrivacy || isBlinkClosed);
+      e.happyArc.visible = !hideEyesUnderMask && isHappyArc;
+      e.squintSlit.visible = !hideEyesUnderMask && isPetSquint;
 
       if (showOpenEye) {
         const lidCurtain = dizzy > 0.05 ? 0 : clamp(Math.max(blinkClose, dozeClose * 0.78, Math.min(0.88, this.privacyClose * 1.85)), 0, 1);
@@ -7998,7 +8111,8 @@ export class KuroCatEngine3D {
         !activeForGroom &&
         !activeForGamepad &&
         isLeft &&
-        this.skitSipActive;
+        this.skitSipActive &&
+        this.skitSipGrip > 0.02;
       const activeForStretch =
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForKey && !activeForMouse && !activeForGamepad && this.stretchAmt > 0.10;
       const activeForKnead =
@@ -8091,12 +8205,10 @@ export class KuroCatEngine3D {
       }
 
       if (activeForSip) {
-        // Sip skit: the left paw genuinely grips the cup and carries it to the mouth & back
-        this.desk.getCoffeeCupTopWorld(this.tmpV1);
-        this.tmpV1.y -= 0.075;
-        this.tmpV1.x += 0.055;
-        this.tmpV1.z += 0.02;
-        paw.pos.lerp(this.tmpV1, approach(14, dt));
+        // Sip skit: cradle the outside handle/wall snugly with palm inward & rapid zero-lag tracking
+        this.desk.getCoffeeCupGripWorld(this.tmpSipPawTarget, this.tmpSipNormal, 0.044);
+        const gripRate = mix(18, 42, this.skitSip);
+        paw.pos.lerp(this.tmpSipPawTarget, approach(gripRate, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);
@@ -8218,8 +8330,15 @@ export class KuroCatEngine3D {
     const pawSq = this.director.stepPawSquash(dt);
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
+      const sipArm = arm.s < 0 && this.skitSipActive ? this.skitSipGrip : 0;
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       arm.shoulder.y += breath.shoulderLift * peekCalm * (1 - scruffBlend * 0.85);
+      if (sipArm > 0.004) {
+        // Tuck the shoulder root slightly inward/higher into the torso contour so no cylinder lip protrudes
+        arm.shoulder.x += 0.085 * sipArm;
+        arm.shoulder.y += 0.065 * sipArm;
+        arm.shoulder.z -= 0.035 * sipArm;
+      }
       arm.hand.copy(pawTrack.pos);
 
       const tuck = pawTrack.tuckWeight;
@@ -8249,6 +8368,26 @@ export class KuroCatEngine3D {
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
 
+      if (sipArm > 0.004) {
+        // Compute natural continuous wrist orientation & align forearm c2/wristEnd tangentially along -Z wrist axis
+        this.tmpPawQuatPriv.setFromEuler(
+          this.tmpPawEuler.set(
+            mix(0.32, -0.22, this.skitSip) - 0.14 * this.skitSipTilt,
+            mix(0.38, 0.56, this.skitSip),
+            mix(Math.PI * 0.30, Math.PI * 0.36, this.skitSip),
+          ),
+        );
+        this.tmpSipWristDir.set(0, 0, -1).applyQuaternion(this.tmpPawQuatPriv);
+        this.tmpSipWristEnd.copy(arm.hand).addScaledVector(this.tmpSipWristDir, 0.062);
+
+        this.tmpArmOff.set(-0.075, mix(0.06, -0.09, this.skitSip), 0.055);
+        this.tmpV1.copy(arm.shoulder).lerp(this.tmpSipWristEnd, 0.42).add(this.tmpArmOff);
+        arm.c1.lerp(this.tmpV1, sipArm);
+
+        this.tmpV2.copy(this.tmpSipWristEnd).addScaledVector(this.tmpSipWristDir, 0.17);
+        arm.c2.lerp(this.tmpV2, sipArm);
+      }
+
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel
         // cleanly slices the plump wrist at full thickness with zero diagonal notch or floating gap.
@@ -8259,10 +8398,13 @@ export class KuroCatEngine3D {
         arm.c2.lerp(this.tmpPeekC2, peek);
       }
 
-      // Terminate forearm seamlessly at the lower wrist edge of the cupping paw in privacy mode!
-      const wristEndX = arm.hand.x + arm.s * 0.015 * privacyCover;
-      const wristEndY = arm.hand.y - 0.055 * privacyCover;
-      const wristEndZ = arm.hand.z - 0.025 * privacyCover;
+      // Terminate forearm seamlessly at the lower wrist edge (privacy) or collinear wrist cuff (sip)
+      const baseWristX = arm.hand.x + arm.s * 0.015 * privacyCover;
+      const baseWristY = arm.hand.y - 0.055 * privacyCover;
+      const baseWristZ = arm.hand.z - 0.025 * privacyCover;
+      const wristEndX = sipArm > 0.004 ? mix(baseWristX, this.tmpSipWristEnd.x, sipArm) : baseWristX;
+      const wristEndY = sipArm > 0.004 ? mix(baseWristY, this.tmpSipWristEnd.y, sipArm) : baseWristY;
+      const wristEndZ = sipArm > 0.004 ? mix(baseWristZ, this.tmpSipWristEnd.z, sipArm) : baseWristZ;
 
       arm.limb.update(
         (u, out) => {
@@ -8275,29 +8417,34 @@ export class KuroCatEngine3D {
             m2 * m * arm.shoulder.z + 3 * m2 * u * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * u * wristEndZ,
           );
         },
-        // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
+        // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek, dainty cuff when sipping!)
         (u) =>
           mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
           mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
+          mix(1.0, 0.90, sipArm * smoothstep(0.35, 1.0, u)) *
           mix(1.0, 0.96, peek),
       );
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm,
-      // lifted upright covering both eyes in privacy mode, drooping when scruffed, or gripping screen border!
+      // lifted upright covering both eyes in privacy mode, drooping when scruffed, gripping screen border, or cradling mug!
       const pawScale = mix(1.0, 0.94, tuck);
-      const sq = (arm.s < 0 ? pawSq.l : pawSq.r) * peekCalm * (1 - privacyCover);
+      const sq = (arm.s < 0 ? pawSq.l : pawSq.r) * peekCalm * (1 - privacyCover) * (1 - sipArm);
       const sqXz = 1 + sq * 0.24;
       const sqY = Math.max(0.58, 1 - sq * 0.30);
       arm.paw.position.set(
         arm.hand.x,
-        arm.hand.y - 0.010 * peekCalm * (1 - privacyCover) + 0.028 * privacyCover,
-        arm.hand.z + 0.014 * peekCalm * (1 - privacyCover) + 0.024 * privacyCover,
+        arm.hand.y - 0.010 * peekCalm * (1 - privacyCover) * (1 - sipArm) + 0.028 * privacyCover,
+        arm.hand.z + 0.014 * peekCalm * (1 - privacyCover) * (1 - sipArm) + 0.024 * privacyCover,
       );
       arm.paw.scale.set(
-        mix(mix(mix(0.126, 0.114, scruffBlend), 0.102, peek), 0.168, privacyCover) * pawScale * sqXz,
-        mix(mix(mix(0.080, 0.094, scruffBlend), 0.142, peek), 0.084, privacyCover) * pawScale * sqY,
-        mix(mix(0.118, 0.112, scruffBlend), 0.158, privacyCover) * pawScale * sqXz,
+        mix(mix(mix(mix(0.126, 0.114, scruffBlend), 0.102, peek), 0.168, privacyCover), 0.120, sipArm) *
+          pawScale *
+          sqXz,
+        mix(mix(mix(mix(0.080, 0.094, scruffBlend), 0.142, peek), 0.084, privacyCover), 0.074, sipArm) *
+          pawScale *
+          sqY,
+        mix(mix(mix(0.118, 0.112, scruffBlend), 0.158, privacyCover), 0.118, sipArm) * pawScale * sqXz,
       );
       const baseRx = scruffBlend * 0.64;
       const baseRy =
@@ -8306,13 +8453,18 @@ export class KuroCatEngine3D {
         peekCalm *
         (1 - scruffBlend * 0.65);
       const baseRz = peek > 0.01 ? peekEdgeSign * Math.PI * 0.5 * peek : baseRotZ * 0.72 * scruffBlend;
-      if (privacyCover > 0.005) {
+      if (privacyCover > 0.005 || sipArm > 0.005) {
         this.tmpPawQuatBase.setFromEuler(this.tmpPawEuler.set(baseRx, baseRy, baseRz));
-        // Flat palm presses backward against closed eyes (-Z), rounded furry back + toes face forward (+Z) & upward (+Y)!
-        this.tmpPawQuatPriv.setFromEuler(
-          this.tmpPawEuler.set(Math.PI * 0.48, -arm.s * 0.14, Math.PI + arm.s * 0.22),
-        );
-        arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, privacyCover);
+        if (privacyCover > 0.005) {
+          // Flat palm presses backward against closed eyes (-Z), rounded furry back + toes face forward (+Z) & upward (+Y)!
+          this.tmpPawQuatPriv.setFromEuler(
+            this.tmpPawEuler.set(Math.PI * 0.48, -arm.s * 0.14, Math.PI + arm.s * 0.22),
+          );
+          arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, privacyCover);
+        } else {
+          // Rotate -Y palm inward/under against the coffee handle/wall and wrap toes naturally around front
+          arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, sipArm);
+        }
       } else {
         arm.paw.rotation.set(baseRx, baseRy, baseRz);
       }

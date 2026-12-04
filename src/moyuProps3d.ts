@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { StudioToyMaterial, StudioToyMaterialOptions } from './designerMaterials3d';
 import { formatPiggyScreenDisplay } from './moyuPropFormat';
+import { computeSipLiftArc, getCoffeeCupSipProfile } from './moyuSkits';
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
@@ -876,9 +877,13 @@ export class PiggyBank3D {
 
 export class CoffeeCup3D {
   public readonly group = new THREE.Group();
+  public readonly vessel = new THREE.Group();
   public readonly visual = new THREE.Group();
   public readonly hitMesh: THREE.Mesh;
 
+  private readonly coasterLayer = new THREE.Group();
+  private readonly coasters: Partial<Record<MoyuCoffeeCupStyle, THREE.Mesh>> = {};
+  private readonly mugShadowMat: THREE.MeshBasicMaterial;
   private readonly topLocal = new THREE.Vector3(0, 0.255, 0);
   private readonly shells: Record<MoyuCoffeeCupStyle, THREE.Group>;
   private readonly topYByStyle: Record<MoyuCoffeeCupStyle, number> = {
@@ -919,23 +924,30 @@ export class CoffeeCup3D {
 
   private readonly tmpCorner = new THREE.Vector3();
   private readonly tmpWorldOrigin = new THREE.Vector3();
+  private readonly tmpMouthLocal = new THREE.Vector3();
+  private readonly tmpDrinkOff = new THREE.Vector3();
+  private readonly tmpGripNormLocal = new THREE.Vector3();
+  private readonly tmpSipEuler = new THREE.Euler();
+  private readonly upAxis = new THREE.Vector3(0, 1, 0);
 
   constructor(
     mkToyMat: (opts: StudioToyMaterialOptions) => StudioToyMaterial,
     shadowTex: THREE.Texture,
   ) {
     // Grounded contact shadow (matches syncDeskFloorShadows predicate)
+    this.mugShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.56,
+    });
     const mugShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.36, 0.36),
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.56,
-      }),
+      this.mugShadowMat,
     );
     mugShadow.rotation.x = -Math.PI / 2;
     mugShadow.position.set(0, 0.002, 0.01);
+    this.coasterLayer.rotation.y = 0.26;
 
     const buildFishEmblem = (mat: StudioToyMaterial, y: number, z: number, scale = 1): THREE.Group => {
       const g = new THREE.Group();
@@ -1041,7 +1053,6 @@ export class CoffeeCup3D {
       rimStrength: 0.30,
     });
     classicGroup.add(
-      corkCoaster,
       classicBody,
       classicBottom,
       classicRim,
@@ -1051,6 +1062,8 @@ export class CoffeeCup3D {
       classicHandle,
       buildFishEmblem(this.classicEmblemMat, 0.132, 0.114),
     );
+    this.coasters.classic = corkCoaster;
+    this.coasterLayer.add(corkCoaster);
 
     // ─── 2. Iced — 冰美式 ───
     const icedGroup = new THREE.Group();
@@ -1132,7 +1145,6 @@ export class CoffeeCup3D {
     straw.position.set(0.032, 0.332, 0.0);
     straw.rotation.z = -0.26;
     icedGroup.add(
-      slateCoaster,
       darkCoffeeLayer,
       milkCoffeeLayer,
       sleeveMesh,
@@ -1141,6 +1153,8 @@ export class CoffeeCup3D {
       domeRim,
       straw,
     );
+    this.coasters.iced = slateCoaster;
+    this.coasterLayer.add(slateCoaster);
 
     // ─── 3. Matcha — 抹茶茶碗 ───
     const matchaGroup = new THREE.Group();
@@ -1210,13 +1224,14 @@ export class CoffeeCup3D {
       petalBadge.add(mp);
     }
     matchaGroup.add(
-      bambooCoaster,
       stonewareFoot,
       matchaBowl,
       matchaSurface,
       this.matchaFoam,
       petalBadge,
     );
+    this.coasters.matcha = bambooCoaster;
+    this.coasterLayer.add(bambooCoaster);
 
     // ─── 4. Cat-Ear Mug — 猫耳萌杯 ───
     const catmugGroup = new THREE.Group();
@@ -1305,7 +1320,6 @@ export class CoffeeCup3D {
       catCharm.add(ce);
     }
     catmugGroup.add(
-      pastelCoaster,
       catmugBody,
       catmugBottom,
       catmugRim,
@@ -1314,6 +1328,8 @@ export class CoffeeCup3D {
       this.catmugFoam,
       catCharm,
     );
+    this.coasters.catmug = pastelCoaster;
+    this.coasterLayer.add(pastelCoaster);
 
     // ─── 5. Thermos — 极客保温杯 ───
     const thermosGroup = new THREE.Group();
@@ -1392,6 +1408,8 @@ export class CoffeeCup3D {
       const sh = this.shells[key];
       sh.visible = key === this.currentStyle;
       this.visual.add(sh);
+      const coaster = this.coasters[key];
+      if (coaster) coaster.visible = key === this.currentStyle;
     }
 
     this.visual.rotation.y = 0.26;
@@ -1408,7 +1426,8 @@ export class CoffeeCup3D {
     this.hitMesh.position.set(0, 0.17, 0);
     this.hitMesh.renderOrder = -1;
 
-    this.group.add(mugShadow, this.visual, this.hitMesh);
+    this.vessel.add(this.visual, this.hitMesh);
+    this.group.add(mugShadow, this.coasterLayer, this.vessel);
     this.group.scale.setScalar(0);
     this.group.visible = false;
   }
@@ -1418,6 +1437,8 @@ export class CoffeeCup3D {
     this.currentStyle = next;
     for (const key of Object.keys(this.shells) as MoyuCoffeeCupStyle[]) {
       this.shells[key].visible = key === next;
+      const coaster = this.coasters[key];
+      if (coaster) coaster.visible = key === next;
     }
     this.topLocal.y = this.topYByStyle[next];
   }
@@ -1484,18 +1505,75 @@ export class CoffeeCup3D {
     this.thermosEmblemMat.setEmissive('#7fffe8', hot * 0.26 + hoverAmt * 0.20);
   }
 
-  public getTopWorld(out: THREE.Vector3): THREE.Vector3 {
+  /**
+   * Lift and tilt ONLY the cup vessel toward `mouthWorld`, leaving the desk coaster & grounded shadow stationary.
+   */
+  public setSipTransform(sip: number, tilt: number, mouthWorld: THREE.Vector3 | null): void {
+    const s = Math.max(0, Math.min(1, sip));
+    this.mugShadowMat.opacity = 0.56 * (1 - 0.72 * s);
+    if (s <= 0.001 || !mouthWorld) {
+      this.vessel.position.set(0, 0, 0);
+      this.vessel.rotation.set(0, 0, 0);
+      return;
+    }
+
+    // Damp hover bounce cleanly once the cat grabs and lifts the mug
+    this.visual.position.y *= 1 - s;
+    this.visual.rotation.z *= 1 - s;
+
+    const profile = getCoffeeCupSipProfile(this.currentStyle);
+    const tTilt = Math.max(0, Math.min(1, tilt));
+    this.tmpSipEuler.set(
+      profile.tiltEuler[0] * tTilt,
+      profile.tiltEuler[1] * s,
+      profile.tiltEuler[2] * tTilt,
+      'YXZ',
+    );
+
     this.group.updateMatrixWorld(true);
+    this.group.worldToLocal(this.tmpMouthLocal.copy(mouthWorld));
+    this.tmpDrinkOff
+      .set(profile.drinkLocal[0], profile.drinkLocal[1], profile.drinkLocal[2])
+      .applyAxisAngle(this.upAxis, this.visual.rotation.y)
+      .applyEuler(this.tmpSipEuler);
+
+    this.vessel.position.copy(this.tmpMouthLocal).sub(this.tmpDrinkOff).multiplyScalar(s);
+    this.vessel.position.y += computeSipLiftArc(s);
+    this.vessel.rotation.copy(this.tmpSipEuler);
+  }
+
+  /** World-space position & outward surface normal on the cup handle/wall for the left paw to cradle cleanly. */
+  public getGripWorld(
+    outPos: THREE.Vector3,
+    outNormal: THREE.Vector3,
+    padOffset = 0.066,
+  ): THREE.Vector3 {
+    const profile = getCoffeeCupSipProfile(this.currentStyle);
+    this.visual.updateMatrixWorld(true);
+    this.tmpGripNormLocal.set(
+      profile.gripNormal[0],
+      profile.gripNormal[1],
+      profile.gripNormal[2],
+    );
+    outNormal.copy(this.tmpGripNormLocal).transformDirection(this.visual.matrixWorld).normalize();
+    outPos
+      .set(profile.gripLocal[0], profile.gripLocal[1], profile.gripLocal[2])
+      .addScaledVector(this.tmpGripNormLocal, padOffset);
+    return this.visual.localToWorld(outPos);
+  }
+
+  public getTopWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.visual.updateMatrixWorld(true);
     out.copy(this.topLocal);
-    return this.group.localToWorld(out);
+    return this.visual.localToWorld(out);
   }
 
   public projectClientRect(camera: THREE.Camera, canvasRect: DOMRect): DOMRect | null {
     if (!this.group.visible || canvasRect.width < 4 || canvasRect.height < 4) {
       return null;
     }
-    this.group.updateMatrixWorld(true);
-    this.group.getWorldPosition(this.tmpWorldOrigin);
+    this.vessel.updateMatrixWorld(true);
+    this.vessel.getWorldPosition(this.tmpWorldOrigin);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;

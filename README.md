@@ -86,7 +86,7 @@ cd src-tauri && cargo test
 
 ## 📄 作者、致谢与协议
 
-- 作者：**王昶羽**（[`@www654cc-pixel`](https://github.com/www654cc-pixel)）
+- 作者：[`@www654cc-pixel`](https://github.com/www654cc-pixel)
 - 上游项目：本项目基于开源项目 [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat)（MIT License）二次开发（Fork），保留其桌面猫渲染引擎与基础交互能力，并新增「带薪摸鱼」账本、桌面存钱罐/拿铁互动摆件、热敏小票战报、盲盒潮玩风格界面、开箱新手指引及老板键等功能。
 - 第三方素材声明：仓库内保留的 `src/assets/dafeiyu/` 素材源自 MIT 开源项目 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)（衍生自 [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu)），详见 [`src/assets/dafeiyu/LICENSE-MIT.txt`](./src/assets/dafeiyu/LICENSE-MIT.txt)。
 - 第三方组件与素材清单：详见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)（含 KuroCat、dsh-pet、three.js、Tauri 与官网字体）。

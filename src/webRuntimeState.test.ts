@@ -46,6 +46,10 @@ test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafei
   assert.equal(base.autoCheckUpdate, false);
   assert.equal(next.autoCheckUpdate, false);
   assert.equal(mergeWebSettings(base, { autoCheckUpdate: true }).autoCheckUpdate, true);
+  assert.equal(base.eyeGazeMode, 'window');
+  assert.equal(base.eyeGazeModeV2, true);
+  assert.equal(mergeWebSettings(base, { eyeGazeMode: 'screen' }).eyeGazeMode, 'screen');
+  assert.equal(mergeWebSettings(base, { eyeGazeMode: 'screen' }).eyeGazeModeV2, true);
 
   const migrated = mergeWebSettings(base, { catBreed: 'dafeiyu' });
   assert.equal(migrated.catBreed, 'black');

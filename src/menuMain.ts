@@ -233,7 +233,7 @@ let settings: AppSettings = {
   headphoneMode: 'off',
   tabletMode: 'auto',
   gamepadMode: 'auto',
-  eyeGazeMode: 'screen',
+  eyeGazeMode: 'window',
   fpsCap: 0,
   language: 'auto',
   treatFlavor: 'tuna',
@@ -1535,7 +1535,7 @@ function syncUI(): void {
     btn.classList.toggle('active', btn.dataset.gamepadmode === gamepadMode);
   });
 
-  const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
+  const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'screen' ? 'screen' : 'window';
   document.querySelectorAll<HTMLButtonElement>('[data-eyegazemode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.eyegazemode === eyeGazeMode);
   });
