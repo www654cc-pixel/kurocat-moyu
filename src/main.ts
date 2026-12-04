@@ -7,7 +7,7 @@ import {
   type KeyboardOrientation,
   type TailKeyMode,
 } from './tailKeyTypes';
-import type { KuroCatEngine, PeekEdge } from './catEngine';
+import type { PeekEdge } from './engineTypes';
 import { catAudio } from './audio';
 import {
   AgentCompanionController,
@@ -233,7 +233,6 @@ let settings: AppSettings = {
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
 
-const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
 let canvas3dMouseDownListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dMouseMoveListener: ((e: MouseEvent) => void) | null = null;
@@ -322,11 +321,7 @@ const treatHudPillEl = document.getElementById('treat-hud-pill') as HTMLDivEleme
 const treatHudDotEl = document.getElementById('treat-hud-dot') as HTMLSpanElement | null;
 const treatHudTextEl = document.getElementById('treat-hud-text') as HTMLSpanElement | null;
 const treatHudBarFillEl = document.getElementById('treat-hud-bar-fill') as HTMLSpanElement | null;
-// Lazy-loaded 2D Canvas engine (NEVER imported or instantiated in default 3D mode -> saves JS parse/bytecode + 2D canvas surface!)
-let engine: KuroCatEngine | null = null;
-let loading2dPromise: Promise<KuroCatEngine | null> | null = null;
-let dispose2dTimer: number | null = null;
-const IDLE_2D_DISPOSE_MS = 12000;
+// 3D is the only renderer (the legacy 2D canvas engine was removed).
 let currentPeekEdge: PeekEdge = 'none';
 let currentPeekPreviewEdge: PeekEdge = 'none';
 let win7AfterRenderHook: (() => void) | null = null;
@@ -355,13 +350,11 @@ let appliedCatSkin: CatSkinConfig | null = null;
 
 function setAllPeekEdge(edge: PeekEdge): void {
   currentPeekEdge = edge;
-  engine?.setPeekEdge(edge);
   engine3d?.setPeekEdge(edge);
 }
 
 function setAllPeekPreview(edge: PeekEdge): void {
   currentPeekPreviewEdge = edge;
-  engine?.setPeekPreview(edge);
   engine3d?.setPeekPreview(edge);
 }
 
@@ -385,7 +378,6 @@ let treatPointerDown = false;
 let lastTreatClientX = 0;
 let lastTreatClientY = 0;
 let lastTreatDomMoveAt = 0;
-let lastTreatFedCount2d = 0;
 let lastTreatFedCount3d = 0;
 let suppressTreatEndSync = false;
 
@@ -394,8 +386,8 @@ function normalizeTreatFlavor(raw: string | undefined): TreatFlavor {
   return 'tuna';
 }
 
-function getActiveTreatEngine(): KuroCatEngine | KuroCatEngine3D | null {
-  return active3d && engine3d ? engine3d : engine;
+function getActiveTreatEngine(): KuroCatEngine3D | null {
+  return engine3d;
 }
 
 function renderTreatHud(st: TreatStatusSnapshot): void {
@@ -441,11 +433,9 @@ function cleanupTreatModeDesktop(stopEngines: boolean): void {
   const wasActive = treatModeActive;
   treatModeActive = false;
   treatPointerDown = false;
-  canvas.classList.remove('treat-mode');
   canvas3d.classList.remove('treat-mode');
   if (stopEngines) {
     suppressTreatEndSync = true;
-    engine?.stopTreatMode();
     engine3d?.stopTreatMode();
     suppressTreatEndSync = false;
   }
@@ -459,16 +449,12 @@ function cleanupTreatModeDesktop(stopEngines: boolean): void {
 }
 
 function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): void {
-  if (source === '2d' && st.fedCount > lastTreatFedCount2d) {
-    lastTreatFedCount2d = st.fedCount;
-    void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
-  } else if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
+  if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
     lastTreatFedCount3d = st.fedCount;
     void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
   }
 
-  const activeSource: '2d' | '3d' = active3d && engine3d ? '3d' : '2d';
-  if (source !== activeSource) return;
+  if (source !== '3d') return;
 
   treatActiveFlavor = st.flavor;
   if (!st.active) {
@@ -490,7 +476,7 @@ function startTreatModeDesktop(flavor?: string): void {
   }
   closeContextMenu();
   if (tailPickerOpen) closeTailPicker();
-  if (currentPeekEdge !== 'none' || (engine?.getPeekEdge() ?? 'none') !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
+  if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
     setAllPeekEdge('none');
     scheduleAgentBubbleLayout();
     void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
@@ -501,18 +487,11 @@ function startTreatModeDesktop(flavor?: string): void {
   treatModeActive = true;
   treatPointerDown = false;
   lastTreatDomMoveAt = 0;
-  canvas.classList.add('treat-mode');
   canvas3d.classList.add('treat-mode');
   void invoke('set_treat_active', { active: true }).catch(() => {});
 
   suppressTreatEndSync = true;
-  if (active3d && engine3d) {
-    engine?.stopTreatMode();
-    engine3d.startTreatMode(resolved);
-  } else {
-    engine3d?.stopTreatMode();
-    engine?.startTreatMode(resolved);
-  }
+  engine3d?.startTreatMode(resolved);
   suppressTreatEndSync = false;
   const activeTreatEngine = getActiveTreatEngine();
   if (activeTreatEngine) {
@@ -749,7 +728,6 @@ function flushBubbleHeadroomRequest(req: BubbleHeadroomRequest): void {
       // Always release temporary px locks so `.pet-stage` tracks real viewport dimensions
       // via `calc(100vw - left - right)` / `calc(100vh - top)`.
       clearTransientStageLocks();
-      engine?.resize();
       engine3d?.resize();
       applyAgentBubbleStackPosition();
       if (Math.abs(parsed.left + parsed.right - prevHoriz) > 0.5) {
@@ -835,7 +813,7 @@ function scheduleAgentBubbleLayout(immediate = false): void {
 
 const agentCompanion = new AgentCompanionController({
   bubbleEl: agentBubbleEl,
-  getTarget: () => (active3d && engine3d ? engine3d : engine),
+  getTarget: () => engine3d,
   is3DTarget: () => Boolean(active3d && engine3d),
   allowSound: () =>
     settings.soundEnabled !== false &&
@@ -854,13 +832,11 @@ window.addEventListener('resize', () => {
   ) {
     resetBubbleHeadroomCss();
   }
-  engine?.resize();
   engine3d?.resize();
   scheduleAgentBubbleLayout();
 });
 if (petStageEl && typeof ResizeObserver !== 'undefined') {
   const stageResizeObserver = new ResizeObserver(() => {
-    engine?.resize();
     engine3d?.resize();
     moyuController?.syncHudBounds();
   });
@@ -895,19 +871,6 @@ function bindCanvas3dListeners(el: HTMLCanvasElement): void {
       if (active3d) {
         active3d = false;
         canvas3d.classList.add('hidden');
-        canvas.classList.remove('hidden');
-        if (engine) {
-          syncEngine2DState();
-          engine.start();
-        } else {
-          void ensureEngine2D().then((loaded) => {
-            if (!loaded || active3d) return;
-            canvas3d.classList.add('hidden');
-            canvas.classList.remove('hidden');
-            syncEngine2DState();
-            loaded.start();
-          });
-        }
       }
       window.setTimeout(() => {
         if (wants3DNow() && !engine3d && !loading3dPromise) {
@@ -961,18 +924,6 @@ function cancelPending3dDispose(): void {
   }
 }
 
-function schedule3dDisposeIf2D(): void {
-  cancelPending3dDispose();
-  if (!engine3d || active3d || tailPickerOpen || wants3DNow()) return;
-  dispose3dTimer = window.setTimeout(() => {
-    dispose3dTimer = null;
-    if (engine3d && !active3d && !tailPickerOpen && !wants3DNow()) {
-      disposeEngine3D();
-      void invoke('trim_idle_memory').catch(() => {});
-    }
-  }, IDLE_3D_DISPOSE_MS);
-}
-
 function shouldWearHeadphonesNow(): boolean {
   if (settings.catBreed === 'dafeiyu') return false;
   const hm: HeadphoneMode =
@@ -1007,13 +958,7 @@ function shouldUseGamepadNow(): boolean {
 }
 
 function wants3DNow(): boolean {
-  return (
-    settings.renderMode !== '2d' &&
-    settings.catBreed !== 'dafeiyu' &&
-    !tailPickerOpen &&
-    !isWin7Ulw &&
-    !webgl3dUnavailable
-  );
+  return !webgl3dUnavailable;
 }
 
 let moyuController: MoyuController | null = null;
@@ -1074,99 +1019,6 @@ function syncEngine3DState(): void {
   moyuController?.syncEngineProps();
 }
 
-function syncEngine2DState(): void {
-  if (!engine) return;
-  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
-  const nextCatId = activeCat?.id || 'black';
-  const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
-  const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
-  const tailMode: TailKeyMode =
-    settings.tailKeyMode === 'custom' ||
-    settings.tailKeyMode === 'edge' ||
-    settings.tailKeyMode === 'off'
-      ? settings.tailKeyMode
-      : 'smart';
-  const tailIds = Array.isArray(settings.tailKeyIds) ? settings.tailKeyIds : [...DEFAULT_TAIL_KEY_IDS];
-  const collarColor: CollarColorId =
-    settings.collarColor === 'red' ||
-    settings.collarColor === 'blue' ||
-    settings.collarColor === 'pink' ||
-    settings.collarColor === 'green'
-      ? settings.collarColor
-      : 'none';
-  const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
-  const fpsCapNum = settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0;
-
-  engine.syncPrivacyLabel();
-  engine.showKeyBubbles = settings.showKeyBubbles;
-  engine.setCatAppearance(nextCatId, activeCat);
-  engine.setHeadphones(shouldWearHeadphonesNow());
-  engine.setNameTag(
-    buildNameTagConfigForCat({
-      catId: activeCat?.id ?? settings.catBreed,
-      customCatName: activeCat?.name,
-      builtin: activeCat?.builtin !== false,
-      collarColor,
-      catNameTags: settings.catNameTags,
-    }),
-  );
-  engine.setTabletActive(shouldUseTabletNow());
-  engine.setGamepadActive(shouldUseGamepadNow());
-  engine.setGameActive(gameActive || gpuEcoActive);
-  if (!settings.trackpadEnabled) lastPadPoints = [];
-  engine.setTrackpad(settings.trackpadEnabled === true);
-  engine.onTrackpad(lastPadPoints);
-  engine.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
-  engine.setTailKeyConfig(tailMode, tailIds);
-  engine.setPrivacyMode(privacyActive);
-  engine.setEyeGazeMode(eyeGazeMode);
-  engine.setFpsCap(fpsCapNum);
-  engine.setPeekEdge(currentPeekEdge);
-  engine.setPeekPreview(currentPeekPreviewEdge);
-  if (!sliderDragging) {
-    engine.setRenderScale(settings.scale);
-  }
-  if (tailPickerOpen) {
-    engine.setTailPickerActive(true, tailPickerSelection);
-  }
-  engine.resize();
-  moyuController?.syncEngineProps();
-}
-
-function disposeEngine2D(): void {
-  if (!engine) return;
-  const old = engine;
-  engine = null;
-  old.onDeepSleep = null;
-  old.onInteractionSync = null;
-  old.onTreatUpdate = null;
-  old.onAfterRender = null;
-  old.stop();
-  old.releaseCachedResources();
-  canvas.width = 1;
-  canvas.height = 1;
-  canvas.classList.add('hidden');
-}
-
-function cancelPending2dDispose(): void {
-  if (dispose2dTimer !== null) {
-    window.clearTimeout(dispose2dTimer);
-    dispose2dTimer = null;
-  }
-}
-
-function schedule2dDisposeIf3D(): void {
-  cancelPending2dDispose();
-  if (!engine || !active3d || tailPickerOpen || !wants3DNow()) return;
-  dispose2dTimer = window.setTimeout(() => {
-    dispose2dTimer = null;
-    if (engine && active3d && !tailPickerOpen && wants3DNow()) {
-      disposeEngine2D();
-      void invoke('trim_idle_memory').catch(() => {});
-    }
-  }, IDLE_2D_DISPOSE_MS);
-}
-
 const moyuDreamBubbleEl = document.getElementById('moyu-dream-bubble');
 
 /** Dream-mumble speech bubble driven by the moyu skit director (2D & 3D). */
@@ -1184,92 +1036,12 @@ function setMoyuDreamBubble(text: string | null): void {
   }
 }
 
-function ensureEngine2D(): Promise<KuroCatEngine | null> {
-  if (engine) return Promise.resolve(engine);
-  if (loading2dPromise) return loading2dPromise;
-  loading2dPromise = import('./catEngine')
-    .then(({ KuroCatEngine }) => {
-      if (engine) return engine;
-      const created = new KuroCatEngine(canvas);
-      created.onDeepSleep = () => {
-        void invoke('trim_idle_memory').catch(() => {});
-      };
-      created.onInteractionSync = syncPetInteractionToLive;
-      created.onTreatUpdate = (st) => handleTreatEngineUpdate('2d', st);
-      created.onMoyuDream = setMoyuDreamBubble;
-      if (win7AfterRenderHook) {
-        created.onAfterRender = win7AfterRenderHook;
-      }
-      lastTreatFedCount2d = 0;
-      engine = created;
-      syncEngine2DState();
-      return created;
-    })
-    .catch((err) => {
-      console.error('Failed to lazy-load 2D engine:', err);
-      return null;
-    })
-    .finally(() => {
-      loading2dPromise = null;
-    });
-  return loading2dPromise;
+/** 2D fallback removed: tell the user when WebGL is unavailable instead of silently swapping engines. */
+function showWebglUnavailableNotice(): void {
+  document.getElementById('webgl-unavailable')?.classList.remove('hidden');
 }
 
 function activateRenderEngine(): void {
-  const want3d = wants3DNow();
-  if (!want3d) {
-    cancelPending2dDispose();
-    if (active3d) {
-      if (treatModeActive) {
-        suppressTreatEndSync = true;
-        engine3d?.stopTreatMode();
-        suppressTreatEndSync = false;
-      }
-      engine3d?.stop();
-      canvas3d.classList.remove('webgl-probe-init');
-      canvas3d.classList.add('hidden');
-      active3d = false;
-    }
-    canvas3d.classList.remove('webgl-probe-init');
-    canvas.classList.remove('hidden');
-    if (engine) {
-      syncEngine2DState();
-      engine.start();
-      scheduleAgentBubbleLayout();
-      if (treatModeActive) {
-        suppressTreatEndSync = true;
-        engine.startTreatMode(treatActiveFlavor);
-        suppressTreatEndSync = false;
-        renderTreatHud(engine.getTreatStatus());
-      }
-      if (tailPickerOpen) {
-        syncTailPickerSelection();
-      }
-      moyuController?.syncEngineProps();
-    } else {
-      void ensureEngine2D().then((loaded) => {
-        if (!loaded || wants3DNow()) return;
-        canvas3d.classList.add('hidden');
-        canvas.classList.remove('hidden');
-        syncEngine2DState();
-        loaded.start();
-        scheduleAgentBubbleLayout();
-        if (treatModeActive) {
-          suppressTreatEndSync = true;
-          loaded.startTreatMode(treatActiveFlavor);
-          suppressTreatEndSync = false;
-          renderTreatHud(loaded.getTreatStatus());
-        }
-        if (tailPickerOpen) {
-          syncTailPickerSelection();
-        }
-        moyuController?.syncEngineProps();
-      });
-    }
-    schedule3dDisposeIf2D();
-    return;
-  }
-
   cancelPending3dDispose();
 
   if (engine3d && engine3d.isContextLost()) {
@@ -1277,20 +1049,9 @@ function activateRenderEngine(): void {
   }
 
   if (engine3d) {
+    document.getElementById('webgl-unavailable')?.classList.add('hidden');
     syncEngine3DState();
     if (!active3d) {
-      if (engine) {
-        if (treatModeActive) {
-          suppressTreatEndSync = true;
-          engine.stopTreatMode();
-          suppressTreatEndSync = false;
-        }
-        engine.stop();
-        engine.releaseCachedResources();
-        canvas.width = 1;
-        canvas.height = 1;
-      }
-      canvas.classList.add('hidden');
       canvas3d.classList.remove('hidden', 'webgl-probe-init');
       engine3d.resize();
       engine3d.start();
@@ -1304,7 +1065,6 @@ function activateRenderEngine(): void {
       }
     }
     moyuController?.syncEngineProps();
-    schedule2dDisposeIf3D();
     return;
   }
 
@@ -1343,6 +1103,8 @@ function activateRenderEngine(): void {
           throw new Error('WebGL context lost immediately after creation');
         }
         engine3d = created;
+        webgl3dUnavailable = false;
+        document.getElementById('webgl-unavailable')?.classList.add('hidden');
         lastTreatFedCount3d = 0;
         engine3d.onCameraBoundsChanged = () => {
           moyuController?.syncHudBounds();
@@ -1356,14 +1118,13 @@ function activateRenderEngine(): void {
         activateRenderEngine();
       })
       .catch((err) => {
-        console.warn('[MoyuBox-3D] unavailable, falling back to 2D mode:', err);
+        console.error('[MoyuBox-3D] WebGL unavailable:', err);
         webgl3dUnavailable = true;
         active3d = false;
         replaceCanvas3d();
         canvas3d.classList.remove('webgl-probe-init');
         canvas3d.classList.add('hidden');
-        canvas.classList.remove('hidden');
-        activateRenderEngine();
+        showWebglUnavailableNotice();
       })
       .finally(() => {
         loading3dPromise = null;
@@ -1466,7 +1227,6 @@ function applyPetOpacity(opacityVal: number | undefined): void {
   // On Win7/8 ULW mode, transparency is composited natively via UpdateLayeredWindow
   // SourceConstantAlpha, so keep the offscreen 2D canvas opaque to preserve alpha precision.
   const cssOpacity = isWin7Ulw ? '1' : clamped.toFixed(3);
-  canvas.style.opacity = cssOpacity;
   canvas3d.style.opacity = cssOpacity;
 }
 
@@ -1476,7 +1236,6 @@ function syncMenuUI(): void {
   setActiveLocale(settings.language, resolvedBackendLocale);
   applyDomTranslations();
   engine3d?.syncPrivacyLabel();
-  engine?.syncPrivacyLabel();
 
   if (!opacitySliderDragging) {
     applyPetOpacity(settings.opacity);
@@ -1689,18 +1448,13 @@ function syncMenuUI(): void {
   }
 
   const fpsCapNum = settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0;
-  if (engine) {
-    engine.showKeyBubbles = settings.showKeyBubbles;
-  }
   const nextCatId = activeCat?.id || 'black';
   const prevCatId = appliedCatId;
   const prevCatSkin = appliedCatSkin;
   const breedChanged = prevCatId !== null && prevCatId !== nextCatId;
-  const draggingNow =
-    canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging');
+  const draggingNow = canvas3d.classList.contains('pet-dragging');
   const peekingNow =
     currentPeekEdge !== 'none' ||
-    (engine?.getPeekEdge() ?? 'none') !== 'none' ||
     (engine3d?.getPeekEdge() ?? 'none') !== 'none';
   const allowHandover =
     settings.laoWuHandover !== false &&
@@ -1710,7 +1464,6 @@ function syncMenuUI(): void {
     !draggingNow &&
     !peekingNow;
 
-  engine?.setCatAppearance(nextCatId, activeCat);
   if (!allowHandover || !wants3DNow()) {
     engine3d?.cancelHandover();
   } else if (
@@ -1726,31 +1479,12 @@ function syncMenuUI(): void {
   appliedCatId = nextCatId;
   appliedCatSkin = activeCat ? { ...activeCat } : null;
 
-  engine?.setHeadphones(shouldWearHeadphonesNow());
-  engine?.setNameTag(
-    buildNameTagConfigForCat({
-      catId: activeCat?.id ?? settings.catBreed,
-      customCatName: activeCat?.name,
-      builtin: activeCat?.builtin !== false,
-      collarColor,
-      catNameTags: settings.catNameTags,
-    }),
-  );
-  engine?.setTabletActive(shouldUseTabletNow());
   engine3d?.setTabletActive(shouldUseTabletNow());
-  engine?.setGamepadActive(shouldUseGamepadNow());
   engine3d?.setGamepadActive(shouldUseGamepadNow());
   if (!settings.trackpadEnabled) lastPadPoints = [];
-  engine?.setTrackpad(settings.trackpadEnabled === true);
-  engine?.onTrackpad(lastPadPoints);
-  engine?.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
-  engine?.setTailKeyConfig(tailMode, tailIds);
-  engine?.setEyeGazeMode(eyeGazeMode);
   engine3d?.setEyeGazeMode(eyeGazeMode);
-  engine?.setFpsCap(fpsCapNum);
   engine3d?.setFpsCap(fpsCapNum);
   if (!sliderDragging) {
-    engine?.setRenderScale(settings.scale);
     engine3d?.setRenderScale(settings.scale);
   }
   catAudio.setMasterVolume(normalizeVolume(settings.soundVolume));
@@ -1786,11 +1520,11 @@ function syncTailPickerBounds(): void {
     (rect.right - baseLeft) / baseW,
     (rect.bottom - baseTop) / baseH,
   ];
-  if (!engine) return;
+  if (!engine3d) return;
   void invoke('set_tail_picker_bounds', {
     bounds: {
       toolbar: normalized(tailPickerBarEl.getBoundingClientRect()),
-      keyboard: normalized(engine.getKeyboardClientBounds()),
+      keyboard: normalized(engine3d.getKeyboardClientBounds()),
       closeButton: normalized(btnTailCancelEl.getBoundingClientRect()),
     },
   });
@@ -1805,7 +1539,6 @@ function syncTailPickerSelection(): void {
     const presetKeys = getTailPresetKeys(button.dataset.tailpreset ?? '', layout);
     button.setAttribute('aria-pressed', String(isTailPresetSelected(presetKeys)));
   }
-  engine?.setTailPickerActive(true, tailPickerSelection);
   syncTailPickerBounds();
 }
 
@@ -1858,7 +1591,6 @@ async function openTailPicker(): Promise<void> {
     tailPickerOpen = true;
     closeContextMenu();
     tailPickerBarEl.classList.remove('hidden');
-    await ensureEngine2D();
     syncMenuUI();
     moyuController?.syncHudBounds();
     requestAnimationFrame(() => syncWin7OverlayFn?.(true));
@@ -1875,8 +1607,6 @@ function closeTailPicker(): void {
   tailPickerStatusOverride = null;
   tailPickerSelection.clear();
   tailPickerBarEl.classList.add('hidden');
-  canvas.classList.remove('tail-key-hover');
-  engine?.setTailPickerActive(false);
   syncTailPickerBounds();
   activateRenderEngine();
   moyuController?.syncHudBounds();
@@ -2439,7 +2169,6 @@ async function bootstrap(): Promise<void> {
       sliderDragging = true;
       const nextScale = Math.max(0.2, Math.min(1.5, Number(slider.value) / 100));
       updateScaleSliderVisual(nextScale);
-      engine?.setRenderScale(nextScale);
       engine3d?.setRenderScale(nextScale);
     });
     const commitSliderScale = () => {
@@ -2597,7 +2326,6 @@ async function bootstrap(): Promise<void> {
   await listen<number>('kuro-scale-preview', (ev) => {
     if (typeof ev.payload === 'number' && Number.isFinite(ev.payload)) {
       const nextScale = Math.max(0.2, Math.min(1.5, ev.payload));
-      engine?.setRenderScale(nextScale);
       engine3d?.setRenderScale(nextScale);
     }
   });
@@ -2668,7 +2396,6 @@ async function bootstrap(): Promise<void> {
   const syncKeyboardHoverCursor = (overKey: boolean) => {
     if (overKey === lastKbKeyHover) return;
     lastKbKeyHover = overKey;
-    canvas.classList.toggle('kb-key-hover', overKey);
     canvas3d.classList.toggle('kb-key-hover', overKey);
   };
 
@@ -2676,10 +2403,8 @@ async function bootstrap(): Promise<void> {
     if (prop === lastMoyuPropHover) return;
     lastMoyuPropHover = prop;
     const overProp = prop !== null;
-    canvas.classList.toggle('moyu-prop-hover', overProp);
     canvas3d.classList.toggle('moyu-prop-hover', overProp);
     engine3d?.setMoyuPropHover(prop);
-    engine?.setMoyuPropHover(prop);
     moyuController?.setHoveredProp(prop);
   };
 
@@ -2703,9 +2428,7 @@ async function bootstrap(): Promise<void> {
     if (!Number.isFinite(clientX) || !Number.isFinite(clientY) || clientX < 0 || clientY < 0) {
       return null;
     }
-    return active3d && engine3d
-      ? engine3d.hitTestMoyuPropAtClientPoint(clientX, clientY)
-      : engine?.hitTestMoyuPropAtClientPoint(clientX, clientY) ?? null;
+    return engine3d ? engine3d.hitTestMoyuPropAtClientPoint(clientX, clientY) : null;
   };
 
   const hitTestClickableKey = (
@@ -2728,9 +2451,7 @@ async function bootstrap(): Promise<void> {
       return null;
     }
     const hit =
-      active3d && engine3d
-        ? engine3d.hitTestKeyAtClientPoint(clientX, clientY)
-        : engine?.hitTestKeyAtClientPoint(clientX, clientY) ?? null;
+      engine3d ? engine3d.hitTestKeyAtClientPoint(clientX, clientY) : null;
     return hit && hit.vkCodes.length > 0 ? hit : null;
   };
 
@@ -2756,7 +2477,6 @@ async function bootstrap(): Promise<void> {
       catAudio.playKeyUp(vk, computeKeySoundPan(vk));
     }
     if (active3d && engine3d) engine3d.onKeyUp(vk);
-    engine?.onKeyUp(vk);
   };
 
   const pressVirtualKey = (spec: KeySpec, autoReleaseMs?: number) => {
@@ -2770,7 +2490,6 @@ async function bootstrap(): Promise<void> {
       catAudio.playKeyDown(vk, computeKeySoundPan(vk));
     }
     if (active3d && engine3d) engine3d.onKeyDown(vk, false, true);
-    else engine?.onKeyDown(vk, false, true);
     if (typeof autoReleaseMs === 'number' && autoReleaseMs > 0) {
       virtualKeyAutoReleaseTimer = window.setTimeout(() => {
         virtualKeyAutoReleaseTimer = null;
@@ -2784,21 +2503,16 @@ async function bootstrap(): Promise<void> {
     if (now - lastCatTapAt < 140) return;
     lastCatTapAt = now;
     const hitTag =
-      active3d && engine3d
-        ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
-        : engine?.hitTestNameTagAtClientPoint(clientX, clientY) ?? false;
+      engine3d ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY) : false;
     if (hitTag) {
       if (active3d && engine3d) engine3d.callCatByName();
-      else engine?.callCatByName();
       if (!privacyActive) {
         syncPetInteractionToLive({ kind: 'callName' });
       }
       return;
     }
     const zone =
-      active3d && engine3d
-        ? engine3d.onCatTapAtClientPoint(clientX, clientY)
-        : engine?.onCatTapAtClientPoint(clientX, clientY) ?? null;
+      engine3d ? engine3d.onCatTapAtClientPoint(clientX, clientY) : null;
     if (zone && !privacyActive) {
       syncPetInteractionToLive({ kind: 'tap', zone });
     }
@@ -2826,7 +2540,6 @@ async function bootstrap(): Promise<void> {
           catAudio.playKeyDown(p.vk, computeKeySoundPan(p.vk));
         }
         if (active3d && engine3d) engine3d.onKeyDown(p.vk, p.repeat);
-        else engine?.onKeyDown(p.vk, p.repeat);
         break;
       case 'keyUp':
         if (!tailPickerOpen && settings.typingSoundEnabled) {
@@ -2834,13 +2547,11 @@ async function bootstrap(): Promise<void> {
         }
         if (active3d || tailPickerOpen) engine3d?.onKeyUp(p.vk);
         if (!active3d) {
-          engine?.onKeyUp(p.vk);
         }
         break;
       case 'trackpad':
         lastPadPoints = p.points;
         if (active3d && engine3d) engine3d.onTrackpad(p.points);
-        else engine?.onTrackpad(p.points);
         break;
       case 'mouseMove': {
         const moveNow = performance.now();
@@ -2849,7 +2560,7 @@ async function bootstrap(): Promise<void> {
           lastAgentMouseInputAt = moveNow;
           agentCompanion.notifyRealUserInput();
         }
-        if (canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging')) {
+        if (canvas3d.classList.contains('pet-dragging')) {
           const hasPx = Number.isFinite(p.x) && Number.isFinite(p.y);
           const curX = hasPx ? p.x : p.nx;
           const curY = hasPx ? p.y : p.ny;
@@ -2861,14 +2572,12 @@ async function bootstrap(): Promise<void> {
             const vx = hasPx ? (curX - prevX) / 28 : (curX - prevX) * 68;
             const vy = hasPx ? (curY - prevY) / 28 : (curY - prevY) * 40;
             if (active3d && engine3d) engine3d.updateDragVelocity(vx, vy);
-            else engine?.updateDragVelocity(vx, vy);
             if (!privacyActive) {
               syncPetInteractionToLive({ kind: 'drag', active: true, vx, vy });
             }
           }
         }
         if (active3d && engine3d) engine3d.onGlobalMouseMove(p.nx, p.ny);
-        else engine?.onGlobalMouseMove(p.nx, p.ny);
         break;
       }
       case 'mouseDown':
@@ -2886,7 +2595,6 @@ async function bootstrap(): Promise<void> {
           catAudio.playMouseDown(p.button);
         }
         if (active3d && engine3d) engine3d.onMouseDown(p.button, p.point);
-        else engine?.onMouseDown(p.button, p.point);
         break;
       case 'mouseUp':
         if (p.button === 'left') {
@@ -2911,16 +2619,13 @@ async function bootstrap(): Promise<void> {
           catAudio.playMouseUp(p.button);
         }
         if (active3d && engine3d) engine3d.onMouseUp(p.button);
-        else engine?.onMouseUp(p.button);
         break;
       case 'mouseWheel':
         agentCompanion.notifyRealUserInput();
         if (active3d && engine3d) engine3d.onMouseWheel(p.delta);
-        else engine?.onMouseWheel(p.delta);
         break;
       case 'privacyTyping':
         if (active3d && engine3d) engine3d.onPrivacyTyping();
-        else engine?.onPrivacyTyping();
         break;
     }
   });
@@ -2933,7 +2638,6 @@ async function bootstrap(): Promise<void> {
   await listen<number | null>('kuro-bubble-headroom-reset', (ev) => {
     const nextEpoch = typeof ev.payload === 'number' && Number.isFinite(ev.payload) ? ev.payload : undefined;
     resetBubbleHeadroomCss(nextEpoch);
-    engine?.resize();
     engine3d?.resize();
     scheduleAgentBubbleLayout();
   });
@@ -2948,7 +2652,6 @@ async function bootstrap(): Promise<void> {
         cleanupTreatModeDesktop(true);
       }
     }
-    engine?.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
     agentCompanion.setPrivacyMode(privacyActive);
     moyuController?.syncEngineProps();
@@ -2988,9 +2691,9 @@ async function bootstrap(): Promise<void> {
 
   await listen<PetInteractionEvent>('kuro-pet-interaction', (ev) => {
     if (!ev.payload || privacyActive) return;
-    const target = active3d && engine3d ? engine3d : engine;
+    const target = engine3d;
     if (target) {
-      applyPetInteraction(target, Boolean(active3d && engine3d), ev.payload);
+      applyPetInteraction(target, true, ev.payload);
     }
   });
 
@@ -3045,24 +2748,19 @@ async function bootstrap(): Promise<void> {
       cancelPendingTapVsDrag?.();
       lastDragGlobalX = null;
       lastDragGlobalY = null;
-      canvas.classList.add('pet-dragging');
       canvas3d.classList.add('pet-dragging');
       setAllPeekPreview('none');
-      if (currentPeekEdge !== 'none' || (engine?.getPeekEdge() ?? 'none') !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
+      if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
         setAllPeekEdge('none');
         scheduleAgentBubbleLayout();
       }
       if (active3d && engine3d) engine3d.setDragging(true);
-      else engine?.setDragging(true);
       if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
     } else if (!dragInFlight) {
       lastDragGlobalX = null;
       lastDragGlobalY = null;
-      canvas.classList.remove('pet-dragging');
       canvas3d.classList.remove('pet-dragging');
-      engine?.setDragging(false);
       engine3d?.setDragging(false);
-      engine?.onMouseUp('left');
       engine3d?.onMouseUp('left');
       syncPetInteractionToLive({ kind: 'drag', active: false });
       scheduleAgentBubbleLayout();
@@ -3077,9 +2775,7 @@ async function bootstrap(): Promise<void> {
     gameActive = Boolean(activeGame);
     gpuEcoActive = Boolean(activeGpuEco) || gameActive;
     const wearNow = shouldWearHeadphonesNow();
-    engine?.setGameActive(gameActive || gpuEcoActive);
     engine3d?.setGameActive(gameActive || gpuEcoActive);
-    engine?.setHeadphones(wearNow);
     engine3d?.setHeadphones(wearNow);
     scheduleAgentBubbleLayout();
   } catch {
@@ -3089,7 +2785,6 @@ async function bootstrap(): Promise<void> {
   try {
     tabletActive = await invoke<boolean>('get_tablet_active');
     const useTablet = shouldUseTabletNow();
-    engine?.setTabletActive(useTablet);
     engine3d?.setTabletActive(useTablet);
   } catch {
     // non-Tauri or older backend
@@ -3098,17 +2793,14 @@ async function bootstrap(): Promise<void> {
   await listen<{ active?: boolean; source?: string | null }>('kuro-tablet-active', (ev) => {
     tabletActive = Boolean(ev.payload?.active);
     const useTablet = shouldUseTabletNow();
-    engine?.setTabletActive(useTablet);
     engine3d?.setTabletActive(useTablet);
   });
 
   try {
     gamepadActive = await invoke<boolean>('get_gamepad_active');
     const useGp = shouldUseGamepadNow();
-    engine?.setGamepadActive(useGp);
     engine3d?.setGamepadActive(useGp);
     const wearNow = shouldWearHeadphonesNow();
-    engine?.setHeadphones(wearNow);
     engine3d?.setHeadphones(wearNow);
     scheduleAgentBubbleLayout();
   } catch {
@@ -3131,16 +2823,13 @@ async function bootstrap(): Promise<void> {
     gamepadActive = Boolean(p.active);
     if (gamepadActive !== prevActive) {
       const useGp = shouldUseGamepadNow();
-      engine?.setGamepadActive(useGp);
       engine3d?.setGamepadActive(useGp);
       const wearNow = shouldWearHeadphonesNow();
-      engine?.setHeadphones(wearNow);
       engine3d?.setHeadphones(wearNow);
     }
     if (shouldUseGamepadNow()) {
       agentCompanion.notifyRealUserInput();
       if (active3d && engine3d) engine3d.onGamepadState(p);
-      else engine?.onGamepadState(p);
     }
   });
 
@@ -3148,9 +2837,7 @@ async function bootstrap(): Promise<void> {
     gameActive = Boolean(ev.payload?.active);
     gpuEcoActive = Boolean(ev.payload?.gpuEco) || gameActive;
     const wearNow = shouldWearHeadphonesNow();
-    engine?.setGameActive(gameActive || gpuEcoActive);
     engine3d?.setGameActive(gameActive || gpuEcoActive);
-    engine?.setHeadphones(wearNow);
     engine3d?.setHeadphones(wearNow);
     scheduleAgentBubbleLayout();
 
@@ -3186,8 +2873,7 @@ async function bootstrap(): Promise<void> {
 
     let handledInside = false;
     if (c.insideWindow) {
-      const target = active3d && engine3d ? canvas3d : canvas;
-      const rect = target.getBoundingClientRect();
+      const rect = canvas3d.getBoundingClientRect();
       if (rect.width >= 4 && rect.height >= 4) {
         handledInside = true;
         const cx = rect.left + c.relX * rect.width;
@@ -3248,7 +2934,6 @@ async function bootstrap(): Promise<void> {
       prevNearLocalGaze;
     if (needsWindowCursor) {
       if (active3d && engine3d) engine3d.onWindowCursor(c.relX, c.relY, c.overCat);
-      else engine?.onWindowCursor(c.relX, c.relY, c.overCat);
     }
 
     prevInsideWindow = handledInside;
@@ -3260,7 +2945,6 @@ async function bootstrap(): Promise<void> {
     const petHover = c.overCat && interactive;
     if (petHover !== lastPetHover) {
       lastPetHover = petHover;
-      canvas.classList.toggle('pet-hover', petHover);
       canvas3d.classList.toggle('pet-hover', petHover);
     }
   });
@@ -3270,32 +2954,25 @@ async function bootstrap(): Promise<void> {
   if (!isTauriRuntime || (!isWindowsPlatform() && !isMacPlatform())) {
     window.addEventListener('mousemove', (e) => {
       if (tailPickerOpen || performance.now() - lastBackendCursorAt < 500) return;
-      const target = active3d && engine3d ? canvas3d : canvas;
-      const rect = target.getBoundingClientRect();
+      const rect = canvas3d.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return;
       const relX = (e.clientX - rect.left) / rect.width;
       const relY = (e.clientY - rect.top) / rect.height;
       const zone =
-        active3d && engine3d
-          ? engine3d.hitTestCatZoneAtClientPoint(e.clientX, e.clientY)
-          : engine?.hitTestCatZoneAtClientPoint(e.clientX, e.clientY) ?? null;
+        engine3d ? engine3d.hitTestCatZoneAtClientPoint(e.clientX, e.clientY) : null;
       const interactive = !settings.clickThroughLocked || altOverride || e.altKey;
       const overCat = interactive && lastMoyuPropHover === null && zone !== null;
       if (active3d && engine3d) engine3d.onWindowCursor(relX, relY, overCat);
-      else engine?.onWindowCursor(relX, relY, overCat);
       if (overCat !== lastPetHover) {
         lastPetHover = overCat;
-        canvas.classList.toggle('pet-hover', overCat);
         canvas3d.classList.toggle('pet-hover', overCat);
       }
     });
     window.addEventListener('mouseleave', () => {
       if (performance.now() - lastBackendCursorAt < 500) return;
       if (active3d && engine3d) engine3d.onWindowCursor(-1, -1, false);
-      else engine?.onWindowCursor(-1, -1, false);
       if (lastPetHover) {
         lastPetHover = false;
-        canvas.classList.remove('pet-hover');
         canvas3d.classList.remove('pet-hover');
       }
     });
@@ -3305,9 +2982,7 @@ async function bootstrap(): Promise<void> {
     lastPointerClientX = e.clientX;
     lastPointerClientY = e.clientY;
     if (tailPickerOpen) {
-      const hit = engine?.hitTestKeyAtClientPoint(e.clientX, e.clientY) ?? null;
-      engine?.setTailPickerHover(hit ? hit.id : null);
-      canvas.classList.toggle('tail-key-hover', Boolean(hit));
+      const hit = engine3d?.hitTestKeyAtClientPoint(e.clientX, e.clientY) ?? null;
       syncKeyboardHoverCursor(false);
       return;
     }
@@ -3339,15 +3014,11 @@ async function bootstrap(): Promise<void> {
     syncKeyboardHoverCursor(false);
     engine3d?.onNameTagPointerMove(-9999, -9999);
     if (tailPickerOpen) {
-      engine?.setTailPickerHover(null);
-      canvas.classList.remove('tail-key-hover');
     }
   };
 
   canvas3dMouseMoveListener = handleCanvasMouseMove;
   canvas3dMouseLeaveListener = handleCanvasMouseLeave;
-  canvas.addEventListener('mousemove', handleCanvasMouseMove);
-  canvas.addEventListener('mouseleave', handleCanvasMouseLeave);
 
   // Left-click: quick tap (< 6px / < 320ms) pokes nose/tail/chin/head; drag >= 6px enters scruffed drag mode!
   // Windows, macOS, and Linux X11 all use native 120Hz `start_pet_drag` (bypassing Aero Snap & KWin/DDE Quick-Tiling
@@ -3381,14 +3052,13 @@ async function bootstrap(): Promise<void> {
     dragInFlight = true;
     lastDragGlobalX = null;
     lastDragGlobalY = null;
-    canvas.classList.add('pet-dragging');
     canvas3d.classList.add('pet-dragging');
     // Pulling from edge immediately pops out of peek mode into scruffed drag for BOTH cats and dafeiyu!
     // Let backend `start_pet_drag` (Win/macOS) or `wait_linux_drag_end` (Linux X11) atomically read & clear
     // `state.peek_edge` so `pulled_from_edge` suppression has zero IPC race conditions.
     const wasPeeking =
       currentPeekEdge !== 'none' ||
-      (engine?.getPeekEdge() ?? 'none') !== 'none' ||
+      
       (engine3d?.getPeekEdge() ?? 'none') !== 'none';
     setAllPeekPreview('none');
     if (wasPeeking) {
@@ -3396,7 +3066,6 @@ async function bootstrap(): Promise<void> {
       scheduleAgentBubbleLayout();
     }
     if (active3d && engine3d) engine3d.setDragging(true);
-    else engine?.setDragging(true);
     if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
     let usedFallbackDrag = false;
     try {
@@ -3435,11 +3104,8 @@ async function bootstrap(): Promise<void> {
       dragInFlight = false;
       lastDragGlobalX = null;
       lastDragGlobalY = null;
-      canvas.classList.remove('pet-dragging');
       canvas3d.classList.remove('pet-dragging');
-      engine?.setDragging(false);
       engine3d?.setDragging(false);
-      engine?.onMouseUp('left');
       engine3d?.onMouseUp('left');
       syncPetInteractionToLive({ kind: 'drag', active: false });
       if (usedFallbackDrag) {
@@ -3473,7 +3139,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (tailPickerOpen) {
-      const hit = engine?.hitTestKeyAtClientPoint(e.clientX, e.clientY) ?? null;
+      const hit = engine3d?.hitTestKeyAtClientPoint(e.clientX, e.clientY) ?? null;
       if (hit) {
         e.preventDefault();
         e.stopPropagation();
@@ -3593,13 +3259,9 @@ async function bootstrap(): Promise<void> {
     // on nose/tail we still detect >= 6px movement so dragging from the face works while a quick tap boops/pokes!
     if (!usesNativeDrag) {
       const hitTag =
-        active3d && engine3d
-          ? engine3d.hitTestNameTagAtClientPoint(downX, downY)
-          : engine?.hitTestNameTagAtClientPoint(downX, downY) ?? false;
+        engine3d ? engine3d.hitTestNameTagAtClientPoint(downX, downY) : false;
       const zone =
-        active3d && engine3d
-          ? engine3d.hitTestCatZoneAtClientPoint(downX, downY)
-          : engine?.hitTestCatZoneAtClientPoint(downX, downY) ?? null;
+        engine3d ? engine3d.hitTestCatZoneAtClientPoint(downX, downY) : null;
       if (!hitTag && zone !== 'nose' && zone !== 'tail') {
         await runPetWindowDrag();
         return;
@@ -3751,7 +3413,6 @@ async function bootstrap(): Promise<void> {
     holdTimer = window.setTimeout(beginDrag, TAP_MAX_MS);
   };
   canvas3dMouseDownListener = handleCanvasMouseDown;
-  canvas.addEventListener('mousedown', handleCanvasMouseDown);
 
   // Right-click opens sleek dark glass settings menu (both 2D & 3D canvases!)
   const handleCanvasContextMenu = (e: MouseEvent) => {
@@ -3768,16 +3429,14 @@ async function bootstrap(): Promise<void> {
     openContextMenu(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
-  canvas.addEventListener('contextmenu', handleCanvasContextMenu);
   const handleCanvasDblClick = () => {
-    if (currentPeekEdge !== 'none' || (engine?.getPeekEdge() ?? 'none') !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
+    if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
       setAllPeekEdge('none');
       scheduleAgentBubbleLayout();
       void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
     }
   };
   canvas3dDblClickListener = handleCanvasDblClick;
-  canvas.addEventListener('dblclick', handleCanvasDblClick);
   bindCanvas3dListeners(canvas3d);
 
   // Cross-platform browser accelerator blocker (macOS WKWebView & Linux WebKitGTK lack Windows SetAreBrowserAcceleratorKeysEnabled)
@@ -4196,169 +3855,9 @@ async function bootstrap(): Promise<void> {
   try {
     const useWin7Ulw = await invoke<boolean>('is_win7_ulw_mode');
     if (useWin7Ulw) {
-      isWin7Ulw = true;
-      applyPetOpacity(settings.opacity);
-      activateRenderEngine();
-      document.documentElement.classList.add('win7-ulw-mode');
-      const petCtx = canvas.getContext('2d');
-      let win7Visible = true;
-      let frameBusy = false;
-      let lastPresentMs = 0;
-      let lastFrameKey = '';
-      let lastOverlayKey = '';
-
-      const syncWin7Overlay = (focusMenu = false) => {
-        const dpr = Math.max(window.devicePixelRatio || 1, 1);
-        const physW = Math.max(1, Math.round(window.innerWidth * dpr));
-        const physH = Math.max(1, Math.round(window.innerHeight * dpr));
-        const rects: number[] = [];
-
-        if (menuEl && !menuEl.classList.contains('hidden')) {
-          const r = menuEl.getBoundingClientRect();
-          if (r.width > 2 && r.height > 2) {
-            rects.push(
-              Math.max(0, Math.floor(r.left * dpr)),
-              Math.max(0, Math.floor(r.top * dpr)),
-              Math.min(physW, Math.ceil(r.right * dpr)),
-              Math.min(physH, Math.ceil(r.bottom * dpr)),
-              Math.round(12 * dpr),
-            );
-          }
-        }
-        if (tailPickerBarEl && !tailPickerBarEl.classList.contains('hidden')) {
-          const toolbar = tailPickerBarEl.getBoundingClientRect();
-          const closeButton = btnTailCancelEl.getBoundingClientRect();
-          const pickerRegions = [
-            { rect: toolbar, radius: 13 },
-            { rect: closeButton, radius: closeButton.width / 2 },
-          ];
-          for (const { rect, radius } of pickerRegions) {
-            if (rect.width <= 2 || rect.height <= 2) continue;
-            rects.push(
-              Math.max(0, Math.floor(rect.left * dpr)),
-              Math.max(0, Math.floor(rect.top * dpr)),
-              Math.min(physW, Math.ceil(rect.right * dpr)),
-              Math.min(physH, Math.ceil(rect.bottom * dpr)),
-              Math.round(radius * dpr),
-            );
-          }
-        }
-        if (updateToastEl && !updateToastEl.classList.contains('hidden')) {
-          const r = updateToastEl.getBoundingClientRect();
-          if (r.width > 2 && r.height > 2) {
-            const top = Math.max(0, Math.floor(r.top * dpr));
-            const bot = Math.min(physH, Math.ceil(r.bottom * dpr));
-            rects.push(
-              Math.max(0, Math.floor(r.left * dpr)),
-              top,
-              Math.min(physW, Math.ceil(r.right * dpr)),
-              bot,
-              Math.max(8, Math.round((bot - top) / 2)),
-            );
-          }
-        }
-        if (treatHudPillEl && !treatHudPillEl.classList.contains('hidden')) {
-          const r = treatHudPillEl.getBoundingClientRect();
-          if (r.width > 2 && r.height > 2) {
-            const top = Math.max(0, Math.floor(r.top * dpr));
-            const bot = Math.min(physH, Math.ceil(r.bottom * dpr));
-            rects.push(
-              Math.max(0, Math.floor(r.left * dpr)),
-              top,
-              Math.min(physW, Math.ceil(r.right * dpr)),
-              bot,
-              Math.max(8, Math.round((bot - top) / 2)),
-            );
-          }
-        }
-        const moyuHudRect = moyuController?.getHudRect();
-        if (moyuHudRect && moyuHudRect.width > 2 && moyuHudRect.height > 2) {
-          const top = Math.max(0, Math.floor(moyuHudRect.top * dpr));
-          const bot = Math.min(physH, Math.ceil(moyuHudRect.bottom * dpr));
-          rects.push(
-            Math.max(0, Math.floor(moyuHudRect.left * dpr)),
-            top,
-            Math.min(physW, Math.ceil(moyuHudRect.right * dpr)),
-            bot,
-            Math.max(8, Math.round((bot - top) / 2)),
-          );
-        }
-        const moyuReportRect = moyuController?.getReportRect();
-        if (moyuReportRect && moyuReportRect.width > 2 && moyuReportRect.height > 2) {
-          rects.push(
-            Math.max(0, Math.floor(moyuReportRect.left * dpr)),
-            Math.max(0, Math.floor(moyuReportRect.top * dpr)),
-            Math.min(physW, Math.ceil(moyuReportRect.right * dpr)),
-            Math.min(physH, Math.ceil(moyuReportRect.bottom * dpr)),
-            Math.round(10 * dpr),
-          );
-        }
-
-        const key = rects.join(',');
-        if (!focusMenu && key === lastOverlayKey) return;
-        lastOverlayKey = key;
-        void invoke('win7_sync_overlay', { rects, focusMenu });
-      };
-      syncWin7OverlayFn = syncWin7Overlay;
-
-      await listen<{ x: number; y: number }>('kuro-win7-contextmenu', (ev) => {
-        openContextMenu(ev.payload.x, ev.payload.y);
-      });
-      await listen('kuro-win7-close-menu', () => {
-        closeContextMenu();
-      });
-      await listen<boolean>('kuro-win7-visibility', (ev) => {
-        win7Visible = Boolean(ev.payload);
-        if (win7Visible) {
-          lastFrameKey = '';
-        }
-      });
-
-      const presentWin7Frame = () => {
-        if (!win7Visible || frameBusy || !petCtx) return;
-        const now = performance.now();
-        if (now - lastPresentMs < 28) return;
-        const w = canvas.width;
-        const h = canvas.height;
-        if (w < 8 || h < 8) return;
-
-        const imgData = petCtx.getImageData(0, 0, w, h);
-        const u32 = new Uint32Array(
-          imgData.data.buffer,
-          imgData.data.byteOffset,
-          imgData.data.byteLength >>> 2,
-        );
-        let hash = 2166136261 >>> 0;
-        hash = Math.imul(hash ^ w, 16777619) >>> 0;
-        hash = Math.imul(hash ^ h, 16777619) >>> 0;
-        for (let i = 0; i < u32.length; i++) {
-          hash = Math.imul(hash ^ u32[i], 16777619) >>> 0;
-        }
-        const key = `${w}x${h}:${hash}`;
-        if (key === lastFrameKey) return;
-
-        lastFrameKey = key;
-        lastPresentMs = now;
-        frameBusy = true;
-        const payload = new Uint8Array(
-          imgData.data.buffer,
-          imgData.data.byteOffset,
-          imgData.data.byteLength,
-        );
-        void invoke('win7_present_frame', payload, {
-          headers: { 'x-w': String(w), 'x-h': String(h) },
-        }).finally(() => {
-          frameBusy = false;
-        });
-      };
-
-      win7AfterRenderHook = presentWin7Frame;
-      if (engine) {
-        engine.onAfterRender = presentWin7Frame;
-      }
-      // Kick initial presentation immediately & keep overlay bounds in sync if toast/menu resizes
-      setTimeout(presentWin7Frame, 30);
-      setInterval(() => syncWin7Overlay(false), 200);
+      // Win7 ULW frame presentation depended on the removed 2D renderer.
+      console.warn('[MoyuBox] Win7 ULW mode is unsupported without the 2D renderer.');
+      showWebglUnavailableNotice();
     }
   } catch {
     // Non-Win7 or unsupported: keep native transparency untouched
@@ -4379,7 +3878,7 @@ async function bootstrap(): Promise<void> {
   }
 
   moyuController = await initMoyuController({
-    getActiveEngine: () => (active3d && engine3d ? engine3d : engine),
+    getActiveEngine: () => engine3d,
     isSuppressed: () =>
       tailPickerOpen ||
       privacyActive ||

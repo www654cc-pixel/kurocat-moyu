@@ -16,9 +16,6 @@
     "breed_mcp_title": "支持通过 MCP 让 AI 定制专属外观",
     "breed_collapse_title": "展开 / 折叠角色列表",
     "section_style": "装扮与画面",
-    "render_mode_short": "渲染模式",
-    "render_3d_short": "3D 立体",
-    "render_2d_short": "2D 经典",
     "collar_short": "项圈铃铛",
     "headphone_short": "电竞耳机",
     "headphone_auto_short": "自动",
@@ -65,11 +62,6 @@
     "section_obs": "OBS 透明直播源",
     "copy_obs_short": "复制透明源地址",
     "breed_label": "角色外观（支持 MCP 定制）",
-    "render_mode_label": "视觉模式（可选 3D / 2D）",
-    "render_3d": "✨ 3D 立体",
-    "render_3d_title": "Three.js 真 3D 体积光影手办",
-    "render_2d": "🎨 2D 经典",
-    "render_2d_title": "经典 2D 矢量手绘，极简省电",
     "collar_label": "3D 项圈铃铛",
     "collar_none": "无",
     "collar_red": "红",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ 吃光光！超满足 💛",
     "downloading": "正在下载 v{ver}...",
     "downloading_short": "下载中...",
-    "update_failed": "更新失败"
+    "update_failed": "更新失败",
+    "webgl_unavailable": "当前设备或浏览器不支持 WebGL，无法显示 3D 小猫。"
   },
   "tray": {
     "tooltip": "MoyuBox",

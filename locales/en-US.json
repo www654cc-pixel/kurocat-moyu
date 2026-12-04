@@ -16,9 +16,6 @@
     "breed_mcp_title": "Customizable with AI via MCP",
     "breed_collapse_title": "Expand / collapse character list",
     "section_style": "Style & Engine",
-    "render_mode_short": "Render",
-    "render_3d_short": "3D",
-    "render_2d_short": "2D",
     "collar_short": "Collar Bell",
     "headphone_short": "Headset",
     "headphone_auto_short": "Auto",
@@ -65,11 +62,6 @@
     "section_obs": "OBS Source",
     "copy_obs_short": "Copy Source URL",
     "breed_label": "Pet Skin (MCP customizable)",
-    "render_mode_label": "Visual Engine (3D / 2D)",
-    "render_3d": "✨ 3D Figurine",
-    "render_3d_title": "Three.js 3D volumetric figurine",
-    "render_2d": "🎨 2D Classic",
-    "render_2d_title": "Classic hand-drawn 2D canvas",
     "collar_label": "3D Collar Bell",
     "collar_none": "Off",
     "collar_red": "Red",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ All gone! So happy 💛",
     "downloading": "Downloading v{ver}...",
     "downloading_short": "Downloading...",
-    "update_failed": "Update failed"
+    "update_failed": "Update failed",
+    "webgl_unavailable": "WebGL is unavailable on this device or browser, so the 3D cat cannot be shown."
   },
   "tray": {
     "tooltip": "MoyuBox",

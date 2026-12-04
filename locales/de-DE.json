@@ -16,9 +16,6 @@
     "breed_mcp_title": "Mit KI über MCP anpassbar",
     "breed_collapse_title": "Charakterliste ein-/ausklappen",
     "section_style": "Stil & Engine",
-    "render_mode_short": "Engine",
-    "render_3d_short": "3D",
-    "render_2d_short": "2D",
     "collar_short": "Halsband",
     "headphone_short": "Headset",
     "headphone_auto_short": "Auto",
@@ -65,11 +62,6 @@
     "section_obs": "OBS-Quelle",
     "copy_obs_short": "Quell-URL kopieren",
     "breed_label": "Aussehen (MCP-anpassbar)",
-    "render_mode_label": "Grafik-Engine (3D / 2D)",
-    "render_3d": "✨ 3D-Figur",
-    "render_3d_title": "Volumetrische Three.js 3D-Figur",
-    "render_2d": "🎨 2D-Klassik",
-    "render_2d_title": "Klassisches leichtes 2D-Canvas",
     "collar_label": "3D-Halsband mit Glöckchen",
     "collar_none": "Aus",
     "collar_red": "Rot",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ Alles aufgegessen! So glücklich 💛",
     "downloading": "Lade v{ver} herunter...",
     "downloading_short": "Lädt herunter...",
-    "update_failed": "Update fehlgeschlagen"
+    "update_failed": "Update fehlgeschlagen",
+    "webgl_unavailable": "WebGL ist auf diesem Gerät oder Browser nicht verfügbar; die 3D-Katze kann nicht angezeigt werden."
   },
   "tray": {
     "tooltip": "MoyuBox",

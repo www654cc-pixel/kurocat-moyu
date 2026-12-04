@@ -2,7 +2,7 @@
 
 # MoyuBox · 摸鱼盲盒
 
-**Designer-Toy Blind-Box 3D / 2D Desktop Pet & Local-First Paid-Slacking Companion**
+**Designer-Toy Blind-Box 3D Desktop Pet & Local-First Paid-Slacking Companion**
 
 **macOS (Universal · Apple Silicon & Intel) & Windows (x64)**
 
@@ -20,7 +20,7 @@
 - **纯离线「带薪摸鱼」账本 & 热敏小票战报**
   - 全本地离线计算日薪 / 时薪 / 秒薪与今日实时到账，支持一键切换「带薪摸鱼」戴眼罩喝拿铁姿态与「老板键隐蔽」秒级隐身，下班一键导出长图热敏小票战报。
 - **盲盒拆箱新手指引**
-  - 首次打开自动弹出 4 张互动式开箱图鉴卡片，支持现场试玩卖萌、戴眼罩摸鱼、3D/2D 切换与快捷键教学（macOS / Windows 自动适配）。
+  - 首次打开自动弹出 4 张互动式开箱图鉴卡片，支持现场试玩卖萌、戴眼罩摸鱼与快捷键教学（macOS / Windows 自动适配）。
 - **职场隐私守护 & AI 编程伴侣联动**
   - 检测到密码输入框瞬间举爪捂眼（防偷窥）、全局一键暂停监听（兼容全屏游戏 / 避免误触）、MCP + Hooks 实时伴侣联动。
 

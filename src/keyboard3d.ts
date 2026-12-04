@@ -1880,6 +1880,30 @@ export class KeyboardAndMouse3D {
     return bestProp;
   }
 
+  /** Projected keyboard board bounds in client CSS pixels (tail picker toolbar placement). */
+  public getKeyboardClientRect(camera: THREE.Camera, canvasRect: DOMRect): DOMRect {
+    const w = this.boardWidth / 2 + 0.06;
+    const d = 0.5;
+    const v = new THREE.Vector3();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    this.boardGroup.updateWorldMatrix(true, false);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        v.set(sx * w, 0.05, sz * d).applyMatrix4(this.boardGroup.matrixWorld).project(camera);
+        const px = canvasRect.left + ((v.x + 1) / 2) * canvasRect.width;
+        const py = canvasRect.top + ((1 - v.y) / 2) * canvasRect.height;
+        minX = Math.min(minX, px);
+        maxX = Math.max(maxX, px);
+        minY = Math.min(minY, py);
+        maxY = Math.max(maxY, py);
+      }
+    }
+    return new DOMRect(minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY));
+  }
+
   public getMoyuPropClientRects(camera: THREE.Camera, canvasRect: DOMRect): MoyuPropClientRects {
     if (!this.deskGroup.visible || canvasRect.width < 4 || canvasRect.height < 4) {
       return { piggy: null, coffee: null };

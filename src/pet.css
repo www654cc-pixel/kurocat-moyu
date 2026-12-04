@@ -1112,3 +1112,20 @@ html.win7-ulw-mode .moyu-prop-tooltip {
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
+/* WebGL unavailable notice (no 2D fallback anymore) */
+.webgl-unavailable {
+  position: absolute;
+  inset: 20% 8% auto;
+  margin: 0 auto;
+  max-width: 320px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(30, 32, 46, 0.92);
+  color: #e8e6f2;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  z-index: 40;
+  pointer-events: none;
+}
+

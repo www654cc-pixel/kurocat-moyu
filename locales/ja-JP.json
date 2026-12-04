@@ -16,9 +16,6 @@
     "breed_mcp_title": "MCP 連携で AI カスタムスキンに対応",
     "breed_collapse_title": "キャラクター一覧を開閉",
     "section_style": "スタイル・描画",
-    "render_mode_short": "描画モード",
-    "render_3d_short": "3D 立体",
-    "render_2d_short": "2D クラシック",
     "collar_short": "首輪ベル",
     "headphone_short": "ヘッドセット",
     "headphone_auto_short": "自動",
@@ -65,11 +62,6 @@
     "section_obs": "OBS 透過ソース",
     "copy_obs_short": "ソース URL をコピー",
     "breed_label": "スキン（MCP カスタム対応）",
-    "render_mode_label": "描画モード（3D / 2D）",
-    "render_3d": "✨ 3D フィギュア",
-    "render_3d_title": "Three.js 3D 立体フィギュア",
-    "render_2d": "🎨 2D クラシック",
-    "render_2d_title": "軽量な 2D 手描きイラスト",
     "collar_label": "3D 首輪ベル",
     "collar_none": "なし",
     "collar_red": "赤",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ 完食！大満足 💛",
     "downloading": "v{ver} をダウンロード中...",
     "downloading_short": "ダウンロード中...",
-    "update_failed": "更新に失敗しました"
+    "update_failed": "更新に失敗しました",
+    "webgl_unavailable": "このデバイス/ブラウザでは WebGL を利用できないため、3D の猫を表示できません。"
   },
   "tray": {
     "tooltip": "MoyuBox",

@@ -94,7 +94,7 @@ export class MoyuSkitDirector {
     if (this.id === 'sip') {
       const u = this.t / SIP_DUR;
       if (u >= 1) return this.finishSkit();
-      const sip = smooth(0, 0.22, u) * (1 - smooth(0.78, 1, u));
+      const sip = smooth(0.10, 0.30, u) * (1 - smooth(0.78, 1, u));
       const sipTilt = smooth(0.24, 0.36, u) * (1 - smooth(0.58, 0.72, u));
       const satisfy = smooth(0.24, 0.38, u) * (1 - smooth(0.64, 0.8, u));
       return { id: 'sip', peek: 0, look: 0, sip, sipTilt, satisfy, dream: null, suppressZzz: sip > 0.1 };

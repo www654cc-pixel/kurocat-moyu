@@ -700,7 +700,7 @@ function renderOnboardingUI(): void {
       btnGuideMoyuEl.classList.remove('hidden');
       btnGuideMoyuEl.textContent = t('guide.cta_moyu');
     } else {
-      btnGuideTryEl.classList.remove('hidden');
+      btnGuideTryEl.classList.toggle('hidden', onboardingStep === 2);
       btnGuideMoyuEl.classList.add('hidden');
       if (onboardingStep === 0) {
         btnGuideTryEl.classList.toggle('is-confirmed', guideTriedStep1);
@@ -709,10 +709,6 @@ function renderOnboardingUI(): void {
         const fishing = Boolean(moyuSnap?.isFishing);
         btnGuideTryEl.classList.toggle('is-confirmed', fishing);
         btnGuideTryEl.textContent = fishing ? t('guide.step2_try_off') : t('guide.step2_try');
-      } else {
-        const is2d = settings.renderMode === '2d';
-        btnGuideTryEl.classList.toggle('is-confirmed', is2d);
-        btnGuideTryEl.textContent = is2d ? t('guide.step3_try_to_3d') : t('guide.step3_try_to_2d');
       }
     }
   }
@@ -1450,7 +1446,6 @@ function syncUI(): void {
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
 
-  const renderMode = settings.renderMode === '2d' ? '2d' : '3d';
   const collarColor =
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
@@ -1458,9 +1453,6 @@ function syncUI(): void {
     settings.collarColor === 'green'
       ? settings.collarColor
       : 'none';
-  document.querySelectorAll<HTMLButtonElement>('[data-rendermode]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.rendermode === renderMode);
-  });
   document.querySelectorAll<HTMLButtonElement>('[data-collar]').forEach((btn) => {
     const isActive = btn.dataset.collar === collarColor;
     btn.classList.toggle('active', isActive);
@@ -1479,7 +1471,6 @@ function syncUI(): void {
   lastSyncedTagBreed = curBreedId;
 
   document.getElementById('style-card')?.classList.toggle('hidden', isDafeiyu);
-  document.getElementById('render-mode-row')?.classList.toggle('hidden', isDafeiyu);
   document.getElementById('treat-card')?.classList.toggle('hidden', isDafeiyu);
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
@@ -1572,12 +1563,12 @@ function syncUI(): void {
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   const seq = ++settingsPatchSeq;
-  settings = { ...settings, ...patch };
+  settings = { ...settings, ...patch, renderMode: '3d' };
   syncUI();
   try {
     const updated = await invoke<AppSettings>('update_settings', { patch: settings });
     if (seq !== settingsPatchSeq) return;
-    settings = updated;
+    settings = { ...updated, renderMode: '3d' };
     syncUI();
   } catch (err) {
     console.error('Failed to update settings:', err);
@@ -1596,7 +1587,7 @@ async function applyAutostartMode(nextAutostart: boolean, nextAdmin: boolean): P
       autostart: nextAutostart,
       autostartAdmin: nextAutostart && nextAdmin,
     });
-    settings = { ...settings, ...updated };
+    settings = { ...settings, ...updated, renderMode: '3d' };
     syncUI();
   } catch (err) {
     // UAC cancelled or OS denied: refresh UI from honest backend state
@@ -1800,7 +1791,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -1857,12 +1848,6 @@ async function bootstrap(): Promise<void> {
       const eyeGazeAttr = target.dataset.eyegazemode;
       if (eyeGazeAttr === 'screen' || eyeGazeAttr === 'window') {
         void applySettingsPatch({ eyeGazeMode: eyeGazeAttr });
-        return;
-      }
-
-      const renderModeAttr = target.dataset.rendermode;
-      if (renderModeAttr === '2d' || renderModeAttr === '3d') {
-        void applySettingsPatch({ renderMode: renderModeAttr });
         return;
       }
 
@@ -2321,7 +2306,7 @@ async function bootstrap(): Promise<void> {
         displays: [],
       })),
     ]);
-    settings = loadedSettings;
+    settings = { ...loadedSettings, renderMode: '3d' };
     adminStatus = loadedAdmin;
     petRuntimeStatus = loadedRuntime;
     displaySelectorState = loadedDisplays;
@@ -2356,8 +2341,6 @@ async function bootstrap(): Promise<void> {
     }
     const qBreed = params.get('breed');
     if (qBreed) settings.catBreed = qBreed;
-    const qMode = params.get('mode');
-    if (qMode === '2d' || qMode === '3d') settings.renderMode = qMode;
     const qCollar = params.get('collar');
     if (
       qCollar === 'none' ||
@@ -2556,14 +2539,6 @@ async function bootstrap(): Promise<void> {
         };
         renderMoyuUI();
         renderOnboardingUI();
-      }
-    } else if (onboardingStep === 2) {
-      const nextMode: '2d' | '3d' = settings.renderMode === '2d' ? '3d' : '2d';
-      if (inTauri) {
-        void applySettingsPatch({ renderMode: nextMode });
-      } else {
-        settings = { ...settings, renderMode: nextMode };
-        syncUI();
       }
     }
   });
@@ -3020,7 +2995,7 @@ async function bootstrap(): Promise<void> {
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevWinDisplayId = settings.windowsDisplayId ?? null;
     const prevMacDisplayId = settings.displayId ?? null;
-    settings = ev.payload;
+    settings = { ...ev.payload, renderMode: '3d' };
     const nextWinDisplayId = settings.windowsDisplayId ?? null;
     const nextMacDisplayId = settings.displayId ?? null;
     syncUI();
@@ -3117,7 +3092,7 @@ async function bootstrap(): Promise<void> {
         ),
         invoke<MoyuSnapshot>('get_moyu_state').catch(() => moyuSnap),
       ]);
-      settings = latestSettings;
+      settings = { ...latestSettings, renderMode: '3d' };
       petRuntimeStatus = latestRuntime;
       displaySelectorState = latestDisplays;
       if (latestMoyu) moyuSnap = latestMoyu;

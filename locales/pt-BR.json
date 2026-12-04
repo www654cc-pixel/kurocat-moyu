@@ -16,9 +16,6 @@
     "breed_mcp_title": "Personalizável com IA via MCP",
     "breed_collapse_title": "Expandir / recolher lista de personagens",
     "section_style": "Estilo e motor",
-    "render_mode_short": "Motor",
-    "render_3d_short": "3D",
-    "render_2d_short": "2D",
     "collar_short": "Coleira",
     "headphone_short": "Headset",
     "headphone_auto_short": "Auto",
@@ -65,11 +62,6 @@
     "section_obs": "Fonte OBS",
     "copy_obs_short": "Copiar URL da fonte",
     "breed_label": "Visual (personalizável por MCP)",
-    "render_mode_label": "Motor visual (3D / 2D)",
-    "render_3d": "✨ Miniatura 3D",
-    "render_3d_title": "Miniatura 3D volumétrica em Three.js",
-    "render_2d": "🎨 Clássico 2D",
-    "render_2d_title": "Ilustração 2D clássica e leve",
     "collar_label": "Coleira com sino 3D",
     "collar_none": "Off",
     "collar_red": "Verm.",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ Acabou tudinho! Super feliz 💛",
     "downloading": "Baixando v{ver}...",
     "downloading_short": "Baixando...",
-    "update_failed": "Falha ao atualizar"
+    "update_failed": "Falha ao atualizar",
+    "webgl_unavailable": "WebGL não está disponível neste dispositivo ou navegador; não é possível mostrar o gato 3D."
   },
   "tray": {
     "tooltip": "MoyuBox",

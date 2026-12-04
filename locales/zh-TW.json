@@ -16,9 +16,6 @@
     "breed_mcp_title": "支援透過 MCP 讓 AI 訂製專屬外觀",
     "breed_collapse_title": "展開 / 折疊角色列表",
     "section_style": "裝扮與畫面",
-    "render_mode_short": "渲染模式",
-    "render_3d_short": "3D 立體",
-    "render_2d_short": "2D 經典",
     "collar_short": "項圈鈴鐺",
     "headphone_short": "電競耳機",
     "headphone_auto_short": "自動",
@@ -65,11 +62,6 @@
     "section_obs": "OBS 透明直播源",
     "copy_obs_short": "複製透明源網址",
     "breed_label": "角色外觀（支援 MCP 訂製）",
-    "render_mode_label": "視覺模式（可選 3D / 2D）",
-    "render_3d": "✨ 3D 立體",
-    "render_3d_title": "Three.js 真 3D 立體光影公仔",
-    "render_2d": "🎨 2D 經典",
-    "render_2d_title": "經典 2D 向量手繪，極簡省電",
     "collar_label": "3D 項圈鈴鐺",
     "collar_none": "無",
     "collar_red": "紅",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ 吃光光！超滿足 💛",
     "downloading": "正在下載 v{ver}...",
     "downloading_short": "下載中...",
-    "update_failed": "更新失敗"
+    "update_failed": "更新失敗",
+    "webgl_unavailable": "目前裝置或瀏覽器不支援 WebGL，無法顯示 3D 小貓。"
   },
   "tray": {
     "tooltip": "MoyuBox",

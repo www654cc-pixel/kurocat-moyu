@@ -7,7 +7,7 @@ import {
 } from './catSkins';
 import type { KeyboardLayoutId, KeySpec } from './keyboardLayout';
 import type { PadPoint } from './trackpad';
-import type { CatHitZone, PeekEdge } from './catEngine';
+import type { CatHitZone, PeekEdge } from './engineTypes';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import { catAudio, sampleTailYowlMouth } from './audio';
@@ -1481,6 +1481,7 @@ export class KuroCatEngine3D {
   private skitPeek = 0;
   private skitLook = 0;
   private skitSip = 0;
+  private skitSipActive = false;
   private skitSipTilt = 0;
   private skitSatisfy = 0;
   private skitSuppressZzz = false;
@@ -4430,6 +4431,10 @@ export class KuroCatEngine3D {
     this.wakeRendering();
   }
 
+  public getKeyboardClientBounds(): DOMRect {
+    return this.desk.getKeyboardClientRect(this.camera, this.canvas.getBoundingClientRect());
+  }
+
   public hitTestMoyuPropAtClientPoint(clientX: number, clientY: number): MoyuDeskPropId | null {
     if (this.privacyMode || this.peekAmt > 0.35 || this.isDragging || this.isHandoverActive()) {
       return null;
@@ -6918,6 +6923,7 @@ export class KuroCatEngine3D {
     this.skitPeek = skit.peek;
     this.skitLook = skit.look;
     this.skitSip = skit.sip;
+    this.skitSipActive = skit.id === 'sip';
     this.skitSipTilt = skit.sipTilt;
     this.skitSatisfy = skit.satisfy;
     this.skitSuppressZzz = skit.suppressZzz;
@@ -7982,6 +7988,17 @@ export class KuroCatEngine3D {
         this.groomAmt > 0.08;
       const activeForGamepad =
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForGroom && gamepadHolding;
+      const activeForSip =
+        !activeForPrivacy &&
+        !activeForTreat &&
+        !activeForMouse &&
+        !activeForKey &&
+        !activeForScruff &&
+        !activeForPeek &&
+        !activeForGroom &&
+        !activeForGamepad &&
+        isLeft &&
+        this.skitSipActive;
       const activeForStretch =
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForKey && !activeForMouse && !activeForGamepad && this.stretchAmt > 0.10;
       const activeForKnead =
@@ -7996,6 +8013,7 @@ export class KuroCatEngine3D {
         !activeForPeek &&
         !activeForGroom &&
         !activeForGamepad &&
+        !activeForSip &&
         !activeForStretch &&
         !activeForKnead
           ? 1
@@ -8066,6 +8084,18 @@ export class KuroCatEngine3D {
         const gpTarget = isLeft ? this.tmpGpL : this.tmpGpR;
         // Snappy exponential tracking keeps paws physically glued to tilted thumbsticks & rapid ABXY combos
         paw.pos.lerp(gpTarget, approach(32, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForSip) {
+        // Sip skit: the left paw genuinely grips the cup and carries it to the mouth & back
+        this.desk.getCoffeeCupTopWorld(this.tmpV1);
+        this.tmpV1.y -= 0.055;
+        this.tmpV1.x += 0.035;
+        paw.pos.lerp(this.tmpV1, approach(14, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);

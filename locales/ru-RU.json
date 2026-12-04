@@ -16,9 +16,6 @@
     "breed_mcp_title": "Настройка скинов через ИИ и MCP",
     "breed_collapse_title": "Развернуть / свернуть список персонажей",
     "section_style": "Стиль и рендер",
-    "render_mode_short": "Рендер",
-    "render_3d_short": "3D",
-    "render_2d_short": "2D",
     "collar_short": "Ошейник",
     "headphone_short": "Наушники",
     "headphone_auto_short": "Авто",
@@ -65,11 +62,6 @@
     "section_obs": "Источник OBS",
     "copy_obs_short": "Копировать URL источника",
     "breed_label": "Внешность (поддержка MCP)",
-    "render_mode_label": "Режим графики (3D / 2D)",
-    "render_3d": "✨ 3D-фигурка",
-    "render_3d_title": "Объёмная 3D-фигурка на Three.js",
-    "render_2d": "🎨 Классика 2D",
-    "render_2d_title": "Лёгкий классический 2D-режим",
     "collar_label": "3D-ошейник с бубенцом",
     "collar_none": "Нет",
     "collar_red": "Красн.",
@@ -233,7 +225,8 @@
     "treat_hint_afterglow": "✨ Всё съедено! Полный восторг 💛",
     "downloading": "Загрузка v{ver}...",
     "downloading_short": "Загрузка...",
-    "update_failed": "Ошибка обновления"
+    "update_failed": "Ошибка обновления",
+    "webgl_unavailable": "WebGL недоступен на этом устройстве или в браузере, поэтому 3D-кот не отображается."
   },
   "tray": {
     "tooltip": "MoyuBox",

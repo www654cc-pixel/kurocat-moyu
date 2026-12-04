@@ -28,8 +28,6 @@ const catTitleEl = document.getElementById('stage-cat-title');
 const catDescEl = document.getElementById('stage-cat-desc');
 const stageMoyuPillEl = document.getElementById('stage-moyu-pill');
 const stageMoyuEarnedEl = document.getElementById('stage-moyu-earned');
-const btnMode3d = document.getElementById('btn-stage-3d');
-const btnMode2d = document.getElementById('btn-stage-2d');
 const btnCollar = document.getElementById('btn-stage-collar');
 const btnSlack = document.getElementById('btn-stage-slack');
 const btnStageReport = document.getElementById('btn-stage-report');
@@ -69,7 +67,6 @@ const panelMac = document.getElementById('install-panel-mac');
 const changelogListEl = document.getElementById('changelog-list');
 
 let activeCatId = 'british-blue';
-let activeRenderMode: '3d' | '2d' = '3d';
 let collarOn = true;
 let slackingOn = false;
 let activeCoffeeStyle: MoyuCoffeeCupStyle = 'classic';
@@ -97,7 +94,7 @@ async function syncShowcaseToPet(patch: Record<string, unknown>): Promise<void> 
 function getCurrentShowcasePatch(): Record<string, unknown> {
   return {
     catBreed: activeCatId,
-    renderMode: activeRenderMode,
+    renderMode: '3d',
     collarColor: collarOn ? 'red' : 'none',
     scale: 0.92,
     language: 'zh-CN',
@@ -144,10 +141,6 @@ function renderBreedButtons(): void {
 }
 
 function syncToolbarVisuals(): void {
-  btnMode3d?.classList.toggle('active', activeRenderMode === '3d');
-  btnMode2d?.classList.toggle('active', activeRenderMode === '2d');
-  btnMode3d?.setAttribute('aria-pressed', activeRenderMode === '3d' ? 'true' : 'false');
-  btnMode2d?.setAttribute('aria-pressed', activeRenderMode === '2d' ? 'true' : 'false');
   btnCollar?.setAttribute('aria-pressed', collarOn ? 'true' : 'false');
   btnSlack?.setAttribute('aria-pressed', slackingOn ? 'true' : 'false');
 
@@ -300,18 +293,6 @@ function renderChangelog(): void {
 }
 
 function initShowcaseControls(): void {
-  btnMode3d?.addEventListener('click', () => {
-    activeRenderMode = '3d';
-    syncToolbarVisuals();
-    void syncShowcaseToPet({ renderMode: '3d' });
-  });
-
-  btnMode2d?.addEventListener('click', () => {
-    activeRenderMode = '2d';
-    syncToolbarVisuals();
-    void syncShowcaseToPet({ renderMode: '2d' });
-  });
-
   btnCollar?.addEventListener('click', () => {
     collarOn = !collarOn;
     syncToolbarVisuals();
