@@ -286,7 +286,7 @@ jobs:
           SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT} -o StrictHostKeyChecking=yes"
 
           # Ensure target directories exist
-          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "mkdir -p '${VPS_WEB_ROOT}/downloads' '${VPS_WEB_ROOT}/updates'"
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "mkdir -p '${VPS_WEB_ROOT}/downloads' '${VPS_WEB_ROOT}/downloads/.tmp' '${VPS_WEB_ROOT}/updates'"
 
           # Upload installers first so clients never see a manifest pointing to missing files
           find release-artifacts -maxdepth 2 -type f \( -name 'MoyuBox-*-x64-setup.exe' -o -name 'MoyuBox-*-windows-x64.exe' -o -name 'MoyuBox-*-macos-universal.app.tar.gz' -o -name 'MoyuBox-*-macos-universal.dmg' \) -print0 | \
