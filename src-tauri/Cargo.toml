@@ -1,6 +1,6 @@
 [package]
 name = "moyubox"
-version = "1.2.2"
+version = "1.2.3"
 description = "MoyuBox (摸鱼盲盒) — Cross-platform desktop blind-box cat & paid-slacking companion for macOS and Windows"
 authors = ["MoyuBox Contributors <239759593+www654cc-pixel@users.noreply.github.com>"]
 edition = "2021"

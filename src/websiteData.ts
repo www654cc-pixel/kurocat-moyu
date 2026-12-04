@@ -32,7 +32,7 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.2',
+  version: '1.2.3',
   releaseDate: '2026-12-04',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
@@ -145,9 +145,20 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: 'v1.2.2',
+    version: 'v1.2.3',
     date: '2026.12.04',
     label: '最新版本',
+    items: [
+      '「摸鱼小剧场」上线：打盹、掀眼罩偷瞄老板、举杯喝咖啡与梦话气泡随机轮播，九种语言说梦话',
+      '新增 5 款眼罩（午夜好梦 / 樱花猫耳 / 奶油云朵 / 青蛙呱呱 / 赛博霓虹），松紧带真实环绕头侧，设置页与官网试玩均可切换',
+      '桌面渲染统一为 3D 并移除 2D 切换，喝咖啡改为左爪伸爪握杯、举杯就口再放回；WebGL 不可用时给出明确提示',
+      '默认眼神模式改为「看向光标」，视线更自然；修复官网试玩在窗口缩放时的显示问题，安装包附 MIT 许可证',
+    ],
+  },
+  {
+    version: 'v1.2.2',
+    date: '2026.12.04',
+    label: '历史版本',
     items: [
       '设置新增「自动检查更新」开关，默认关闭、不联网；手动或开启后检查时通过官网签名清单与 SHA-256 校验，下载后原地替换并自动重启，设置与摸鱼流水完整保留',
       '桌面存钱罐新增奶油萌猪 / 樱花粉猪 / 招财猫罐 / 鎏金招财 / 赛博金库 5 款造型，咖啡杯新增奶油陶杯 / 冰美式 / 抹茶茶碗 / 猫耳萌杯 / 极客保温杯 5 款，设置与官网试玩均可即时切换',
