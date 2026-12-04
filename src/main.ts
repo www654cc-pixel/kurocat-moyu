@@ -100,6 +100,7 @@ interface AppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  autoCheckUpdate?: boolean;
 }
 
 type InputEvent =
@@ -131,6 +132,9 @@ interface UpdateInfo {
   assetSize: number | null;
   installKind: string;
   notesSummary: string;
+  pubDate?: string | null;
+  source?: string;
+  manifestVerified?: boolean;
 }
 
 interface UpdateProgressEvent {
@@ -2220,14 +2224,14 @@ async function triggerInstallUpdate(): Promise<void> {
   if (updateBusy || !latestUpdateInfo || !latestUpdateInfo.hasUpdate) return;
   updateBusy = true;
   closeContextMenu();
-  showUpdateToast(`⏳ 正在下载 v${latestUpdateInfo.latestVersion}...`, { busy: true });
-  setUpdateHint('下载中...', 'ready');
+  showUpdateToast(`⏳ ${t('toast.downloading', { ver: latestUpdateInfo.latestVersion })}`, { busy: true });
+  setUpdateHint(t('toast.downloading_short'), 'ready');
   try {
     await invoke('install_update', { info: latestUpdateInfo });
   } catch (err) {
     updateBusy = false;
     const msg = typeof err === 'string' ? err : String(err);
-    setUpdateHint('更新失败', 'error');
+    setUpdateHint(t('toast.update_failed'), 'error');
     showUpdateToast(`⚠ ${msg}`, { showOpen: true, autoHideMs: 6500 });
   }
 }
@@ -2303,6 +2307,21 @@ async function bootstrap(): Promise<void> {
   await listen<UpdateProgressEvent>('kuro-update-status', (ev) => {
     handleUpdateProgressEvent(ev.payload, false);
   });
+
+  void invoke<UpdateInfo | null>('get_cached_update_info')
+    .then((cached) => {
+      if (cached?.hasUpdate) {
+        handleUpdateProgressEvent(
+          {
+            stage: 'available',
+            message: t('toast.available', { ver: cached.latestVersion }),
+            info: cached,
+          },
+          false,
+        );
+      }
+    })
+    .catch(() => {});
 
   btnToastInstallEl.addEventListener('click', (e) => {
     e.stopPropagation();

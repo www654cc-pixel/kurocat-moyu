@@ -43,6 +43,10 @@ test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafei
   assert.equal(next.catBreed, 'british-blue');
   assert.deepEqual(next.tailKeyIds, ['enter', 'space']);
 
+  assert.equal(base.autoCheckUpdate, false);
+  assert.equal(next.autoCheckUpdate, false);
+  assert.equal(mergeWebSettings(base, { autoCheckUpdate: true }).autoCheckUpdate, true);
+
   const migrated = mergeWebSettings(base, { catBreed: 'dafeiyu' });
   assert.equal(migrated.catBreed, 'black');
 });
@@ -165,7 +169,26 @@ test('official website data exposes 7 cats, self-hosted downloads without GitHub
   assert.equal(CHANGELOG_RELEASES.length, 3);
   assert.equal(CHANGELOG_RELEASES[0].version, 'v1.2.1');
   assert.equal(CHANGELOG_RELEASES[0].date, '2026.12.03');
-  assert.equal(CHANGELOG_RELEASES[0].items.length, 3);
+  assert.equal(CHANGELOG_RELEASES[0].items.length, 4);
   assert.equal(CHANGELOG_RELEASES[1].version, 'v1.2.0');
   assert.equal(CHANGELOG_RELEASES[2].version, 'v1.1.0');
+});
+
+test('normalizeMoyuSettings preserves valid prop styles and falls back to classic', () => {
+  assert.equal(WEB_DEFAULT_MOYU_SETTINGS.coffeeCupStyle, 'classic');
+  assert.equal(WEB_DEFAULT_MOYU_SETTINGS.piggyBankStyle, 'classic');
+
+  const custom = normalizeMoyuSettings({
+    coffeeCupStyle: 'matcha',
+    piggyBankStyle: 'cyber',
+  });
+  assert.equal(custom.coffeeCupStyle, 'matcha');
+  assert.equal(custom.piggyBankStyle, 'cyber');
+
+  const fallback = normalizeMoyuSettings({
+    coffeeCupStyle: 'not-a-cup' as never,
+    piggyBankStyle: 'not-a-piggy' as never,
+  });
+  assert.equal(fallback.coffeeCupStyle, 'classic');
+  assert.equal(fallback.piggyBankStyle, 'classic');
 });

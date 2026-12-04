@@ -6,7 +6,7 @@
     <title>MoyuBox · 会算薪水的潮玩桌面猫</title>
     <meta
       name="description"
-      content="七款潮玩桌面猫陪你敲键盘，桌角存钱罐按秒跳动今日已赚薪资，轻点冰拿铁一键带薪摸鱼，下班导出热敏小票战报。纯本地离线，支持 macOS 与 Windows。"
+      content="七款潮玩桌面猫陪你敲键盘，桌角存钱罐按秒跳动今日已赚薪资，轻点冰拿铁一键带薪摸鱼，下班导出热敏小票战报。本地离线优先，支持 macOS 与 Windows。"
     />
     <meta property="og:title" content="MoyuBox · 会算薪水的潮玩桌面猫" />
     <meta
@@ -38,7 +38,7 @@
             </div>
             <h1 class="hero-title">桌角的小猫，<br />陪你敲键盘，也替你算薪水。</h1>
             <p class="hero-lead">
-              七款 3D / 2D 盲盒桌面猫同步陪你打字；桌角摆着实时跳钱的电子存钱罐与冰拿铁，按你的年薪与工时每秒算清「搬砖 + 带薪摸鱼」入账，纯本地离线不联网。
+              七款 3D / 2D 盲盒桌面猫同步陪你打字；桌角摆着实时跳钱的电子存钱罐与冰拿铁，按你的年薪与工时每秒算清「搬砖 + 带薪摸鱼」入账，数据仅存本机，默认不联网。
             </p>
             <div class="hero-actions">
               <a href="#download" class="btn-primary" id="hero-download-btn">免费下载</a>
@@ -55,8 +55,8 @@
                 <div class="spec-label">3D 手办与 2D 手绘随心切</div>
               </div>
               <div>
-                <div class="spec-value">纯本地离线</div>
-                <div class="spec-label">薪资账本仅存本机 · 免登录</div>
+                <div class="spec-value">默认不联网</div>
+                <div class="spec-label">薪资账本仅存本机 · 可选更新</div>
               </div>
             </div>
           </div>
@@ -96,8 +96,50 @@
                   <button type="button" class="tool-btn" id="btn-stage-type">敲两下</button>
                 </div>
               </div>
+              <div class="stage-props-row">
+                <div class="stage-prop-group" role="group" aria-label="咖啡杯款式">
+                  <span class="stage-prop-label">咖啡杯</span>
+                  <div class="stage-prop-chips">
+                    <button type="button" class="stage-prop-chip active" data-stage-coffee="classic" aria-pressed="true">
+                      <span class="stage-prop-dot coffee-classic" aria-hidden="true"></span>奶油陶杯
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-coffee="iced" aria-pressed="false">
+                      <span class="stage-prop-dot coffee-iced" aria-hidden="true"></span>冰美式
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-coffee="matcha" aria-pressed="false">
+                      <span class="stage-prop-dot coffee-matcha" aria-hidden="true"></span>抹茶茶碗
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-coffee="catmug" aria-pressed="false">
+                      <span class="stage-prop-dot coffee-catmug" aria-hidden="true"></span>猫耳萌杯
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-coffee="thermos" aria-pressed="false">
+                      <span class="stage-prop-dot coffee-thermos" aria-hidden="true"></span>极客保温杯
+                    </button>
+                  </div>
+                </div>
+                <div class="stage-prop-group" role="group" aria-label="存钱罐款式">
+                  <span class="stage-prop-label">存钱罐</span>
+                  <div class="stage-prop-chips">
+                    <button type="button" class="stage-prop-chip active" data-stage-piggy="classic" aria-pressed="true">
+                      <span class="stage-prop-dot piggy-classic" aria-hidden="true"></span>奶油萌猪
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-piggy="sakura" aria-pressed="false">
+                      <span class="stage-prop-dot piggy-sakura" aria-hidden="true"></span>樱花粉猪
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-piggy="maneki" aria-pressed="false">
+                      <span class="stage-prop-dot piggy-maneki" aria-hidden="true"></span>招财猫罐
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-piggy="gold" aria-pressed="false">
+                      <span class="stage-prop-dot piggy-gold" aria-hidden="true"></span>鎏金招财
+                    </button>
+                    <button type="button" class="stage-prop-chip" data-stage-piggy="cyber" aria-pressed="false">
+                      <span class="stage-prop-dot piggy-cyber" aria-hidden="true"></span>赛博金库
+                    </button>
+                  </div>
+                </div>
+              </div>
               <p class="stage-prop-hint">
-                直接点击画面里桌角的存钱罐查看热敏小票，或点冰拿铁一键切换摸鱼状态。
+                直接点击画面里桌角的存钱罐查看热敏小票，或点咖啡杯一键切换摸鱼状态，还能随时切换 5 种咖啡杯与 5 种存钱罐款式。
               </p>
             </div>
           </div>
@@ -110,7 +152,7 @@
             <div class="section-kicker">核心特色 · 带薪摸鱼算薪引擎</div>
             <h2 class="section-title">每一秒工资，都看得见。</h2>
             <p class="section-desc">
-              填一次年薪与班次，MoyuBox 就在本地替你按秒拆解工资流向——认真搬砖和带薪摸鱼分开记账，不联网、不上传，下班一键出小票。
+              填一次年薪与班次，MoyuBox 就在本地替你按秒拆解工资流向——认真搬砖和带薪摸鱼分开记账，不上传、不登录，下班一键出小票。
             </p>
           </div>
 
@@ -395,7 +437,7 @@
                 <span class="bento-index">04</span>
                 <h3 class="bento-title">懂分寸，绝不打扰</h3>
                 <p class="bento-text">
-                  输密码时自动捂住眼睛，看电影或玩游戏时乖乖让位，不联网，也几乎不占系统资源。
+                  输密码时自动捂住眼睛，看电影或玩游戏时乖乖让位，默认不联网，也几乎不占系统资源。
                 </p>
               </div>
             </article>
@@ -464,7 +506,7 @@
             </div>
 
             <p class="install-note">
-              应用运行时不联网；仅当系统缺少 Microsoft Edge WebView2 Runtime 时，Windows 安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
+              应用默认不联网，仅在你手动检查更新或开启「自动检查更新」后连接官网获取版本信息，不上传使用数据；Windows 安装器仅在系统缺少 Microsoft Edge WebView2 Runtime 时向微软官方下载运行时。
             </p>
           </div>
         </div>

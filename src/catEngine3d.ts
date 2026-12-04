@@ -745,6 +745,7 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uPupilShape: { value: 0 },
       uCross: { value: 0 },
       uRestSquint: { value: 0 },
+      uBlink: { value: 0 },
       uCurious: { value: 0 },
       uDizzy: { value: 0 },
       uDizzyPhase: { value: 0 },
@@ -789,6 +790,7 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uniform float uPupilShape;
       uniform float uCross;
       uniform float uRestSquint;
+      uniform float uBlink;
       uniform float uCurious;
       uniform float uDizzy;
       uniform float uDizzyPhase;
@@ -813,21 +815,23 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
         float outerMask = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
         if (outerMask < 0.004) discard;
 
-        // Zero-seam upper eyelid (grumpy angled brow + optional Tibetan-fox resting half-lidded squint)
+        // Zero-seam upper eyelid (smooth top-to-bottom blink curtain + grumpy brow + resting half-lid)
         float lidAlpha = 1.0;
         float lashMask = 0.0;
         float lidShadow = 0.0;
-        if (uCross > 0.01 || uRestSquint > 0.01) {
+        if (uCross > 0.01 || uRestSquint > 0.01 || uBlink > 0.01) {
           float crossY = uCross > 0.01 ? (mix(1.18, 0.22, uCross) + uSide * p.x * 0.34 * uCross) : 2.0;
           float restY = uRestSquint > 0.01 ? mix(1.06, -0.08, uRestSquint) : 2.0;
-          float lidY = min(crossY, restY);
-          float lidAmt = max(uCross, uRestSquint);
-          float lashH = 0.105 * smoothstep(0.05, 0.32, lidAmt);
+          float blinkCurve = -0.14 * (1.0 - clamp(p.x * p.x, 0.0, 1.0)) * uBlink;
+          float blinkY = uBlink > 0.01 ? (mix(1.12, -0.78, uBlink) + blinkCurve) : 2.0;
+          float lidY = min(min(crossY, restY), blinkY);
+          float lidAmt = max(max(uCross, uRestSquint), uBlink);
+          float lashH = 0.115 * smoothstep(0.04, 0.28, lidAmt);
           float lidDist = p.y - lidY;
           if (lidDist > lashH + aa) discard;
           lidAlpha = 1.0 - smoothstep(lashH - aa, lashH + aa, lidDist);
           lashMask = smoothstep(-aa, aa, lidDist);
-          lidShadow = smoothstep(-0.26, 0.0, lidDist) * 0.28 * lidAmt;
+          lidShadow = smoothstep(-0.28, 0.0, lidDist) * 0.30 * lidAmt;
         }
 
         // Cornea dome refraction parallax: shifts internal iris & pupil deep inside glass cabochon
@@ -835,28 +839,36 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
         vec3 Vv = normalize(vViewDir);
         vec2 eyeParallax = vec2(0.0);
         if (uIs3D > 0.5) {
-          eyeParallax = clamp((Vv.xy - Nv.xy * 0.45) * 0.10, vec2(-0.14), vec2(0.14));
+          eyeParallax = clamp((Vv.xy - Nv.xy * 0.45) * 0.11, vec2(-0.15), vec2(0.15));
         }
         vec2 pIris = p - eyeParallax;
         float rIris = length(pIris);
 
-        // Deep glass-cabochon iris gradient + crystalline iris striations + glowing lower caustic crescent
-        float ty = clamp(0.5 - pIris.y * 0.5, 0.0, 1.0);
-        vec3 col = mix(uEyeTop, uEyeBottom, ty);
+        // Deep glass-cabochon iris gradient + layered crystalline silk crypts + glowing lower caustic pool
+        float ty = clamp(0.5 - pIris.y * 0.52, 0.0, 1.0);
+        vec3 col = mix(uEyeTop, uEyeBottom, smoothstep(0.05, 0.96, ty));
         if (uIs3D > 0.5) {
           float irisAng = atan(pIris.y, pIris.x);
-          float fibers = sin(irisAng * 22.0 + sin(irisAng * 9.0) * 1.6) * 0.5 + 0.5;
-          float fiberBlend = smoothstep(0.24, 0.90, rIris) * (1.0 - smoothstep(0.84, 1.0, rIris));
-          col *= mix(1.0, mix(0.88, 1.15, fibers), fiberBlend * 0.78);
+          float fibersFine = sin(irisAng * 26.0 + sin(irisAng * 11.0 + rIris * 4.0) * 1.4) * 0.5 + 0.5;
+          float fibersBroad = sin(irisAng * 9.0 - rIris * 5.2) * 0.5 + 0.5;
+          float stromaRing = 0.5 + 0.5 * sin(rIris * 18.0 - 1.2);
+          float fiberBlend = smoothstep(0.22, 0.88, rIris) * (1.0 - smoothstep(0.84, 1.0, rIris));
+          float irisTex = fibersFine * 0.52 + fibersBroad * 0.30 + stromaRing * 0.18;
+          col *= mix(1.0, mix(0.85, 1.18, irisTex), fiberBlend * 0.82);
           // Rich translucent upper-lid cast shadow inside resin lens
-          col *= mix(1.0, 0.54, smoothstep(0.02, 0.88, p.y));
+          col *= mix(1.0, 0.50, smoothstep(-0.02, 0.88, p.y));
           // Glowing lower caustic half-moon focused by curved resin cabochon
-          float crescent = smoothstep(0.14, 0.72, -pIris.y) * smoothstep(0.24, 0.56, rIris) * (1.0 - smoothstep(0.75, 0.93, rIris));
-          col = mix(col, min(col * 1.42 + vec3(0.14, 0.14, 0.08), vec3(1.0)), crescent * 0.62);
+          float crescent = smoothstep(0.12, 0.72, -pIris.y) * smoothstep(0.22, 0.54, rIris) * (1.0 - smoothstep(0.75, 0.94, rIris));
+          col = mix(col, min(col * 1.46 + vec3(0.15, 0.15, 0.09), vec3(1.0)), crescent * 0.66);
         }
-        float limbal = smoothstep(0.74, 0.98, r);
-        float rimDark = uIs3D > 0.5 ? 0.24 : 0.44;
-        col = mix(col, col * rimDark + vec3(0.008), limbal * (uIs3D > 0.5 ? max(uLimbalAmt, 0.72) : uLimbalAmt));
+        float limbal = smoothstep(0.73, 0.98, r);
+        float rimDark = uIs3D > 0.5 ? 0.22 : 0.44;
+        col = mix(col, col * rimDark + vec3(0.008), limbal * (uIs3D > 0.5 ? max(uLimbalAmt, 0.74) : uLimbalAmt));
+
+        // Delicate feline winged upper eyeliner framing the upper-outer eye arc
+        float outerCornerBias = smoothstep(-0.25, 0.85, uSide * p.x);
+        float upperLashBand = smoothstep(0.84 - 0.06 * outerCornerBias, 0.96, r) * smoothstep(0.16, 0.62, p.y);
+        col = mix(col, uLashCol, upperLashBand * (uIs3D > 0.5 ? 0.62 : 0.38));
 
         // Crisp analytical pupil strictly clipped inside iris boundary (oval / round / sharp cat slit / dot / star)
         vec2 pd = (pIris - uPupilCenter) / max(uPupilRad, vec2(0.05));
@@ -868,8 +880,8 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
           pr = length(pd);
         }
         if (uIs3D > 0.5) {
-          float collarette = smoothstep(0.96, 1.38, pr) * (1.0 - smoothstep(1.38, 2.08, pr)) * (1.0 - smoothstep(0.82, 0.95, r));
-          col = mix(col, min(col * 1.24 + vec3(0.06, 0.05, 0.02), vec3(1.0)), collarette * 0.46);
+          float collarette = smoothstep(0.95, 1.36, pr) * (1.0 - smoothstep(1.36, 2.10, pr)) * (1.0 - smoothstep(0.82, 0.95, r));
+          col = mix(col, min(col * 1.28 + vec3(0.07, 0.06, 0.025), vec3(1.0)), collarette * 0.50);
         }
         float paa = max(EYE_FWIDTH(pr), 0.032);
         float pupilMask = (1.0 - smoothstep(1.0 - paa, 1.0 + paa, pr)) * (1.0 - smoothstep(0.90, 0.96, r));
@@ -885,24 +897,24 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
 
         col *= (1.0 - lidShadow);
 
-        // Designer-toy curved studio softbox window + specular bloom + lower jewel pinpoint + cabochon Fresnel glint
+        // Designer-toy curved studio softbox window + specular bloom + lower jewel pinpoint + wet meniscus & Fresnel glint
         if (uShineAmt > 0.02) {
           float sAmt = clamp(uShineAmt, 0.0, 1.35);
           // Primary tilted rounded studio softbox reflection in upper-left cornea
           vec2 q1 = p - (uPupilCenter * 0.28 + vec2(-0.28, 0.34));
           float cr = 0.36;
           vec2 qr1 = vec2(q1.x * cos(cr) - q1.y * sin(cr), q1.x * sin(cr) + q1.y * cos(cr));
-          vec2 boxHalf = vec2(0.145, 0.076) * sAmt;
+          vec2 boxHalf = vec2(0.148, 0.078) * sAmt;
           float boxD = length(max(abs(qr1) - boxHalf, vec2(0.0))) - 0.052 * sAmt;
           float h1 = 1.0 - smoothstep(-0.022, 0.024, boxD);
-          float h1Bloom = (1.0 - smoothstep(0.0, 0.14 * sAmt, max(boxD, 0.0))) * 0.24;
+          float h1Bloom = (1.0 - smoothstep(0.0, 0.15 * sAmt, max(boxD, 0.0))) * 0.26;
 
           // Secondary crisp pearl pinpoint in lower right
           vec2 d2 = p - (uPupilCenter * 0.24 + vec2(0.30, -0.32));
-          float r2 = 0.090 * sAmt;
+          float r2 = 0.092 * sAmt;
           float h2 = 1.0 - smoothstep(r2 - 0.020, r2 + 0.018, length(d2));
 
-          // Extra curious sparkle dot + subtle upper-right cornea micro-sparkle
+          // Extra curious sparkle dot + subtle upper-right cornea micro-sparkle + moist inner-corner glint
           float h3 = 0.0;
           if (uCurious > 0.15) {
             vec2 d3 = p - (uPupilCenter * 0.22 + vec2(-0.38, -0.16));
@@ -910,18 +922,23 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
             h3 = 1.0 - smoothstep(r3 - 0.018, r3 + 0.016, length(d3));
           }
           float h3b = 0.0;
+          float meniscus = 0.0;
           if (uIs3D > 0.5) {
             vec2 d3b = p - (uPupilCenter * 0.20 + vec2(0.22, 0.36));
-            float r3b = 0.036 * sAmt;
+            float r3b = 0.038 * sAmt;
             h3b = 1.0 - smoothstep(r3b - 0.014, r3b + 0.014, length(d3b));
+            // Delicate wet lower cornea meniscus sheen arc (makes the eye look crystal-clear & alive)
+            meniscus = smoothstep(0.76, 0.89, r) * (1.0 - smoothstep(0.89, 0.96, r))
+                     * smoothstep(-0.18, -0.78, p.y) * 0.36;
           }
-          float hi = clamp(max(max(h1 * 0.95, h1Bloom), max(h2 * 0.90, max(h3, h3b * 0.85))), 0.0, 1.0) * (1.0 - smoothstep(0.88, 0.96, r));
-          col = mix(col, vec3(1.0), hi * min(1.0, uShineAmt * 1.12));
+          float hi = clamp(max(max(h1 * 0.96, h1Bloom), max(h2 * 0.92, max(h3, max(h3b * 0.86, meniscus)))), 0.0, 1.0)
+                   * (1.0 - smoothstep(0.89, 0.97, r));
+          col = mix(col, vec3(1.0), hi * min(1.0, uShineAmt * 1.14));
 
           if (uIs3D > 0.5) {
             float ndv = clamp(dot(Nv, Vv), 0.0, 1.0);
-            float glassRim = pow(1.0 - ndv, 2.35) * (0.35 + 0.65 * max(0.0, Nv.y));
-            col = mix(col, vec3(0.95, 0.98, 1.0), glassRim * 0.34 * clamp(sAmt, 0.3, 1.0));
+            float glassRim = pow(1.0 - ndv, 2.30) * (0.38 + 0.62 * max(0.0, Nv.y));
+            col = mix(col, vec3(0.95, 0.98, 1.0), glassRim * 0.36 * clamp(sAmt, 0.3, 1.0));
           }
         }
 
@@ -1390,6 +1407,7 @@ export class KuroCatEngine3D {
   private whiskerMesh!: THREE.Mesh;
   private eyebrowMesh!: THREE.Mesh;
   private noseMesh!: THREE.Mesh;
+  private philtrumTube!: TaperTube3D;
   private mouthTube!: TaperTube3D;
   private blepMesh!: THREE.Mesh;
   private readonly eyebrowMat = this.registerToyMat({
@@ -2186,7 +2204,8 @@ export class KuroCatEngine3D {
       this.noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + 0.020);
       this.noseMesh.renderOrder = 12;
 
-      this.mouthTube = new TaperTube3D(24, 4, this.mouthMat, 12);
+      this.philtrumTube = new TaperTube3D(8, 4, this.mouthMat, 12);
+      this.mouthTube = new TaperTube3D(28, 5, this.mouthMat, 12);
       this.updateMouthTube('w', 1.0, NY, 0.0);
 
       const blepShape = new THREE.Shape();
@@ -2198,10 +2217,10 @@ export class KuroCatEngine3D {
       this.blepMesh.renderOrder = 11;
       this.blepMesh.visible = false;
 
-      this.faceGroup.add(this.noseMesh, this.mouthTube.mesh, this.blepMesh);
+      this.faceGroup.add(this.noseMesh, this.philtrumTube.mesh, this.mouthTube.mesh, this.blepMesh);
       this.headMount.add(this.faceGroup);
 
-      // 8a) Expressive 3D Yawn Mouth (cat "ω" upper lip anchored strictly BELOW nose + soft rounded jaw & nested pink tongue!)
+      // 8a) Expressive 3D Yawn Mouth (cat "ω" upper lip anchored strictly BELOW nose + soft rounded jaw, tiny ivory fangs & nested pink tongue!)
       const yawnY = -0.092;
       const yawnZ =
         Math.max(
@@ -2244,16 +2263,42 @@ export class KuroCatEngine3D {
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
       });
+      const fangMat = this.registerToyMat({
+        color: '#fffcf5',
+        roughness: 0.20,
+        clearcoat: 0.72,
+        rimStrength: 0.18,
+        depthTest: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -5,
+        polygonOffsetUnits: -5,
+      });
+      const fangShape = new THREE.Shape();
+      fangShape.moveTo(-0.0085, 0.0);
+      fangShape.quadraticCurveTo(0, -0.022, 0.0085, 0.0);
+      fangShape.closePath();
+      const fangGeo = new THREE.ShapeGeometry(fangShape, 6);
+      const mkFangs = (xOff: number, yOff: number, order: number) => {
+        const g = new THREE.Group();
+        for (const s of [-1, 1] as const) {
+          const f = new THREE.Mesh(fangGeo, fangMat);
+          f.position.set(s * xOff, yOff, 0.005);
+          f.renderOrder = order;
+          g.add(f);
+        }
+        return g;
+      };
+
       const yawnTongue = new THREE.Mesh(new THREE.ShapeGeometry(tongueShape, 14), tongueToyMat);
       yawnTongue.position.set(0, 0, 0.004);
       yawnTongue.renderOrder = 16;
-      this.yawnGroup.add(yawnOuter, yawnTongue);
+      this.yawnGroup.add(yawnOuter, yawnTongue, mkFangs(0.036, -0.005, 17));
       this.yawnGroup.position.set(0, yawnY, yawnZ);
       this.yawnGroup.rotation.x = 0.14;
       this.yawnGroup.visible = false;
       this.headMount.add(this.yawnGroup);
 
-      // 8b) Expressive 3D Cat Yowl Mouth ("老吴~" angry meow — plush feline "ω" upper muzzle lip, tapered rounded lower jaw & nested pink tongue!)
+      // 8b) Expressive 3D Cat Yowl Mouth ("老吴~" angry meow — plush feline "ω" upper muzzle lip, tapered rounded lower jaw, micro-fangs & nested pink tongue!)
       const yowlShape = new THREE.Shape();
       yowlShape.moveTo(0, -0.009);
       yowlShape.quadraticCurveTo(0.032, 0.004, 0.062, -0.014);
@@ -2280,7 +2325,7 @@ export class KuroCatEngine3D {
       const yowlTongue = new THREE.Mesh(new THREE.ShapeGeometry(yowlTongueShape, 14), tongueToyMat);
       yowlTongue.position.set(0, 0, 0.004);
       yowlTongue.renderOrder = 17;
-      this.yowlGroup.add(yowlOuter, yowlTongue);
+      this.yowlGroup.add(yowlOuter, yowlTongue, mkFangs(0.032, -0.006, 18));
       this.yowlGroup.position.set(0, yawnY, yawnZ + 0.001);
       this.yowlGroup.rotation.x = 0.14;
       this.yowlGroup.visible = false;
@@ -2311,8 +2356,8 @@ export class KuroCatEngine3D {
       0.5,
     );
     this.tailLimb = createCleanLimb(this.scene, {
-      segments: 22,
-      radial: 10,
+      segments: 28,
+      radial: 14,
       fill: this.furSystem.createMaterial('TAIL'),
       capGeoStart: this.capGeoStart,
       capGeoEnd: this.capGeoEnd,
@@ -2320,14 +2365,25 @@ export class KuroCatEngine3D {
     });
     this.tailHitMeshes.push(this.tailLimb.fill.mesh, ...this.tailLimb.caps);
 
-    // 10) Sleek Unified KuroCat Arms + Soft Sculpted Plush Paws (tuck neatly onto front belly when idle!)
-    const singleToeGeo = new THREE.PlaneGeometry(0.024, 0.28);
-    singleToeGeo.rotateX(-Math.PI / 2);
-    const mergedToesGeo = mergeStaticGeometries([
-      { geo: singleToeGeo, matrix: new THREE.Matrix4().makeTranslation(-0.28, 0.68, 0.70) },
-      { geo: singleToeGeo, matrix: new THREE.Matrix4().makeTranslation(0.28, 0.68, 0.70) },
-    ]);
-    singleToeGeo.dispose();
+    // 10) Sleek Unified KuroCat Arms + Soft Sculpted Plush Paws (curved surface-conforming 3-toe clefts!)
+    const toeCleftGeos: Array<{ geo: THREE.BufferGeometry }> = [];
+    for (const sgn of [-1, 1] as const) {
+      const cleft = new TaperTube3D(10, 5, this.toeMat, 21);
+      cleft.update(
+        (t, out) => {
+          const theta = mix(0.42, 1.48, t); // sweeps cleanly over top-front curve of plush paw dome
+          const x = sgn * 0.31;
+          const rPlane = Math.sqrt(Math.max(0.04, 1 - x * x));
+          const y = Math.cos(theta) * rPlane;
+          const z = Math.sin(theta) * rPlane;
+          out.set(x * (1 + 0.10 * z), (y < 0 ? y * 0.48 : y) + 0.015, z - 0.012);
+        },
+        (t) => 0.022 * Math.sin(t * Math.PI) + 0.006,
+      );
+      toeCleftGeos.push({ geo: cleft.mesh.geometry });
+    }
+    const mergedToesGeo = mergeStaticGeometries(toeCleftGeos);
+    for (const g of toeCleftGeos) g.geo.dispose();
 
     for (const s of [-1, 1] as const) {
       const limb = createCleanLimb(this.scene, {
@@ -2604,49 +2660,66 @@ export class KuroCatEngine3D {
   }
 
   private makePlushPawGeo(): THREE.SphereGeometry {
-    const g = new THREE.SphereGeometry(1, 28, 16);
+    const g = new THREE.SphereGeometry(1, 30, 18);
     const q = g.attributes.position;
     for (let i = 0; i < q.count; i++) {
       const x = q.getX(i);
       const y = q.getY(i);
       let z = q.getZ(i);
-      // Distinct 3-toe plush designer-toy paw lobes with front crease valleys
-      if (z > 0.18) {
-        const frontU = smoothstep(0.18, 0.92, z) * smoothstep(-0.28, 0.12, y);
-        const groove = Math.exp(-(((Math.abs(x) - 0.31) / 0.095) ** 2));
+      // Distinct 3-toe plush designer-toy paw lobes with front crease valleys & pillowed top knuckles
+      if (z > 0.16) {
+        const frontU = smoothstep(0.16, 0.92, z) * smoothstep(-0.30, 0.14, y);
+        const groove = Math.exp(-(((Math.abs(x) - 0.31) / 0.092) ** 2));
         const lobe =
-          Math.exp(-((x / 0.20) ** 2)) +
-          Math.exp(-(((Math.abs(x) - 0.58) / 0.20) ** 2));
-        z += (lobe * 0.105 - groove * 0.115) * frontU;
+          Math.exp(-((x / 0.21) ** 2)) * 1.08 +
+          Math.exp(-(((Math.abs(x) - 0.58) / 0.21) ** 2));
+        z += (lobe * 0.120 - groove * 0.130) * frontU;
       }
-      q.setXYZ(i, x * (1 + 0.10 * z), y < 0 ? y * 0.48 : y, z);
+      q.setXYZ(i, x * (1 + 0.11 * z), y < 0 ? y * 0.48 : y * 1.03, z);
     }
     g.computeVertexNormals();
     return g;
   }
 
-  /** Merged underside sakura jelly toe-bean pads hidden on the desk & peeking playfully when paws lift. */
+  /** Merged underside sakura jelly toe-bean pads (heart-shaped palm pad + 4 arched toe beans). */
   private makeToeBeanPadGeo(): THREE.BufferGeometry {
     const parts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
-    const mainPad = new THREE.SphereGeometry(1, 12, 8);
-    const mainM = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, -0.46, -0.08),
-      new THREE.Quaternion(),
-      new THREE.Vector3(0.34, 0.065, 0.27),
-    );
-    parts.push({ geo: mainPad, matrix: mainM });
+    // Heart-like trifoil main palm pad (center + twin lower-side cushions)
+    const mainCenter = new THREE.SphereGeometry(1, 12, 8);
+    parts.push({
+      geo: mainCenter,
+      matrix: new THREE.Matrix4().compose(
+        new THREE.Vector3(0, -0.46, -0.02),
+        new THREE.Quaternion(),
+        new THREE.Vector3(0.27, 0.068, 0.24),
+      ),
+    });
+    for (const sgn of [-1, 1] as const) {
+      const lobe = new THREE.SphereGeometry(1, 10, 7);
+      parts.push({
+        geo: lobe,
+        matrix: new THREE.Matrix4().compose(
+          new THREE.Vector3(sgn * 0.16, -0.46, -0.14),
+          new THREE.Quaternion(),
+          new THREE.Vector3(0.19, 0.064, 0.19),
+        ),
+      });
+    }
 
-    const beanOffsets: Array<[number, number, number]> = [
-      [-0.36, -0.46, 0.34],
-      [0.0, -0.46, 0.44],
-      [0.36, -0.46, 0.34],
+    // 4 cute arched sakura toe beans
+    const beanOffsets: Array<[number, number, number, number]> = [
+      [-0.44, -0.46, 0.24, -0.24],
+      [-0.16, -0.46, 0.42, -0.08],
+      [0.16, -0.46, 0.42, 0.08],
+      [0.44, -0.46, 0.24, 0.24],
     ];
-    for (const [bx, by, bz] of beanOffsets) {
+    for (const [bx, by, bz, yaw] of beanOffsets) {
       const bean = new THREE.SphereGeometry(1, 10, 6);
+      const qRot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
       const m = new THREE.Matrix4().compose(
         new THREE.Vector3(bx, by, bz),
-        new THREE.Quaternion(),
-        new THREE.Vector3(0.145, 0.060, 0.185),
+        qRot,
+        new THREE.Vector3(0.135, 0.062, 0.175),
       );
       parts.push({ geo: bean, matrix: m });
     }
@@ -2691,14 +2764,26 @@ export class KuroCatEngine3D {
       s.quadraticCurveTo(-0.044 * sc, 0.003 * sc, -0.040 * sc, 0.011 * sc);
     }
     const geo = new THREE.ExtrudeGeometry(s, {
-      depth: 0.014 * sc,
+      depth: 0.015 * sc,
       bevelEnabled: true,
-      bevelThickness: 0.007 * sc,
-      bevelSize: 0.0055 * sc,
-      bevelSegments: 4,
-      curveSegments: 10,
+      bevelThickness: 0.0085 * sc,
+      bevelSize: 0.006 * sc,
+      bevelSegments: 5,
+      curveSegments: 12,
     });
-    geo.translate(0, 0, -0.007 * sc);
+    geo.translate(0, 0, -0.0075 * sc);
+    // Soft glossy nose-tip dome curvature so specular highlights read as a real moist button nose
+    const nPos = geo.attributes.position;
+    const domeR = Math.max(0.032, 0.048 * sc);
+    for (let i = 0; i < nPos.count; i++) {
+      const nx = nPos.getX(i);
+      const ny = nPos.getY(i);
+      const nz = nPos.getZ(i);
+      if (nz > 0) {
+        const rNorm = Math.min(1, Math.hypot(nx, ny * 1.15) / domeR);
+        nPos.setZ(i, nz + (1 - rNorm * rNorm) * 0.0085 * sc);
+      }
+    }
     geo.computeVertexNormals();
     return geo;
   }
@@ -2710,9 +2795,25 @@ export class KuroCatEngine3D {
     offsetY: number,
   ): void {
     const sc = Math.max(0.5, Math.min(1.8, scale));
-    const baseY = noseY - 0.032 - offsetY * 0.048;
-    const halfW = 0.064 * sc;
-    const thick = 0.0050 * Math.max(0.8, Math.sqrt(sc));
+    const baseY = noseY - 0.033 - offsetY * 0.048;
+    const halfW = 0.066 * sc;
+    const thick = 0.0052 * Math.max(0.8, Math.sqrt(sc));
+
+    // Delicate vertical philtrum cleft linking bottom tip of nose seamlessly to center of ":3" smile
+    const philTopY = noseY - 0.018 * this.currentContour.noseScale;
+    const philBotY = baseY + 0.001;
+    this.philtrumTube.update(
+      (t, out) => {
+        const y = mix(philTopY, philBotY, t);
+        out.set(0, y, this.surfaceZ(0, y) + 0.0235);
+      },
+      (t) => thick * mix(0.76, 0.92, t),
+    );
+    this.philtrumTube.mesh.visible =
+      this.mouthEnabled &&
+      this.currentContour.noseShape !== 'none' &&
+      (shape === 'w' || shape === 'blep');
+
     if (shape === 'smile') {
       this.mouthTube.update(
         (t, out) => {
@@ -2720,7 +2821,7 @@ export class KuroCatEngine3D {
           const y = baseY + 0.006 - 0.034 * sc * Math.sin(t * Math.PI);
           out.set(x, y, this.surfaceZ(x, y) + 0.024);
         },
-        () => thick,
+        (t) => thick * (0.72 + 0.28 * Math.sin(t * Math.PI)),
       );
     } else if (shape === 'flat') {
       this.mouthTube.update(
@@ -2729,7 +2830,7 @@ export class KuroCatEngine3D {
           const y = baseY - 0.008 + 0.004 * Math.sin(t * Math.PI);
           out.set(x, y, this.surfaceZ(x, y) + 0.024);
         },
-        () => thick,
+        (t) => thick * (0.75 + 0.25 * Math.sin(t * Math.PI)),
       );
     } else if (shape === 'open') {
       const rx = 0.030 * sc;
@@ -2745,13 +2846,18 @@ export class KuroCatEngine3D {
         () => thick * 1.05,
       );
     } else {
+      // Plush feline "ω" (:3) smile: soft twin muzzle dips with gently upturned sweet corners & tapered tips
       this.mouthTube.update(
         (t, out) => {
-          const x = mix(-halfW, halfW, t);
-          const y = baseY - 0.020 * sc * Math.sin((Math.abs(x) / Math.max(0.01, halfW)) * Math.PI);
+          const u = mix(-1, 1, t);
+          const x = u * halfW;
+          const au = Math.abs(u);
+          const dip = Math.sin(au * Math.PI);
+          const cornerLift = smoothstep(0.66, 1.0, au) * 0.0075 * sc;
+          const y = baseY - 0.022 * sc * dip + cornerLift;
           out.set(x, y, this.surfaceZ(x, y) + 0.024);
         },
-        () => thick,
+        (t) => thick * (0.68 + 0.34 * Math.sin(t * Math.PI)),
       );
     }
   }
@@ -2932,23 +3038,31 @@ export class KuroCatEngine3D {
       }
       geo.computeVertexNormals();
     } else {
-      // Sculpt a plush concave front inner-ear dish while preserving a rounded outer designer-vinyl rim
+      // Sculpt a plush concave front inner-ear dish + soft feline rounded rim & gentle skull-merge base flare
       const pos = geo.attributes.position;
       const hMax = shape === 'tall' ? 0.42 : shape === 'wide' ? 0.34 : shape === 'round' ? 0.24 : shape === 'small' ? 0.22 : 0.30;
       const wMax = shape === 'wide' ? 0.24 : shape === 'round' ? 0.19 : 0.18;
       for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
+        let x = pos.getX(i);
         const y = pos.getY(i);
-        const z = pos.getZ(i);
+        let z = pos.getZ(i);
+        // Gentle root flare at bottom so ears grow smoothly out of the cranium
+        const baseFlare = 1 + (1 - smoothstep(-0.05, 0.07, y)) * 0.12;
+        x *= baseFlare;
+        z *= baseFlare;
+        // Subtle forward cup & rounded ear-tip softness
+        const tipCup = smoothstep(hMax * 0.35, hMax, y) * 0.022;
+        z += tipCup;
         if (z > 0) {
           const yU = clamp((y - 0.02) / hMax, 0, 1);
           const rimTaper = 1 - yU * 0.78;
           const xNorm = Math.abs(x) / Math.max(0.02, wMax * rimTaper);
-          const dishX = 1 - smoothstep(0.25, 0.78, xNorm);
-          const dishY = smoothstep(0.02, 0.09, y) * (1 - smoothstep(hMax * 0.72, hMax * 0.96, y));
-          const frontW = smoothstep(0.0, 0.06, z);
-          pos.setZ(i, z - dishX * dishY * frontW * 0.075);
+          const dishX = 1 - smoothstep(0.22, 0.78, xNorm);
+          const dishY = smoothstep(0.015, 0.09, y) * (1 - smoothstep(hMax * 0.72, hMax * 0.96, y));
+          const frontW = smoothstep(0.0, 0.055, z);
+          z -= dishX * dishY * frontW * 0.088;
         }
+        pos.setXYZ(i, x, y, z);
       }
       geo.computeVertexNormals();
     }
@@ -2960,17 +3074,32 @@ export class KuroCatEngine3D {
     const hw = this.currentContour.headWidth;
     const wLen = this.currentContour.whiskerLength;
     if (wLen <= 0.01) return new THREE.BufferGeometry();
-    const xBase = 0.38 * mix(1.0, hw, 0.55);
+    const xBase = 0.355 * mix(1.0, hw, 0.55);
     const whiskerGeos: Array<{ geo: THREE.BufferGeometry }> = [];
+    // Expressive feline 3-whisker radiating fan: top slightly arched upward, middle longest sweeping wide, bottom soft droop
+    const fanSpecs: Array<{ y0: number; dx: number; dyMid: number; dyEnd: number; dzEnd: number; lenMul: number }> = [
+      { y0: -0.056, dx: 0.21, dyMid: 0.016, dyEnd: 0.008, dzEnd: -0.085, lenMul: 0.94 },
+      { y0: -0.094, dx: 0.245, dyMid: 0.003, dyEnd: -0.016, dzEnd: -0.095, lenMul: 1.06 },
+      { y0: -0.132, dx: 0.20, dyMid: -0.012, dyEnd: -0.044, dzEnd: -0.088, lenMul: 0.90 },
+    ];
     for (const s of [-1, 1] as const) {
-      for (let i = 0; i < 3; i++) {
-        const tube = new TaperTube3D(8, 4, this.whiskerMat, 12);
-        const y0 = -0.085 - i * 0.048;
+      for (const spec of fanSpecs) {
+        const tube = new TaperTube3D(10, 5, this.whiskerMat, 12);
+        const y0 = spec.y0;
         const x0 = s * xBase;
-        const z0 = this.surfaceZ(x0, y0) + 0.012;
+        const z0 = this.surfaceZ(x0, y0) + 0.014;
+        const span = spec.dx * spec.lenMul * wLen;
         const a = new THREE.Vector3(x0, y0, z0);
-        const c = new THREE.Vector3(s * (xBase + 0.10 * wLen), y0 - (0.008 + i * 0.006) * wLen, z0 - 0.03 * wLen);
-        const b = new THREE.Vector3(s * (xBase + 0.20 * wLen), y0 - (0.022 + i * 0.016) * wLen, z0 - 0.09 * wLen);
+        const c = new THREE.Vector3(
+          s * (xBase + span * 0.52),
+          y0 + spec.dyMid * wLen,
+          z0 + spec.dzEnd * 0.32 * wLen,
+        );
+        const b = new THREE.Vector3(
+          s * (xBase + span),
+          y0 + spec.dyEnd * wLen,
+          z0 + spec.dzEnd * wLen,
+        );
         tube.update(
           (t, out) => {
             const u = 1 - t;
@@ -2980,7 +3109,7 @@ export class KuroCatEngine3D {
               u * u * a.z + 2 * u * t * c.z + t * t * b.z,
             );
           },
-          (t) => 0.0042 * (1 - 0.35 * t),
+          (t) => 0.0044 * (1 - 0.68 * t),
         );
         whiskerGeos.push({ geo: tube.mesh.geometry });
       }
@@ -2990,17 +3119,28 @@ export class KuroCatEngine3D {
     return merged;
   }
 
-  /** Sculpted chibi vinyl facial relief offset shared identically by body mesh vertices & surfaceZ(). */
+  /** Sculpted chibi vinyl facial & chest relief offset shared identically by body mesh vertices & surfaceZ(). */
   private evalFaceSculptDz(x: number, yLocal: number, contour: CatContourResolved): number {
-    if (yLocal < 1.18 || yLocal > BODY_H) return 0;
+    if (yLocal < 0.84 || yLocal > BODY_H) return 0;
     const hw = contour.headWidth;
     const symGauss = (v: number, c: number, r: number) =>
       Math.exp(-(((v - c) / r) ** 2)) + Math.exp(-(((v + c) / r) ** 2));
+    // Soft plush chest-loaf swell right beneath the chin/collar crease
+    const chestFluff =
+      Math.exp(-((x / 0.34) ** 2)) * Math.exp(-(((yLocal - 1.04) / 0.14) ** 2));
+    if (yLocal < 1.18) return 0.018 * chestFluff;
+
     const cheek =
-      symGauss(x, 0.34 * hw, 0.175 * hw) * Math.exp(-(((yLocal - 1.49) / 0.145) ** 2));
+      symGauss(x, 0.35 * hw, 0.180 * hw) * Math.exp(-(((yLocal - 1.485) / 0.145) ** 2));
     const nyLocal = HEAD_CY - 0.042 - contour.noseOffsetY * 0.055;
     const muzY = nyLocal - 0.030;
-    const muz = symGauss(x, 0.088, 0.092) * Math.exp(-(((yLocal - muzY) / 0.076) ** 2));
+    const muz = symGauss(x, 0.088, 0.094) * Math.exp(-(((yLocal - muzY) / 0.076) ** 2));
+    // Subtle feline nasal bridge flowing smoothly between inner eye corners down to the nose tip
+    const noseBridge =
+      Math.exp(-((x / 0.072) ** 2)) * Math.exp(-(((yLocal - (nyLocal + 0.075)) / 0.085) ** 2));
+    // Cute plush chin pillow directly beneath the ":3" smile
+    const chinPad =
+      Math.exp(-((x / 0.105) ** 2)) * Math.exp(-(((yLocal - (nyLocal - 0.115)) / 0.052) ** 2));
     const eyeX = 0.232 * contour.eyeSpacing;
     const eyeY = HEAD_CY + 0.105 - contour.eyeOffsetY * 0.085;
     const eRx = 0.175 * Math.max(0.85, contour.eyeScale);
@@ -3008,7 +3148,15 @@ export class KuroCatEngine3D {
     const socket = symGauss(x, eyeX, eRx * 1.04) * Math.exp(-(((yLocal - eyeY) / (eRy * 1.04)) ** 2));
     const brow =
       symGauss(x, eyeX, eRx * 1.15) * Math.exp(-(((yLocal - (eyeY + eRy * 1.16)) / 0.075) ** 2));
-    return 0.044 * cheek + 0.038 * muz - 0.022 * socket + 0.012 * brow;
+    return (
+      0.048 * cheek +
+      0.041 * muz +
+      0.016 * noseBridge +
+      0.015 * chinPad +
+      0.018 * chestFluff -
+      0.024 * socket +
+      0.013 * brow
+    );
   }
 
   private buildSculptedBodyGeometry(contour: CatContourResolved): THREE.LatheGeometry {
@@ -3873,6 +4021,10 @@ export class KuroCatEngine3D {
     this.faceGroup.visible = showNose || this.mouthEnabled;
     this.noseMesh.visible = showNose;
     this.mouthTube.mesh.visible = this.mouthEnabled;
+    this.philtrumTube.mesh.visible =
+      showNose &&
+      this.mouthEnabled &&
+      (this.currentContour.mouthShape === 'w' || this.currentContour.mouthShape === 'blep');
     this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
     if (p.nose) this.noseMat.color.set(p.nose);
     if (p.mouth) this.mouthMat.color.set(p.mouth);
@@ -4292,6 +4444,12 @@ export class KuroCatEngine3D {
     this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
     this.moyuWantCoffeeSteaming =
       opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
+    if (opts.coffeeCupStyle !== undefined) {
+      this.desk.setCoffeeCupStyle(opts.coffeeCupStyle);
+    }
+    if (opts.piggyBankStyle !== undefined) {
+      this.desk.setPiggyBankStyle(opts.piggyBankStyle);
+    }
     this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
@@ -7344,8 +7502,10 @@ export class KuroCatEngine3D {
       (this.treatActive ? 0.48 : 0) -
       this.sleepAmt * 0.28;
     const wFan = this.director.stepWhiskerFan(dt, whiskerTarget);
-    this.whiskerMesh.scale.x = wFan.scaleX;
-    this.whiskerMesh.rotation.z = wFan.rotZ + dozeRoll * 0.18;
+    const whiskerBreath = breath.bellySwell * 0.45;
+    this.whiskerMesh.scale.x = wFan.scaleX + whiskerBreath;
+    this.whiskerMesh.scale.y = 1 + whiskerBreath * 0.5;
+    this.whiskerMesh.rotation.z = wFan.rotZ + dozeRoll * 0.18 + breath.squash * 0.12;
 
     const wakeEl = t - this.wakeAt;
     const wakeShake = wakeEl >= 0 && wakeEl < 0.55 ? Math.sin(wakeEl * 36) * 0.20 * (1 - wakeEl / 0.55) : 0;
@@ -7390,11 +7550,19 @@ export class KuroCatEngine3D {
       }
       const showRestMouth = this.mouthEnabled && mouthOpen < 0.09;
       this.mouthTube.mesh.visible = showRestMouth;
+      this.philtrumTube.mesh.visible =
+        showRestMouth &&
+        this.noseMesh.visible &&
+        (this.currentContour.mouthShape === 'w' || this.currentContour.mouthShape === 'blep');
       this.blepMesh.visible = showRestMouth && this.currentContour.mouthShape === 'blep';
     } else {
       this.yawnGroup.visible = false;
       this.yowlGroup.visible = false;
       this.mouthTube.mesh.visible = this.mouthEnabled;
+      this.philtrumTube.mesh.visible =
+        this.mouthEnabled &&
+        this.noseMesh.visible &&
+        (this.currentContour.mouthShape === 'w' || this.currentContour.mouthShape === 'blep');
       this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
     }
     const treatTongueLick = this.treatPhase === 'licking' ? 0.52 + 0.48 * Math.sin(this.treatLickPhase) : 0;
@@ -7491,18 +7659,23 @@ export class KuroCatEngine3D {
       const lagRoll = e.s < 0 ? earSec.rollLagL : earSec.rollLagR;
       const lagPitch = e.s < 0 ? earSec.pitchLagL : earSec.pitchLagR;
       const airplaneFold = cross * 0.56 + scruff * 0.16 + groomPress * 0.52;
+      const gazeEarSwivel = gazeX * (0.075 + curious * 0.055) * (1 - cross * 0.7) * (1 - this.sleepAmt);
       if (isFloppyEar) {
         // Hanging ears swing gently outward on excitement/wag/curiosity instead of clipping inward into cheeks!
         e.group.rotation.z = -e.s * (e.tilt - airplaneFold * 0.25 - earState * 0.24 + flick * 0.75) + lagRoll * 0.55;
         e.group.rotation.x = -0.02 + cross * 0.08 + curious * 0.06 + lagPitch * 0.55;
+        e.group.rotation.y = gazeEarSwivel * 0.45;
         e.group.position.set(
           e.s * (this.earMountX + cross * 0.03),
           this.earMountY - cross * 0.02 - groomPress * 0.02,
           0.04,
         );
       } else {
-        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick) + lagRoll * 0.62;
+        // Living feline ear radar: ears subtly swivel toward gaze direction & perk asynchronously!
+        const gazePerk = Math.max(0, e.s * gazeX) * 0.045 * (1 - cross) * (1 - this.sleepAmt);
+        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - (earState + gazePerk) * 0.28 + flick) + lagRoll * 0.62;
         e.group.rotation.x = -0.06 - cross * 0.14 - this.yawnAmt * 0.16 + curious * 0.10 + lagPitch * 0.62;
+        e.group.rotation.y = gazeEarSwivel;
         e.group.position.set(
           e.s * (this.earMountX + cross * 0.06 + scruff * 0.02),
           this.earMountY - cross * 0.045 - groomPress * 0.035,
@@ -7531,7 +7704,7 @@ export class KuroCatEngine3D {
         this.treatBlissAmt > 0.36 ||
         (this.chinAmt > 0.36 && blinkClose < 0.3));
     const isPetSquint = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && (this.squintAmt > 0.38 || groomClose > 0.48) && blinkClose < 0.3;
-    const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.58;
+    const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.78;
     const showOpenEye = !isSleepOrPrivacy && !isHappyArc && !isPetSquint && !isBlinkClosed;
 
     const blushFloor = this.currentContour.blushAlways ? 0.38 : 0;
@@ -7574,9 +7747,9 @@ export class KuroCatEngine3D {
     const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
     const is3DStyle = this.renderStyle === '3d';
     const shineAmt = pal?.eyeCatchlight
-      ? clamp((pal.isDarkFur && is3DStyle ? 0.86 : 1.0) + sparkleBoost * 0.25, 0.78, 1.25)
+      ? clamp((pal.isDarkFur && is3DStyle ? 0.88 : 1.02) + sparkleBoost * 0.25, 0.80, 1.26)
       : is3DStyle
-        ? clamp(0.78 + sparkleBoost * 0.42, 0.78, 1.25)
+        ? clamp(0.80 + sparkleBoost * 0.42, 0.80, 1.26)
         : Math.min(1.16, sparkleBoost * 1.25);
 
     for (const e of this.eyes) {
@@ -7587,11 +7760,12 @@ export class KuroCatEngine3D {
       e.squintSlit.visible = isPetSquint;
 
       if (showOpenEye) {
-        const lidClose = dizzy > 0.05 ? 0 : Math.max(blinkClose * 0.8, dozeClose * 0.86, Math.min(0.88, this.privacyClose * 1.85));
+        const lidCurtain = dizzy > 0.05 ? 0 : clamp(Math.max(blinkClose, dozeClose * 0.78, Math.min(0.88, this.privacyClose * 1.85)), 0, 1);
         const eScale = this.currentContour.eyeScale;
         const eAspect = this.currentContour.eyeAspect;
         const irisRx = 0.156 * eScale * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.05);
-        const irisRy = Math.max(0.018, 0.136 * eScale * eAspect * (1 + curious * 0.09 + scruff * 0.13 + dizzy * 0.08) * (1 - lidClose));
+        // Keep iris round while upper eyelid curtain sweeps smoothly down (eliminates pancake squash blink!)
+        const irisRy = Math.max(0.048, 0.138 * eScale * eAspect * (1 + curious * 0.09 + scruff * 0.13 + dizzy * 0.08) * (1 - lidCurtain * 0.16));
 
         const boopShrink = 1 - this.boopCrossEye * 0.26;
         const pMul = this.currentContour.pupilScale * eScale;
@@ -7644,6 +7818,7 @@ export class KuroCatEngine3D {
         (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(px / irisRx, py / irisRy);
         (e.mat.uniforms.uPupilRad.value as THREE.Vector2).set(pRx / irisRx, pRy / irisRy);
         e.mat.uniforms.uCross.value = dizzy > 0.2 ? 0 : Math.max(cross, this.tailGlanceAmt * 0.42, this.treatImpatientAmt * 0.62);
+        e.mat.uniforms.uBlink.value = lidCurtain;
         e.mat.uniforms.uCurious.value = Math.max(curious, scruff * 0.55);
         e.mat.uniforms.uDizzy.value = dizzy;
         e.mat.uniforms.uDizzyPhase.value = this.dizzyPhase;
@@ -7802,7 +7977,14 @@ export class KuroCatEngine3D {
     if (showTail) {
       this.tailLimb.update(
         (u, out) => this.tailCurve.getPoint(u, out),
-        (u) => mix(0.068, 0.044, u) * fluffyMul * (1 - 0.12 * Math.sin(u * Math.PI)),
+        (u) => {
+          // Velvety plush feline tail plume: gentle base taper -> soft plush fullness near tip -> rounded end
+          const baseTaper = mix(0.072, 0.056, u);
+          const plumeSwell = 1 + (this.tailFluffy ? 0.24 : 0.11) * Math.sin(smoothstep(0.32, 0.96, u) * Math.PI);
+          const waist = 1 - 0.08 * Math.sin(clamp(u / 0.55, 0, 1) * Math.PI);
+          const tipRound = 1 - 0.14 * smoothstep(0.86, 1.0, u);
+          return baseTaper * fluffyMul * plumeSwell * waist * tipRound;
+        },
       );
     }
 

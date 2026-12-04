@@ -34,12 +34,16 @@ import {
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
-import { formatPiggyScreenDisplay } from './moyuPropFormat';
-import type {
-  MoyuDeskPropId,
-  MoyuPiggyDisplayState,
-  MoyuPropClientRects,
-  MoyuVisualOptions,
+import { paintMoyuCoffeeCup2D, paintMoyuPiggyBank2D } from './moyuProps2d';
+import {
+  normalizeCoffeeCupStyle,
+  normalizePiggyBankStyle,
+  type MoyuCoffeeCupStyle,
+  type MoyuDeskPropId,
+  type MoyuPiggyBankStyle,
+  type MoyuPiggyDisplayState,
+  type MoyuPropClientRects,
+  type MoyuVisualOptions,
 } from './moyuVisualTypes';
 import {
   paintBlackCatButtonNoseAndSmile2D,
@@ -51,9 +55,11 @@ import {
   paintEnamelStar2D,
   paintEnamelZ2D,
   paintFeatheredArmCylinder2D,
+  paintFelineWhiskers2D,
   paintFrostedKeyBubble2D,
   paintJewelCabochonEye2D,
   paintSculptedPaw2D,
+  paintSoftCheekBlush2D,
   paintToyContactShadow2D,
   paintVinylBodyShading2D,
   traceRoundedRect2D,
@@ -370,6 +376,8 @@ export class KuroCatEngine {
   private moyuWantSleepMask = false;
   private moyuWantCoffeeCup = false;
   private moyuWantCoffeeSteaming = false;
+  private moyuCoffeeCupStyle: MoyuCoffeeCupStyle = 'classic';
+  private moyuPiggyBankStyle: MoyuPiggyBankStyle = 'classic';
   private moyuPiggyState: MoyuPiggyDisplayState | null = null;
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
@@ -1385,6 +1393,12 @@ export class KuroCatEngine {
     this.moyuWantCoffeeCup = opts.coffeeCup !== undefined ? Boolean(opts.coffeeCup) : active;
     this.moyuWantCoffeeSteaming =
       opts.coffeeSteaming !== undefined ? Boolean(opts.coffeeSteaming) : active;
+    if (opts.coffeeCupStyle !== undefined) {
+      this.moyuCoffeeCupStyle = normalizeCoffeeCupStyle(opts.coffeeCupStyle);
+    }
+    if (opts.piggyBankStyle !== undefined) {
+      this.moyuPiggyBankStyle = normalizePiggyBankStyle(opts.piggyBankStyle);
+    }
     this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
@@ -5801,118 +5815,15 @@ export class KuroCatEngine {
     const bounceY = Math.max(0.78, Math.min(1.24, 1 + this.coffeeBouncePos * 0.16));
     const bounceX = Math.max(0.85, Math.min(1.18, 1 - this.coffeeBouncePos * 0.10));
     const hoverScale = 1 + this.coffeeHoverAmt * 0.08;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(s * hoverScale * bounceX, s * hoverScale * bounceY);
-
-    // Cork coaster shadow + coaster disc
-    ctx.fillStyle = 'rgba(22, 24, 31, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 12, 16, 6.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#c5925d';
-    ctx.strokeStyle = '#5c3c1d';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 10, 14.5, 5.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(84, 52, 24, 0.35)';
-    for (const [cx, cy] of [[-7, 9.5], [-2, 11.4], [5.5, 9.2], [8.5, 11.1]]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, 0.7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // C-shaped left handle
-    ctx.strokeStyle = '#332c28';
-    ctx.lineWidth = 4.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(-10.5, -1, 5.4, Math.PI * 0.48, Math.PI * 1.52);
-    ctx.stroke();
-    ctx.strokeStyle = '#efe6d8';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(-10.5, -1, 5.4, Math.PI * 0.48, Math.PI * 1.52);
-    ctx.stroke();
-
-    // Glazed cream stoneware ceramic mug body with left softbox highlight & right warm shade
-    const mugGrad = ctx.createLinearGradient(-10.5, 0, 10.5, 0);
-    mugGrad.addColorStop(0.0, '#fbf8f2');
-    mugGrad.addColorStop(0.28, '#fffcf7');
-    mugGrad.addColorStop(0.70, '#efe6d8');
-    mugGrad.addColorStop(1.0, '#d8ccbb');
-    ctx.fillStyle = mugGrad;
-    ctx.strokeStyle = '#36322f';
-    ctx.lineWidth = 1.65;
-    ctx.beginPath();
-    ctx.moveTo(-10.5, -10.5);
-    ctx.lineTo(-9.2, 8.2);
-    ctx.quadraticCurveTo(0, 12.2, 9.2, 8.2);
-    ctx.lineTo(10.5, -10.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Specular glaze streak along left face of ceramic mug
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.lineWidth = 2.0;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-6.2, -7.8);
-    ctx.lineTo(-5.5, 5.8);
-    ctx.stroke();
-
-    // Roasted dark coffee opening + creamy latte-art heart swirl (when steaming/slacking)
-    ctx.fillStyle = '#faf6ee';
-    ctx.beginPath();
-    ctx.ellipse(0, -10.5, 10.5, 4.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = hot > 0.4 ? '#3d2011' : '#2b170d';
-    ctx.beginPath();
-    ctx.ellipse(0, -10.2, 8.4, 2.9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (hot > 0.04) {
-      ctx.save();
-      ctx.globalAlpha *= hot;
-      // Creamy latte-art heart swirl inside espresso surface
-      ctx.fillStyle = '#f2dfc2';
-      ctx.beginPath();
-      ctx.moveTo(0, -8.5);
-      ctx.bezierCurveTo(-3.6, -10.0, -3.2, -12.3, 0, -10.8);
-      ctx.bezierCurveTo(3.2, -12.3, 3.6, -10.0, 0, -8.5);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255, 250, 240, 0.45)';
-      ctx.lineWidth = 0.85;
-      ctx.beginPath();
-      ctx.arc(-1.8, -10.4, 4.8, 0.35, Math.PI * 0.95);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Brushed champagne-gold (or calm satin bronze) fish emblem on mug front
-    ctx.fillStyle = hot > 0.4 ? '#ffd65c' : '#bfa678';
-    ctx.strokeStyle = hot > 0.4 ? '#9c6e18' : '#7a6342';
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.ellipse(0.6, 0.2, 3.3, 1.9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-2.3, 0.2);
-    ctx.lineTo(-4.5, -1.5);
-    ctx.lineTo(-4.5, 1.9);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
+    paintMoyuCoffeeCup2D(ctx, {
+      x,
+      y,
+      scaleX: s * hoverScale * bounceX,
+      scaleY: s * hoverScale * bounceY,
+      hot,
+      hoverAmt: this.coffeeHoverAmt,
+      style: this.moyuCoffeeCupStyle,
+    });
   }
 
   private drawMoyuPiggyBank2D(ctx: CanvasRenderingContext2D): void {
@@ -5927,166 +5838,16 @@ export class KuroCatEngine {
     const bounceX = Math.max(0.84, Math.min(1.20, 1 - this.piggyBouncePos * 0.10));
     const hoverScale = 1 + this.piggyHoverAmt * 0.065;
     const compact = this.canvas.clientWidth > 0 && this.canvas.clientWidth < 250;
-    const display = formatPiggyScreenDisplay(state, compact);
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(s * hoverScale * bounceX, s * hoverScale * bounceY);
-
-    // Contact shadow
-    ctx.fillStyle = 'rgba(22, 24, 31, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 24, 33, 8.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Stubby front & back ceramic feet
-    ctx.fillStyle = '#e5dac9';
-    ctx.strokeStyle = '#36322f';
-    ctx.lineWidth = 1.5;
-    for (const fx of [-18, 18]) {
-      ctx.beginPath();
-      ctx.ellipse(fx, 21.5, 6.2, 4.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Rounded ears on top
-    for (const side of [-1, 1] as const) {
-      ctx.save();
-      ctx.translate(side * 19.5, -18.5);
-      ctx.rotate(side * 0.34);
-      ctx.fillStyle = '#f6efe4';
-      ctx.strokeStyle = '#36322f';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6.8, 8.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#f3bdb2';
-      ctx.beginPath();
-      ctx.ellipse(0, 0.8, 3.8, 5.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Glazed cream ceramic body
-    const bodyGrad = ctx.createRadialGradient(-10, -10, 4, 0, 2, 36);
-    bodyGrad.addColorStop(0.0, '#fffcf7');
-    bodyGrad.addColorStop(0.60, '#f3ebde');
-    bodyGrad.addColorStop(1.0, '#dbd0be');
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#36322f';
-    ctx.lineWidth = 1.75;
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 33, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Soft top-left ceramic sheen
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.lineWidth = 2.0;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(-8, -4, 18, Math.PI * 1.12, Math.PI * 1.46);
-    ctx.stroke();
-
-    // Brushed gold coin slot collar on top crown
-    ctx.fillStyle = '#edc258';
-    ctx.strokeStyle = '#7c5a18';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(0, -21.2, 10.5, 3.3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#191411';
-    traceRoundedRect2D(ctx, -6.4, -22.2, 12.8, 2.2, 1.1);
-    ctx.fill();
-
-    // Front recessed brushed-gold bezel + dark OLED readout screen
-    const scrW = 48;
-    const scrH = 26;
-    const scrX = -scrW * 0.5;
-    const scrY = -9;
-
-    ctx.fillStyle = this.piggyHoverAmt > 0.2 ? '#f4cd68' : '#e6bc58';
-    ctx.strokeStyle = '#6f4f16';
-    ctx.lineWidth = 1.2;
-    traceRoundedRect2D(ctx, scrX - 2.6, scrY - 2.6, scrW + 5.2, scrH + 5.2, 6.2);
-    ctx.fill();
-    ctx.stroke();
-
-    const screenGrad = ctx.createLinearGradient(0, scrY, 0, scrY + scrH);
-    screenGrad.addColorStop(0, '#0f1119');
-    screenGrad.addColorStop(1, '#181c28');
-    ctx.fillStyle = screenGrad;
-    traceRoundedRect2D(ctx, scrX, scrY, scrW, scrH, 4.4);
-    ctx.fill();
-
-    ctx.strokeStyle =
-      display.mode === 'fishing' || display.mode === 'milestone'
-        ? 'rgba(245, 196, 81, 0.68)'
-        : display.mode === 'setup'
-          ? 'rgba(255, 214, 112, 0.60)'
-          : 'rgba(255, 248, 224, 0.18)';
-    ctx.lineWidth = 0.85;
-    traceRoundedRect2D(ctx, scrX + 0.6, scrY + 0.6, scrW - 1.2, scrH - 1.2, 3.8);
-    ctx.stroke();
-
-    if (!compact) {
-      const dotColor =
-        display.mode === 'fishing' || display.mode === 'milestone'
-          ? '#f5c451'
-          : display.mode === 'working'
-            ? '#8fe06a'
-            : display.mode === 'setup'
-              ? '#ffcf66'
-              : '#8f96a6';
-      ctx.fillStyle = dotColor;
-      ctx.beginPath();
-      ctx.arc(scrX + 4.5, scrY + 4.6, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const textColor =
-      display.mode === 'fishing' || display.mode === 'milestone' || display.mode === 'setup'
-        ? '#ffe082'
-        : display.mode === 'working'
-          ? '#fff7e6'
-          : '#c7ccd8';
-    ctx.fillStyle = textColor;
-    let fontSize = compact ? 12.5 : display.mode === 'setup' ? 9.5 : 11;
-    ctx.font = `800 ${fontSize}px "JetBrains Mono", ui-monospace, "SF Mono", system-ui, sans-serif`;
-    const maxTextW = scrW - 6;
-    while (fontSize > 6.5 && ctx.measureText(display.primary).width > maxTextW) {
-      fontSize -= 0.5;
-      ctx.font = `800 ${fontSize}px "JetBrains Mono", ui-monospace, "SF Mono", system-ui, sans-serif`;
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(display.primary, 0, scrY + scrH * 0.48, maxTextW);
-
-    if (state.hasSalary && display.mode !== 'milestone') {
-      const barX = scrX + 4;
-      const barY = scrY + scrH - 4.2;
-      const barW = scrW - 8;
-      const barH = 2.0;
-      ctx.fillStyle = 'rgba(255, 248, 232, 0.16)';
-      traceRoundedRect2D(ctx, barX, barY, barW, barH, 1);
-      ctx.fill();
-      const workW = (barW * display.workPct) / 100;
-      const fishW = (barW * display.fishPct) / 100;
-      if (workW > 0.3) {
-        ctx.fillStyle = '#8fe06a';
-        ctx.fillRect(barX, barY, workW, barH);
-      }
-      if (fishW > 0.3) {
-        ctx.fillStyle = '#f5c451';
-        ctx.fillRect(barX + workW, barY, fishW, barH);
-      }
-    }
-
-    ctx.restore();
+    paintMoyuPiggyBank2D(ctx, {
+      x,
+      y,
+      scaleX: s * hoverScale * bounceX,
+      scaleY: s * hoverScale * bounceY,
+      hoverAmt: this.piggyHoverAmt,
+      style: this.moyuPiggyBankStyle,
+      state,
+      compact,
+    });
   }
 
   private drawMoyuSleepMask2D(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
@@ -6921,11 +6682,9 @@ export class KuroCatEngine {
     const blushBoost = Math.max(this.squintAmount, this.chinAmount * 1.15, this.kneadAmount * 0.85, this.treatBlissAmt * 1.25);
     if (isRagdoll) {
       if (blushBoost > 0.12) {
-        ctx.fillStyle = `rgba(244, 146, 166, ${(0.44 * Math.min(1.25, blushBoost)).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.ellipse(wShift - 30, 13, 8.5, 4.6, -0.08, 0, Math.PI * 2);
-        ctx.ellipse(wShift + 30, 13, 8.5, 4.6, 0.08, 0, Math.PI * 2);
-        ctx.fill();
+        const blushAlpha = 0.48 * Math.min(1.25, blushBoost);
+        paintSoftCheekBlush2D(ctx, wShift - 30, 13, 9.2, 5.2, '#f492a6', blushAlpha, -0.08);
+        paintSoftCheekBlush2D(ctx, wShift + 30, 13, 9.2, 5.2, '#f492a6', blushAlpha, 0.08);
       }
 
       // Cute rosy-pink Ragdoll nose centered neatly inside the snow-white inverted-V blaze (scrunches up gently on Boop, Yawn, Yowl & Treat sniff!)
@@ -6946,17 +6705,30 @@ export class KuroCatEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Delicate cute kitten "w" mouth (hides smoothly while big yawn / "老吴~" yowl mouth is open)
+      // Moist button-nose highlight speck
+      ctx.fillStyle = 'rgba(255, 244, 248, 0.56)';
+      ctx.beginPath();
+      ctx.ellipse(wShift - 1.2, 10.4 + noseWiggleY, 1.35, 0.72, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Delicate cute kitten philtrum cleft + plush ":3" mouth (hides smoothly while big yawn / "老吴~" yowl mouth is open)
       if (mouthOpen < 0.12) {
         ctx.save();
         ctx.globalAlpha = 1 - mouthOpen / 0.12;
-        ctx.strokeStyle = 'rgba(72, 77, 92, 0.80)';
-        ctx.lineWidth = 1.35;
+        ctx.strokeStyle = 'rgba(72, 77, 92, 0.82)';
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 1.05;
         ctx.beginPath();
-        ctx.moveTo(wShift - 5.8, 16.6);
-        ctx.quadraticCurveTo(wShift - 2.9, 19.6, wShift, 16.4);
-        ctx.quadraticCurveTo(wShift + 2.9, 19.6, wShift + 5.8, 16.6);
+        ctx.moveTo(wShift, 14.0 + noseWiggleY);
+        ctx.lineTo(wShift, 16.25);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.moveTo(wShift - 5.8, 16.2);
+        ctx.bezierCurveTo(wShift - 4.5, 19.4, wShift - 1.3, 19.1, wShift, 16.25);
+        ctx.bezierCurveTo(wShift + 1.3, 19.1, wShift + 4.5, 19.4, wShift + 5.8, 16.2);
         ctx.stroke();
         ctx.restore();
       }
@@ -6965,11 +6737,9 @@ export class KuroCatEngine {
         // Subtle cozy/shy warm cheek glow on Black Cat during chin scratch, treat bliss, or privacy paw-cover!
         const blushAmt = Math.max(this.chinAmount, this.privacyClose * 0.95, this.treatBlissAmt * 1.25);
         const blushY = this.privacyClose > 0.22 ? 17.5 : 14;
-        ctx.fillStyle = `rgba(255, 168, 186, ${(0.34 * blushAmt).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.ellipse(wShift - 30, blushY, 7.8, 4.2, -0.08, 0, Math.PI * 2);
-        ctx.ellipse(wShift + 30, blushY, 7.8, 4.2, 0.08, 0, Math.PI * 2);
-        ctx.fill();
+        const blushAlpha = 0.38 * blushAmt;
+        paintSoftCheekBlush2D(ctx, wShift - 30, blushY, 8.6, 4.8, '#ffa8ba', blushAlpha, -0.08);
+        paintSoftCheekBlush2D(ctx, wShift + 30, blushY, 8.6, 4.8, '#ffa8ba', blushAlpha, 0.08);
       }
       const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
       const treatSniffY =
@@ -6983,25 +6753,17 @@ export class KuroCatEngine {
     }
     this.drawYawnOrLickMouth(ctx, wShift, isRagdoll ? '#473c34' : '#582937');
 
-    // 5) Delicate wispy cheek whiskers adapting to 2.5D head turn
-    ctx.strokeStyle = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
-    ctx.lineWidth = isRagdoll ? 1.15 : 1.05;
-    ctx.lineCap = 'round';
-    const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);
-    const rightLen = Math.max(8, 12 + this.faceTurnX * 0.55);
-    for (let i = 0; i < 3; i++) {
-      const wy = 16 + i * 5.0;
-      const slant = 2.0 + i * 1.1;
-      ctx.beginPath();
-      ctx.moveTo(-34 + wShift, wy);
-      ctx.lineTo(-34 + wShift - leftLen, wy + slant);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(34 + wShift, wy);
-      ctx.lineTo(34 + wShift + rightLen, wy + slant);
-      ctx.stroke();
-    }
+    // 5) Expressive curved cheek whiskers adapting to 2.5D head turn
+    const leftLen = Math.max(8, 12.6 - this.faceTurnX * 0.55);
+    const rightLen = Math.max(8, 12.6 + this.faceTurnX * 0.55);
+    paintFelineWhiskers2D(ctx, {
+      anchorX: 34,
+      shiftX: wShift,
+      leftLen,
+      rightLen,
+      color: isRagdoll ? 'rgba(98, 86, 76, 0.56)' : 'rgba(208, 212, 222, 0.58)',
+      lineWidth: isRagdoll ? 1.15 : 1.05,
+    });
 
     // 6) Expressive eyes (lemon-chartreuse for Black Cat / luminous sapphire-blue for Ragdoll!)
     this.drawEyes(ctx, wShift, -1);
@@ -10027,23 +9789,13 @@ export class KuroCatEngine {
     const blushY = 13 + contour.eyeOffsetY * 6.0;
     const bScale = contour.blushScale;
     if (s.blushColor && customBlushAmt > 0.12) {
-      ctx.save();
-      ctx.globalAlpha = 0.42 * Math.min(1.25, customBlushAmt);
-      ctx.fillStyle = s.blushColor;
-      ctx.beginPath();
-      ctx.ellipse(wShift - blushX, blushY, 8.5 * bScale, 4.6 * bScale, -0.08, 0, Math.PI * 2);
-      ctx.ellipse(wShift + blushX, blushY, 8.5 * bScale, 4.6 * bScale, 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      const blushAlpha = 0.46 * Math.min(1.25, customBlushAmt);
+      paintSoftCheekBlush2D(ctx, wShift - blushX, blushY, 9.2 * bScale, 5.2 * bScale, s.blushColor, blushAlpha, -0.08);
+      paintSoftCheekBlush2D(ctx, wShift + blushX, blushY, 9.2 * bScale, 5.2 * bScale, s.blushColor, blushAlpha, 0.08);
     } else if (this.chinAmount > 0.2 || this.treatBlissAmt > 0.16 || contour.blushAlways) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(contour.blushAlways ? 0.28 : 0, 0.24 * this.chinAmount, 0.34 * this.treatBlissAmt);
-      ctx.fillStyle = '#ffa8ba';
-      ctx.beginPath();
-      ctx.ellipse(wShift - blushX, blushY + 1, 7.5 * bScale, 4.0 * bScale, -0.08, 0, Math.PI * 2);
-      ctx.ellipse(wShift + blushX, blushY + 1, 7.5 * bScale, 4.0 * bScale, 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      const blushAlpha = Math.max(contour.blushAlways ? 0.32 : 0, 0.28 * this.chinAmount, 0.38 * this.treatBlissAmt);
+      paintSoftCheekBlush2D(ctx, wShift - blushX, blushY + 1, 8.4 * bScale, 4.6 * bScale, '#ffa8ba', blushAlpha, -0.08);
+      paintSoftCheekBlush2D(ctx, wShift + blushX, blushY + 1, 8.4 * bScale, 4.6 * bScale, '#ffa8ba', blushAlpha, 0.08);
     }
 
     // Nose (supports cat / round / wide / small / none + noseScale + noseOffsetY)
@@ -10060,7 +9812,7 @@ export class KuroCatEngine {
       if (contour.noseShape === 'round') {
         ctx.ellipse(0, 0, 4.3, 3.3, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.32)';
+        ctx.fillStyle = 'rgba(255,255,255,0.38)';
         ctx.beginPath();
         ctx.ellipse(-1.2, -1.0, 1.3, 0.8, -0.2, 0, Math.PI * 2);
         ctx.fill();
@@ -10071,8 +9823,16 @@ export class KuroCatEngine {
         ctx.quadraticCurveTo(-5.2, 2.8, -6.2, -1.8);
         ctx.closePath();
         ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.34)';
+        ctx.beginPath();
+        ctx.ellipse(-1.8, -1.0, 1.8, 0.85, -0.2, 0, Math.PI * 2);
+        ctx.fill();
       } else if (contour.noseShape === 'small') {
         ctx.ellipse(0, 0, 2.6, 2.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.36)';
+        ctx.beginPath();
+        ctx.ellipse(-0.7, -0.6, 0.8, 0.5, -0.2, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.moveTo(-4.1, -1.8);
@@ -10080,6 +9840,10 @@ export class KuroCatEngine {
         ctx.quadraticCurveTo(3.2, 2.4, 0, 2.9);
         ctx.quadraticCurveTo(-3.2, 2.4, -4.1, -1.8);
         ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.44)';
+        ctx.beginPath();
+        ctx.ellipse(-1.2, -0.9, 1.35, 0.72, -0.25, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -10096,6 +9860,7 @@ export class KuroCatEngine {
       ctx.strokeStyle = s.mouthColor;
       ctx.lineWidth = 1.35 / Math.max(0.75, Math.sqrt(mScale));
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       if (contour.mouthShape === 'smile') {
         ctx.beginPath();
         ctx.moveTo(-6.2, -0.5);
@@ -10113,6 +9878,18 @@ export class KuroCatEngine {
         ctx.fill();
         ctx.stroke();
       } else {
+        // Delicate philtrum cleft connecting nose tip to ":3" center when nose is present
+        if (s.noseColor && contour.noseShape !== 'none') {
+          const philtrumTopY = Math.max(-4.6, (noseBaseY + 2.6 * nScale - mouthBaseY) / Math.max(0.25, mScale));
+          if (philtrumTopY < -0.5) {
+            ctx.lineWidth = 1.05 / Math.max(0.75, Math.sqrt(mScale));
+            ctx.beginPath();
+            ctx.moveTo(0, philtrumTopY);
+            ctx.lineTo(0, -0.35);
+            ctx.stroke();
+            ctx.lineWidth = 1.35 / Math.max(0.75, Math.sqrt(mScale));
+          }
+        }
         // Classic 'w' or 'blep' (blep adds adorable tiny pink sticking-out tongue below center!)
         if (contour.mouthShape === 'blep') {
           ctx.fillStyle = '#f489a0';
@@ -10128,9 +9905,9 @@ export class KuroCatEngine {
           ctx.lineWidth = 1.35 / Math.max(0.75, Math.sqrt(mScale));
         }
         ctx.beginPath();
-        ctx.moveTo(-5.8, 0.0);
-        ctx.quadraticCurveTo(-2.9, 3.0, 0, -0.2);
-        ctx.quadraticCurveTo(2.9, 3.0, 5.8, 0.0);
+        ctx.moveTo(-5.8, -0.4);
+        ctx.bezierCurveTo(-4.5, 2.8, -1.3, 2.5, 0, -0.35);
+        ctx.bezierCurveTo(1.3, 2.5, 4.5, 2.8, 5.8, -0.4);
         ctx.stroke();
       }
       ctx.restore();
@@ -10140,23 +9917,17 @@ export class KuroCatEngine {
     // Whiskers (whiskerLength = 0 cleanly hides whiskers for non-cat animals!)
     if (contour.whiskerLength > 0.01) {
       const whiskerAnchorX = 34 * (0.55 + 0.45 * hwScale);
-      ctx.strokeStyle = s.whiskerColor;
-      ctx.lineWidth = 1.1;
-      ctx.lineCap = 'round';
-      const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55) * contour.whiskerLength;
-      const rightLen = Math.max(8, 12 + this.faceTurnX * 0.55) * contour.whiskerLength;
-      for (let i = 0; i < 3; i++) {
-        const wy = 16 + i * 5.0;
-        const slant = (2.0 + i * 1.1) * Math.min(1.25, contour.whiskerLength);
-        ctx.beginPath();
-        ctx.moveTo(-whiskerAnchorX + wShift, wy);
-        ctx.lineTo(-whiskerAnchorX + wShift - leftLen, wy + slant);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(whiskerAnchorX + wShift, wy);
-        ctx.lineTo(whiskerAnchorX + wShift + rightLen, wy + slant);
-        ctx.stroke();
-      }
+      const leftLen = Math.max(8, 12.6 - this.faceTurnX * 0.55) * contour.whiskerLength;
+      const rightLen = Math.max(8, 12.6 + this.faceTurnX * 0.55) * contour.whiskerLength;
+      paintFelineWhiskers2D(ctx, {
+        anchorX: whiskerAnchorX,
+        shiftX: wShift,
+        leftLen,
+        rightLen,
+        color: s.whiskerColor,
+        lineWidth: 1.1,
+        slantScale: Math.min(1.25, contour.whiskerLength),
+      });
     }
 
     this.drawCustomEyes(ctx, s, wShift, -1 + contour.eyeOffsetY * 11.0);

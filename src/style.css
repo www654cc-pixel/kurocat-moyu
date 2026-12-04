@@ -629,6 +629,14 @@ html.win7-ulw-mode .floating-side-menu {
   background: rgba(255, 92, 92, 0.18);
 }
 
+.setting-subnote {
+  margin: -2px 2px 4px;
+  padding: 0 2px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: rgba(236, 238, 242, 0.56);
+}
+
 .mcp-copy-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2528,6 +2536,101 @@ html.win7-ulw-mode .scheme-a-menu #render-mode-row {
   filter: brightness(1.06);
 }
 
+.moyu-prop-style-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0 6px;
+  padding: 4px 0 4px 10px;
+  transition: opacity 0.16s ease;
+}
+
+.moyu-prop-style-row.is-disabled {
+  opacity: 0.48;
+}
+
+.moyu-prop-style-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.66);
+  letter-spacing: 0.02em;
+}
+
+.moyu-prop-style-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.moyu-prop-style-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(226, 232, 240, 0.84);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.moyu-prop-style-chip:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.moyu-prop-style-chip.active {
+  background: #c8f538;
+  border-color: #c8f538;
+  color: #111214;
+}
+
+.moyu-prop-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.26);
+  flex-shrink: 0;
+}
+
+.moyu-prop-swatch.piggy-classic {
+  background: linear-gradient(135deg, #fffcf7 0%, #e5dac8 100%);
+}
+.moyu-prop-swatch.piggy-sakura {
+  background: linear-gradient(135deg, #ffe2ec 0%, #ef9cb8 100%);
+}
+.moyu-prop-swatch.piggy-maneki {
+  background: linear-gradient(135deg, #ffffff 0%, #e0463c 100%);
+}
+.moyu-prop-swatch.piggy-gold {
+  background: linear-gradient(135deg, #fff2a8 0%, #cf951c 100%);
+}
+.moyu-prop-swatch.piggy-cyber {
+  background: linear-gradient(135deg, #273142 0%, #5df2d6 100%);
+}
+
+.moyu-prop-swatch.coffee-classic {
+  background: linear-gradient(135deg, #fffcf7 0%, #c5925d 100%);
+}
+.moyu-prop-swatch.coffee-iced {
+  background: linear-gradient(135deg, #d8b48c 0%, #4ec9a6 100%);
+}
+.moyu-prop-swatch.coffee-matcha {
+  background: linear-gradient(135deg, #d4e4d2 0%, #5ea646 100%);
+}
+.moyu-prop-swatch.coffee-catmug {
+  background: linear-gradient(135deg, #ffe6ef 0%, #f1a4c0 100%);
+}
+.moyu-prop-swatch.coffee-thermos {
+  background: linear-gradient(135deg, #347478 0%, #14363a 100%);
+}
+
 .moyu-reset-btn {
   margin-top: 6px;
   width: 100%;
@@ -2785,7 +2888,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   border-color: rgba(255, 242, 214, 0.1);
 }
 
-.scheme-a-menu .breed-chips .breed-pill.active {
+.scheme-a-menu .breed-chips .breed-pill.active,
+.scheme-a-menu .moyu-prop-style-chip.active {
   background: linear-gradient(180deg, #fae096 0%, #e4b54c 100%);
   color: #19150d;
   border-color: rgba(255, 246, 224, 0.55);

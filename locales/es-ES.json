@@ -192,7 +192,10 @@
     "offline_edition": "Sin red v{ver}",
     "series_badge": "SERIE 01",
     "guide_title": "Guía de Unboxing",
-    "guide_reopen_btn": "Guía rápida"
+    "guide_reopen_btn": "Guía rápida",
+    "toggle_auto_check_update": "Buscar actualizaciones automáticamente",
+    "auto_check_update_desc": "Desactivado por defecto (sin conexión); consulta la web oficial sin enviar telemetría",
+    "update_retry": "Reintentar"
   },
   "privacy": {
     "keys_hidden": "🔒 Contraseña · teclas ocultas",
@@ -227,7 +230,10 @@
     "treat_hint_track": "Mantén clic en su boca para exprimir · Clic der./Esc salir",
     "treat_hint_licking": "Lamiendo feliz {pct}% 😋",
     "treat_hint_impatient": "💢 ¡Exprime ya! Mantén clic izquierdo",
-    "treat_hint_afterglow": "✨ ¡Se lo acabó todo! Qué feliz 💛"
+    "treat_hint_afterglow": "✨ ¡Se lo acabó todo! Qué feliz 💛",
+    "downloading": "Descargando v{ver}...",
+    "downloading_short": "Descargando...",
+    "update_failed": "Error al actualizar"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "Hucha Electrónica de Escritorio",
     "label_prop_mask": "Antifaz de Terciopelo",
     "label_prop_coffee": "Taza de Café (Clic para alternar)",
+    "label_piggy_style": "Estilo de Alcancía",
+    "piggy_style_classic": "Cerdito Crema",
+    "piggy_style_sakura": "Rosa Sakura",
+    "piggy_style_maneki": "Gato Fortuna",
+    "piggy_style_gold": "Oro 24K",
+    "piggy_style_cyber": "Bóveda Cyber",
+    "label_coffee_style": "Estilo de Taza",
+    "coffee_style_classic": "Taza Crema",
+    "coffee_style_iced": "Café Helado",
+    "coffee_style_matcha": "Cuenco Matcha",
+    "coffee_style_catmug": "Taza Orejas",
+    "coffee_style_thermos": "Termo Tech",
     "label_prop_collar": "Placa Dorada Sincronizada",
     "label_tray_fish": "Icono Pez en Bandeja",
     "label_sfx": "Sonido Cambio de Modo",

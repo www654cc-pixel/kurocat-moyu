@@ -503,6 +503,32 @@
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
             </button>
 
+            <div class="moyu-prop-style-row sub-setting-indent" id="moyu-piggy-style-row">
+              <span class="moyu-prop-style-label" data-i18n="moyu.label_piggy_style">存钱罐款式</span>
+              <div class="moyu-prop-style-chips" role="group" aria-label="Piggy Bank Style">
+                <button class="moyu-prop-style-chip active" type="button" data-piggystyle="classic" aria-pressed="true">
+                  <span class="moyu-prop-swatch piggy-classic" aria-hidden="true"></span>
+                  <span data-i18n="moyu.piggy_style_classic">奶油萌猪</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-piggystyle="sakura" aria-pressed="false">
+                  <span class="moyu-prop-swatch piggy-sakura" aria-hidden="true"></span>
+                  <span data-i18n="moyu.piggy_style_sakura">樱花粉猪</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-piggystyle="maneki" aria-pressed="false">
+                  <span class="moyu-prop-swatch piggy-maneki" aria-hidden="true"></span>
+                  <span data-i18n="moyu.piggy_style_maneki">招财猫罐</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-piggystyle="gold" aria-pressed="false">
+                  <span class="moyu-prop-swatch piggy-gold" aria-hidden="true"></span>
+                  <span data-i18n="moyu.piggy_style_gold">鎏金招财</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-piggystyle="cyber" aria-pressed="false">
+                  <span class="moyu-prop-swatch piggy-cyber" aria-hidden="true"></span>
+                  <span data-i18n="moyu.piggy_style_cyber">赛博金库</span>
+                </button>
+              </div>
+            </div>
+
             <button class="toggle-row" id="sw-moyu-mask" type="button" role="switch" aria-checked="true">
               <span class="toggle-label" data-i18n="moyu.label_prop_mask">摸鱼眼罩道具</span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
@@ -512,6 +538,32 @@
               <span class="toggle-label" data-i18n="moyu.label_prop_coffee">桌面咖啡杯（点击切换摸鱼）</span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
             </button>
+
+            <div class="moyu-prop-style-row sub-setting-indent" id="moyu-coffee-style-row">
+              <span class="moyu-prop-style-label" data-i18n="moyu.label_coffee_style">咖啡杯款式</span>
+              <div class="moyu-prop-style-chips" role="group" aria-label="Coffee Cup Style">
+                <button class="moyu-prop-style-chip active" type="button" data-coffeestyle="classic" aria-pressed="true">
+                  <span class="moyu-prop-swatch coffee-classic" aria-hidden="true"></span>
+                  <span data-i18n="moyu.coffee_style_classic">奶油陶杯</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-coffeestyle="iced" aria-pressed="false">
+                  <span class="moyu-prop-swatch coffee-iced" aria-hidden="true"></span>
+                  <span data-i18n="moyu.coffee_style_iced">冰美式</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-coffeestyle="matcha" aria-pressed="false">
+                  <span class="moyu-prop-swatch coffee-matcha" aria-hidden="true"></span>
+                  <span data-i18n="moyu.coffee_style_matcha">抹茶茶碗</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-coffeestyle="catmug" aria-pressed="false">
+                  <span class="moyu-prop-swatch coffee-catmug" aria-hidden="true"></span>
+                  <span data-i18n="moyu.coffee_style_catmug">猫耳萌杯</span>
+                </button>
+                <button class="moyu-prop-style-chip" type="button" data-coffeestyle="thermos" aria-pressed="false">
+                  <span class="moyu-prop-swatch coffee-thermos" aria-hidden="true"></span>
+                  <span data-i18n="moyu.coffee_style_thermos">极客保温杯</span>
+                </button>
+              </div>
+            </div>
 
             <button class="toggle-row" id="sw-moyu-collar" type="button" role="switch" aria-checked="true">
               <span class="toggle-label" data-i18n="moyu.label_prop_collar">金鱼牌同步显示「摸鱼中」</span>
@@ -959,6 +1011,12 @@
               </button>
             </div>
 
+            <button class="toggle-row" data-action="toggle-auto-check-update" type="button" role="switch" aria-checked="false" id="sw-auto-check-update">
+              <span class="toggle-label" data-i18n="menu.toggle_auto_check_update">自动检查更新</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+            <div class="setting-subnote" data-i18n="menu.auto_check_update_desc">默认关闭不联网；开启后定时向官网检查新版本，不上传使用数据</div>
+
             <button class="toggle-row" data-action="toggle-pause-guard" type="button" role="switch" aria-checked="false" id="sw-pause-guard">
               <span class="toggle-label" data-i18n="menu.toggle_pause_guard">暂停监听并隐藏（防反作弊）</span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
@@ -1168,7 +1226,7 @@
 
       <!-- Fixed Bottom Footer -->
       <div class="tab-footer">
-        <div class="footer-offline-pill" id="offline-version-pill">纯离线版 v1.0.0</div>
+        <button class="footer-btn" id="btn-check-update" data-action="check-update" type="button">检查更新 v1.2.1</button>
         <button class="footer-btn danger" data-action="quit" data-i18n="menu.quit" type="button">退出</button>
       </div>
 

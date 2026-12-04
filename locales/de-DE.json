@@ -192,7 +192,10 @@
     "offline_edition": "Offline v{ver}",
     "series_badge": "SERIE 01",
     "guide_title": "Blind-Box Unboxing-Guide",
-    "guide_reopen_btn": "Spielhandbuch"
+    "guide_reopen_btn": "Spielhandbuch",
+    "toggle_auto_check_update": "Automatisch nach Updates suchen",
+    "auto_check_update_desc": "Standardmäßig aus (offline); prüft bei Aktivierung regelmäßig ohne Telemetrie",
+    "update_retry": "Erneut versuchen"
   },
   "privacy": {
     "keys_hidden": "🔒 Passwort · Tasten verborgen",
@@ -227,7 +230,10 @@
     "treat_hint_track": "Am Maul gedrückt halten zum Ausdrücken · Rechtsklick/Esc stopp",
     "treat_hint_licking": "Schleckt genüsslich {pct}% 😋",
     "treat_hint_impatient": "💢 Drück weiter! Linke Maustaste halten",
-    "treat_hint_afterglow": "✨ Alles aufgegessen! So glücklich 💛"
+    "treat_hint_afterglow": "✨ Alles aufgegessen! So glücklich 💛",
+    "downloading": "Lade v{ver} herunter...",
+    "downloading_short": "Lädt herunter...",
+    "update_failed": "Update fehlgeschlagen"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "Tisch-Sparschwein mit Display",
     "label_prop_mask": "Samt-Schlafmaske",
     "label_prop_coffee": "Kaffeetasse (Klick für Pause)",
+    "label_piggy_style": "Sparschwein-Stil",
+    "piggy_style_classic": "Creme-Schwein",
+    "piggy_style_sakura": "Sakura Rosa",
+    "piggy_style_maneki": "Glückskatze",
+    "piggy_style_gold": "24K Gold",
+    "piggy_style_cyber": "Cyber-Tresor",
+    "label_coffee_style": "Becher-Stil",
+    "coffee_style_classic": "Keramikbecher",
+    "coffee_style_iced": "Eiskaffee",
+    "coffee_style_matcha": "Matcha-Schale",
+    "coffee_style_catmug": "Katzenohr-Tasse",
+    "coffee_style_thermos": "Thermobecher",
     "label_prop_collar": "Goldenes Halsband-Tag",
     "label_tray_fish": "Fisch-Symbol im Tray",
     "label_sfx": "Modus-Wechselton",

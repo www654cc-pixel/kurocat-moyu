@@ -48,7 +48,14 @@ License: MIT or Apache-2.0
 Source: https://github.com/tauri-apps/tauri
 
 --------------------------------------------------------------------------------
-6. Website fonts
+6. ed25519-dalek
+--------------------------------------------------------------------------------
+Copyright (c) 2017-2025 Isis Lovecruft, Henry de Valence & dalek-cryptography contributors
+License: BSD-3-Clause
+Source: https://github.com/dalek-cryptography/curve25519-dalek
+
+--------------------------------------------------------------------------------
+7. Website fonts
 --------------------------------------------------------------------------------
 Bricolage Grotesque
   Copyright 2022 The Bricolage Grotesque Project Authors
@@ -71,14 +78,14 @@ Full OFL texts are deployed at:
   /fonts/OFL-PlusJakartaSans.txt
 
 --------------------------------------------------------------------------------
-7. Website images
+8. Website images
 --------------------------------------------------------------------------------
 The three website_*.jpg images bundled with this site were generated with AI
 image tools and are used for product presentation only.
 官网部分配图由 AI 生成，仅用于产品展示。
 
 --------------------------------------------------------------------------------
-8. MIT License text
+9. MIT License text
 --------------------------------------------------------------------------------
 The MIT License text covering KuroCat, BigFish/dsh-pet, three.js and Tauri is
 reproduced in the root LICENSE file and at /LICENSE.txt on this website.

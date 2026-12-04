@@ -74,6 +74,30 @@ fn default_milestone_yuan() -> u32 {
     DEFAULT_MILESTONE_YUAN
 }
 
+fn default_prop_style() -> String {
+    "classic".to_string()
+}
+
+fn normalize_coffee_cup_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "iced" => "iced".to_string(),
+        "matcha" => "matcha".to_string(),
+        "catmug" => "catmug".to_string(),
+        "thermos" => "thermos".to_string(),
+        _ => "classic".to_string(),
+    }
+}
+
+fn normalize_piggy_bank_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "sakura" => "sakura".to_string(),
+        "maneki" => "maneki".to_string(),
+        "gold" => "gold".to_string(),
+        "cyber" => "cyber".to_string(),
+        _ => "classic".to_string(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MoyuSettings {
@@ -119,6 +143,10 @@ pub struct MoyuSettings {
     pub sfx_milestone_enabled: bool,
     #[serde(default = "default_true")]
     pub hud_visible: bool,
+    #[serde(default = "default_prop_style")]
+    pub coffee_cup_style: String,
+    #[serde(default = "default_prop_style")]
+    pub piggy_bank_style: String,
 }
 
 impl Default for MoyuSettings {
@@ -145,6 +173,8 @@ impl Default for MoyuSettings {
             sfx_enabled: true,
             sfx_milestone_enabled: true,
             hud_visible: true,
+            coffee_cup_style: default_prop_style(),
+            piggy_bank_style: default_prop_style(),
         }
     }
 }
@@ -167,6 +197,8 @@ impl MoyuSettings {
         self.toggle_hotkey = normalize_pause_hotkey(&self.toggle_hotkey);
         self.boss_hotkey = normalize_pause_hotkey(&self.boss_hotkey);
         self.milestone_yuan = self.milestone_yuan.clamp(1, 1000);
+        self.coffee_cup_style = normalize_coffee_cup_style(&self.coffee_cup_style);
+        self.piggy_bank_style = normalize_piggy_bank_style(&self.piggy_bank_style);
         self
     }
 }

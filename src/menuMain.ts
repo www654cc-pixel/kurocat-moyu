@@ -33,6 +33,10 @@ import {
   type MoyuSettings,
   type MoyuSnapshot,
 } from './moyuTypes';
+import {
+  normalizeCoffeeCupStyle,
+  normalizePiggyBankStyle,
+} from './moyuVisualTypes';
 
 interface AppSettings {
   x: number | null;
@@ -83,6 +87,7 @@ interface AppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  autoCheckUpdate?: boolean;
 }
 
 interface UpdateInfo {
@@ -96,6 +101,9 @@ interface UpdateInfo {
   assetSize: number | null;
   installKind: string;
   notesSummary: string;
+  pubDate?: string | null;
+  source?: string;
+  manifestVerified?: boolean;
 }
 
 interface UpdateProgressEvent {
@@ -357,8 +365,10 @@ const moyuPendingHintEl = document.getElementById('moyu-pending-hint') as HTMLDi
 const chkMoyuApplyTodayEl = document.getElementById('chk-moyu-apply-today') as HTMLInputElement | null;
 const btnMoyuSaveScheduleEl = document.getElementById('btn-moyu-save-schedule') as HTMLButtonElement | null;
 const swMoyuHudEl = document.getElementById('sw-moyu-hud') as HTMLButtonElement | null;
+const moyuPiggyStyleRowEl = document.getElementById('moyu-piggy-style-row') as HTMLDivElement | null;
 const swMoyuMaskEl = document.getElementById('sw-moyu-mask') as HTMLButtonElement | null;
 const swMoyuCoffeeEl = document.getElementById('sw-moyu-coffee') as HTMLButtonElement | null;
+const moyuCoffeeStyleRowEl = document.getElementById('moyu-coffee-style-row') as HTMLDivElement | null;
 const swMoyuCollarEl = document.getElementById('sw-moyu-collar') as HTMLButtonElement | null;
 const swMoyuTrayFishEl = document.getElementById('sw-moyu-tray-fish') as HTMLButtonElement | null;
 const swMoyuSfxEl = document.getElementById('sw-moyu-sfx') as HTMLButtonElement | null;
@@ -547,7 +557,38 @@ async function applyPendingMenuTab(): Promise<MenuTabId | null> {
   return tab;
 }
 
-function renderFooterUpdateState(_customLabel?: string, _ready = false): void {
+function formatUpdateTooltip(info: UpdateInfo | null): string {
+  if (!info || !info.hasUpdate) {
+    return t('menu.check_update', { ver: currentAppVersion });
+  }
+  const parts: string[] = [t('toast.available', { ver: info.latestVersion })];
+  if (info.pubDate) {
+    parts.push(info.pubDate.slice(0, 10));
+  }
+  if (typeof info.assetSize === 'number' && info.assetSize > 0) {
+    parts.push(`${(info.assetSize / (1024 * 1024)).toFixed(1)} MB`);
+  }
+  if (info.notesSummary) {
+    parts.push(info.notesSummary);
+  }
+  return parts.join(' · ');
+}
+
+function renderFooterUpdateState(customLabel?: string, ready = false): void {
+  if (btnCheckUpdateEl) {
+    const isReady = ready || Boolean(cachedUpdateInfo?.hasUpdate);
+    btnCheckUpdateEl.classList.remove('hidden');
+    btnCheckUpdateEl.classList.toggle('update-ready', isReady);
+    btnCheckUpdateEl.disabled = updateBusy;
+    if (customLabel) {
+      btnCheckUpdateEl.textContent = customLabel;
+    } else if (cachedUpdateInfo?.hasUpdate) {
+      btnCheckUpdateEl.textContent = `⬆ ${t('menu.update_ready', { ver: cachedUpdateInfo.latestVersion })}`;
+    } else {
+      btnCheckUpdateEl.textContent = t('menu.check_update', { ver: currentAppVersion });
+    }
+    btnCheckUpdateEl.title = formatUpdateTooltip(cachedUpdateInfo);
+  }
   if (offlineVersionPillEl) {
     offlineVersionPillEl.textContent = t('menu.offline_edition', { ver: currentAppVersion });
   }
@@ -891,6 +932,21 @@ function renderMoyuUI(): void {
   setToggleSwitch('sw-moyu-sfx-milestone', s.sfxMilestoneEnabled);
   setToggleSwitch('sw-moyu-auto-idle', s.autoIdleEnabled);
 
+  const activePiggyStyle = normalizePiggyBankStyle(s.piggyBankStyle);
+  const activeCoffeeStyle = normalizeCoffeeCupStyle(s.coffeeCupStyle);
+  moyuPiggyStyleRowEl?.classList.toggle('is-disabled', !s.hudVisible);
+  moyuCoffeeStyleRowEl?.classList.toggle('is-disabled', !s.propCoffeeCup);
+  document.querySelectorAll<HTMLButtonElement>('[data-piggystyle]').forEach((btn) => {
+    const active = btn.dataset.piggystyle === activePiggyStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-coffeestyle]').forEach((btn) => {
+    const active = btn.dataset.coffeestyle === activeCoffeeStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
   if (btnMoyuResetTodayEl && !moyuResetArmed) {
     btnMoyuResetTodayEl.textContent = t('moyu.btn_reset_today');
     btnMoyuResetTodayEl.classList.remove('armed');
@@ -1217,11 +1273,9 @@ function syncUI(): void {
   setToggleSwitch('sw-yield-fullscreen', Boolean(settings.yieldOnFullscreen));
   setToggleSwitch('sw-autostart', settings.autostart);
   setToggleSwitch('sw-autostart-admin', Boolean(settings.autostart && settings.autostartAdmin));
+  setToggleSwitch('sw-auto-check-update', Boolean(settings.autoCheckUpdate));
   renderPauseHotkeyUI();
-  if (btnCheckUpdateEl) {
-    // Pure offline edition disables remote update checks.
-    btnCheckUpdateEl.classList.add('hidden');
-  }
+  renderFooterUpdateState();
   if (autostartAdminWrapEl) {
     autostartAdminWrapEl.classList.toggle('hidden', !adminStatus.supported);
   }
@@ -1680,7 +1734,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
     }
   } catch {
     updateBusy = false;
-    renderFooterUpdateState('⚠ Retry', false);
+    renderFooterUpdateState(`⚠ ${t('menu.update_retry')}`, false);
     setTimeout(() => {
       renderFooterUpdateState();
     }, 2200);
@@ -1959,6 +2013,9 @@ async function bootstrap(): Promise<void> {
           if (adminStatus.supported) {
             void applyAutostartMode(true, !(settings.autostart && settings.autostartAdmin));
           }
+          break;
+        case 'toggle-auto-check-update':
+          void applySettingsPatch({ autoCheckUpdate: !settings.autoCheckUpdate });
           break;
         case 'toggle-obs': {
           const nextObs = !settings.obsEnabled;
@@ -2652,6 +2709,22 @@ async function bootstrap(): Promise<void> {
   bindMoyuInstantToggle(swMoyuSfxEl, 'sfxEnabled');
   bindMoyuInstantToggle(swMoyuSfxMilestoneEl, 'sfxMilestoneEnabled');
   bindMoyuInstantToggle(swMoyuAutoIdleEl, 'autoIdleEnabled');
+
+  document.querySelectorAll<HTMLButtonElement>('[data-piggystyle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const style = normalizePiggyBankStyle(btn.dataset.piggystyle);
+      void patchMoyuSettings({ piggyBankStyle: style, hudVisible: true }, false);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-coffeestyle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const style = normalizeCoffeeCupStyle(btn.dataset.coffeestyle);
+      void patchMoyuSettings({ coffeeCupStyle: style, propCoffeeCup: true }, false);
+    });
+  });
 
   btnMoyuToggleHotkeyEl?.addEventListener('click', (e) => {
     e.stopPropagation();

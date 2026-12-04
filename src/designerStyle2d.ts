@@ -120,28 +120,51 @@ export function paintVinylBodyShading2D(
     ctx.fillStyle = baseAO;
     ctx.fillRect(baseX - 96, baseY - 38, 192, 46);
 
-    // Subtle twin vinyl peanut muzzle pillow highlights
+    // Subtle twin vinyl peanut muzzle pillow highlights + soft chin pillow
     for (const side of [-1, 1] as const) {
       const mx = hcx + shift + side * 8.5;
       const my = hcy + 14;
       const muzGlow = ctx.createRadialGradient(mx, my, 1, mx, my, 11);
-      muzGlow.addColorStop(0.0, 'rgba(116, 126, 162, 0.11)');
-      muzGlow.addColorStop(1.0, 'rgba(116, 126, 162, 0.0)');
+      muzGlow.addColorStop(0.0, 'rgba(124, 136, 178, 0.14)');
+      muzGlow.addColorStop(1.0, 'rgba(124, 136, 178, 0.0)');
       ctx.fillStyle = muzGlow;
       ctx.beginPath();
       ctx.arc(mx, my, 11, 0, Math.PI * 2);
       ctx.fill();
     }
+    const darkChinGlow = ctx.createRadialGradient(hcx + shift, hcy + 25.5, 1, hcx + shift, hcy + 25.5, 13);
+    darkChinGlow.addColorStop(0.0, 'rgba(136, 148, 188, 0.10)');
+    darkChinGlow.addColorStop(1.0, 'rgba(136, 148, 188, 0.0)');
+    ctx.fillStyle = darkChinGlow;
+    ctx.beginPath();
+    ctx.arc(hcx + shift, hcy + 25.5, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Velvet crown silk highlight ribbon along upper-left cranium
+    ctx.strokeStyle = 'rgba(182, 196, 238, 0.14)';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(hcx - 4, hcy - 2, 46, 36, -0.18, -Math.PI * 0.86, -Math.PI * 0.42);
+    ctx.stroke();
   } else {
     // Warm-ivory gallery key dome at upper-left cranium/cheek
     const keyDome = ctx.createRadialGradient(hcx - 24, hcy - 22, 6, hcx - 14, hcy - 6, 82);
-    keyDome.addColorStop(0.0, 'rgba(255, 253, 245, 0.28)');
-    keyDome.addColorStop(0.55, 'rgba(255, 253, 245, 0.09)');
+    keyDome.addColorStop(0.0, 'rgba(255, 253, 245, 0.30)');
+    keyDome.addColorStop(0.55, 'rgba(255, 253, 245, 0.10)');
     keyDome.addColorStop(1.0, 'rgba(255, 253, 245, 0.0)');
     ctx.fillStyle = keyDome;
     ctx.beginPath();
     ctx.arc(hcx - 14, hcy - 6, 82, 0, Math.PI * 2);
     ctx.fill();
+
+    // Cashmere crown silk highlight ribbon along upper-left cranium
+    ctx.strokeStyle = 'rgba(255, 253, 246, 0.24)';
+    ctx.lineWidth = 4.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(hcx - 4, hcy - 2, 46, 36, -0.18, -Math.PI * 0.85, -Math.PI * 0.44);
+    ctx.stroke();
 
     // Sculptural cool-lilac / warm-taupe wrap along lower-right flank & outer hips
     const wrapGrad = ctx.createLinearGradient(hcx - 55, hcy - 30, baseX + 68, baseY - 12);
@@ -151,6 +174,26 @@ export function paintVinylBodyShading2D(
     wrapGrad.addColorStop(1.0, 'rgba(82, 68, 92, 0.19)');
     ctx.fillStyle = wrapGrad;
     ctx.fillRect(baseX - 110, hcy - 65, 220, baseY - hcy + 85);
+
+    // Subtle twin cashmere muzzle pillow highlights + soft chin pillow
+    for (const side of [-1, 1] as const) {
+      const mx = hcx + shift + side * 8.5;
+      const my = hcy + 14;
+      const muzGlow = ctx.createRadialGradient(mx, my, 1, mx, my, 11);
+      muzGlow.addColorStop(0.0, 'rgba(255, 252, 246, 0.18)');
+      muzGlow.addColorStop(1.0, 'rgba(255, 252, 246, 0.0)');
+      ctx.fillStyle = muzGlow;
+      ctx.beginPath();
+      ctx.arc(mx, my, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const lightChinGlow = ctx.createRadialGradient(hcx + shift, hcy + 25.5, 1, hcx + shift, hcy + 25.5, 13);
+    lightChinGlow.addColorStop(0.0, 'rgba(255, 252, 246, 0.16)');
+    lightChinGlow.addColorStop(1.0, 'rgba(255, 252, 246, 0.0)');
+    ctx.fillStyle = lightChinGlow;
+    ctx.beginPath();
+    ctx.arc(hcx + shift, hcy + 25.5, 13, 0, Math.PI * 2);
+    ctx.fill();
 
     // Sculpted chibi chin-neck shadow crescent right beneath jaw
     ctx.save();
@@ -198,21 +241,31 @@ export function paintBlackCatButtonNoseAndSmile2D(
   ctx.stroke();
 
   // Crisp top-left glossy highlight speck
-  ctx.fillStyle = 'rgba(214, 224, 248, 0.48)';
+  ctx.fillStyle = 'rgba(218, 228, 252, 0.54)';
   ctx.beginPath();
-  ctx.ellipse(cx - 1.2, noseY - 0.8, 1.35, 0.75, -0.25, 0, Math.PI * 2);
+  ctx.ellipse(cx - 1.2, noseY - 0.85, 1.4, 0.78, -0.25, 0, Math.PI * 2);
   ctx.fill();
 
-  // Delicate matte-slate "w" smile (fades when big yawn/yowl mouth opens)
+  // Delicate matte-slate philtrum cleft + plush ":3" smile (fades when big yawn/yowl mouth opens)
   if (mouthOpen < 0.12) {
     ctx.globalAlpha *= 1 - mouthOpen / 0.12;
-    ctx.strokeStyle = '#34384a';
-    ctx.lineWidth = 1.35;
+    ctx.strokeStyle = '#383d52';
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Short vertical philtrum stem connecting nose tip to smile center
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.moveTo(cx - 5.4, mouthY);
-    ctx.quadraticCurveTo(cx - 2.7, mouthY + 2.8, cx, mouthY - 0.2);
-    ctx.quadraticCurveTo(cx + 2.7, mouthY + 2.8, cx + 5.4, mouthY);
+    ctx.moveTo(cx, noseY + 2.6);
+    ctx.lineTo(cx, mouthY - 0.35);
+    ctx.stroke();
+
+    // Plush upturned kitten ":3" smile
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.6, mouthY - 0.45);
+    ctx.bezierCurveTo(cx - 4.4, mouthY + 2.7, cx - 1.3, mouthY + 2.4, cx, mouthY - 0.35);
+    ctx.bezierCurveTo(cx + 1.3, mouthY + 2.4, cx + 4.4, mouthY + 2.7, cx + 5.6, mouthY - 0.45);
     ctx.stroke();
   }
   ctx.restore();
@@ -283,11 +336,32 @@ export function paintJewelCabochonEye2D(
   ctx.fill();
 
   if (ry > 3.0) {
+    // Delicate radial iris silk striations + concentric stroma ring (mirrors 3D jewel iris)
+    const maxR = Math.max(rx, ry);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 236, 0.14)';
+    ctx.lineWidth = 0.85;
+    for (let rIdx = 0; rIdx < 14; rIdx++) {
+      const ang = (rIdx / 14) * Math.PI * 2 + 0.18;
+      const r0 = Math.max(2.2, Math.min(pupilRx, pupilRy) * 0.92);
+      const r1 = maxR * (rIdx % 2 === 0 ? 0.90 : 0.76);
+      ctx.beginPath();
+      ctx.moveTo(px + Math.cos(ang) * r0, py + Math.sin(ang) * r0);
+      ctx.lineTo(px + Math.cos(ang) * r1, py + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 240, 0.12)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(px * 0.45, py * 0.45, rx * 0.64, ry * 0.64, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     // Luminous collarette halo hugging pupil rim
-    const colR = Math.max(4, Math.max(pupilRx, pupilRy) * 1.48);
+    const colR = Math.max(4, Math.max(pupilRx, pupilRy) * 1.52);
     const colGrad = ctx.createRadialGradient(px, py, Math.min(pupilRx, pupilRy) * 0.65, px, py, colR);
-    colGrad.addColorStop(0.0, 'rgba(255, 255, 232, 0.26)');
-    colGrad.addColorStop(1.0, 'rgba(255, 255, 232, 0.0)');
+    colGrad.addColorStop(0.0, 'rgba(255, 255, 234, 0.30)');
+    colGrad.addColorStop(1.0, 'rgba(255, 255, 234, 0.0)');
     ctx.fillStyle = colGrad;
     ctx.beginPath();
     ctx.arc(px, py, colR, 0, Math.PI * 2);
@@ -371,15 +445,34 @@ export function paintJewelCabochonEye2D(
     }
 
     // Subtle wet cornea Fresnel rim along upper-left edge
-    ctx.strokeStyle = 'rgba(240, 248, 255, 0.32)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(240, 248, 255, 0.36)';
+    ctx.lineWidth = 1.15;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.ellipse(0, 0, Math.max(1, rx - 1.2), Math.max(1, ry - 1.2), 0, -Math.PI * 0.92, -Math.PI * 0.42);
+    ctx.ellipse(0, 0, Math.max(1, rx - 1.2), Math.max(1, ry - 1.2), 0, -Math.PI * 0.92, -Math.PI * 0.40);
+    ctx.stroke();
+
+    // Delicate wet lower tear-meniscus sheen arc
+    ctx.strokeStyle = 'rgba(255, 255, 246, 0.34)';
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(1, rx - 1.35), Math.max(1, ry - 1.35), 0, Math.PI * 0.24, Math.PI * 0.76);
     ctx.stroke();
   }
 
   ctx.restore();
+
+  // Delicate feline upper lash rim accent hugging top contour of cabochon eye
+  if (ry > 3.2) {
+    ctx.save();
+    ctx.strokeStyle = opts.isDarkFur ? 'rgba(4, 6, 12, 0.74)' : 'rgba(22, 18, 26, 0.56)';
+    ctx.lineWidth = 1.65;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(0, -0.35, rx + 0.35, ry + 0.25, 0, -Math.PI * 0.92, -Math.PI * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function paintSculptedPaw2D(
@@ -440,16 +533,31 @@ export function paintSculptedPaw2D(
   ctx.fillRect(-rx - 2, -ry - 2, rx * 2 + 4, ry * 2 + 4);
 
   if (showToeBeans) {
-    const beanCol = toeBeanColor || (isDark ? 'rgba(130, 96, 114, 0.85)' : 'rgba(244, 152, 174, 0.90)');
+    const beanCol = toeBeanColor || (isDark ? 'rgba(138, 102, 122, 0.88)' : 'rgba(244, 152, 174, 0.92)');
     ctx.fillStyle = beanCol;
+    // Trifoil heart-shaped main palm pad (matching 3D toe-bean anatomy)
     ctx.beginPath();
-    ctx.ellipse(0, ry * 0.22, rx * 0.32, ry * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, ry * 0.14, rx * 0.22, ry * 0.18, 0, 0, Math.PI * 2);
+    ctx.ellipse(-rx * 0.17, ry * 0.27, rx * 0.16, ry * 0.14, -0.22, 0, Math.PI * 2);
+    ctx.ellipse(rx * 0.17, ry * 0.27, rx * 0.16, ry * 0.14, 0.22, 0, Math.PI * 2);
     ctx.fill();
-    for (const bx of [-0.36, 0, 0.36]) {
+    // 4 cute arched toe beans
+    const toeSpecs: Array<[number, number, number, number, number]> = [
+      [-0.42, -0.06, 0.105, 0.125, -0.28],
+      [-0.15, -0.24, 0.115, 0.135, -0.09],
+      [0.15, -0.24, 0.115, 0.135, 0.09],
+      [0.42, -0.06, 0.105, 0.125, 0.28],
+    ];
+    for (const [bx, by, brx, bry, brot] of toeSpecs) {
       ctx.beginPath();
-      ctx.ellipse(bx * rx, -ry * 0.14 - (bx === 0 ? ry * 0.08 : 0), rx * 0.13, ry * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(bx * rx, by * ry, brx * rx, bry * ry, brot, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Tiny soft cushion sheen on main pad
+    ctx.fillStyle = 'rgba(255, 245, 248, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(-rx * 0.05, ry * 0.11, rx * 0.09, ry * 0.05, -0.2, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 
@@ -827,3 +935,121 @@ export function paintFeatheredArmCylinder2D(
 
   ctx.restore();
 }
+
+function parseColorRgb2D(color: string): [number, number, number] | null {
+  const c = color.trim();
+  if (c.startsWith('#')) {
+    const hex = c.slice(1);
+    if (hex.length === 3) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+    } else if (hex.length === 6 || hex.length === 8) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+    }
+  }
+  const m = c.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (m) {
+    return [
+      Math.max(0, Math.min(255, Math.round(Number(m[1])))),
+      Math.max(0, Math.min(255, Math.round(Number(m[2])))),
+      Math.max(0, Math.min(255, Math.round(Number(m[3])))),
+    ];
+  }
+  return null;
+}
+
+/**
+ * Airbrushed radial-gradient cheek blush (Safari-13-safe) replacing flat hard-edged ovals.
+ */
+export function paintSoftCheekBlush2D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  color: string,
+  alpha: number,
+  tilt = 0,
+): void {
+  const a = Math.max(0, Math.min(1, alpha));
+  if (a <= 0.005 || rx <= 0.2 || ry <= 0.2) return;
+  const rgb = parseColorRgb2D(color);
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (tilt) ctx.rotate(tilt);
+  ctx.scale(1, ry / rx);
+  if (rgb) {
+    const [r, g, b] = rgb;
+    const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.18);
+    grad.addColorStop(0.0, `rgba(${r}, ${g}, ${b}, ${(a * 0.96).toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(a * 0.44).toFixed(3)})`);
+    grad.addColorStop(1.0, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.globalAlpha *= a * 0.72;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Expressive curved 3-whisker radiating feline fan (top gently arched up, middle longest, bottom soft droop).
+ */
+export function paintFelineWhiskers2D(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    anchorX: number;
+    shiftX: number;
+    leftLen: number;
+    rightLen: number;
+    color: string;
+    lineWidth: number;
+    slantScale?: number;
+  },
+): void {
+  const { anchorX, shiftX, leftLen, rightLen, color, lineWidth, slantScale = 1 } = opts;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+
+  // [baseY, lenMult, tipDy, bowDy, widthMult]
+  const rows: ReadonlyArray<[number, number, number, number, number]> = [
+    [15.6, 0.90, -0.7 * slantScale, -1.55 * slantScale, 0.92],
+    [20.6, 1.08, 1.4 * slantScale, -0.65 * slantScale, 1.0],
+    [25.6, 0.88, 3.8 * slantScale, 0.55 * slantScale, 0.88],
+  ];
+
+  for (const [wy, lenMult, tipDy, bowDy, wMult] of rows) {
+    const lLen = leftLen * lenMult;
+    const rLen = rightLen * lenMult;
+    ctx.lineWidth = lineWidth * wMult;
+
+    // Left whisker
+    const lx0 = -anchorX + shiftX;
+    ctx.beginPath();
+    ctx.moveTo(lx0, wy);
+    ctx.quadraticCurveTo(lx0 - lLen * 0.52, wy + tipDy * 0.42 + bowDy, lx0 - lLen, wy + tipDy);
+    ctx.stroke();
+
+    // Right whisker
+    const rx0 = anchorX + shiftX;
+    ctx.beginPath();
+    ctx.moveTo(rx0, wy);
+    ctx.quadraticCurveTo(rx0 + rLen * 0.52, wy + tipDy * 0.42 + bowDy, rx0 + rLen, wy + tipDy);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+

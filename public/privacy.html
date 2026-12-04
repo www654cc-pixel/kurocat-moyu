@@ -6,7 +6,7 @@
     <title>MoyuBox 隐私说明</title>
     <meta
       name="description"
-      content="MoyuBox 官网与桌面应用的隐私说明：不设账号、不做用户追踪、试玩数据仅保存在浏览器本地、桌面应用不联网不上传。"
+      content="MoyuBox 官网与桌面应用的隐私说明：不设账号、不做用户追踪、试玩数据仅保存在浏览器本地、桌面应用默认不联网，可按需检查更新。"
     />
     <style>
       @font-face {
@@ -196,9 +196,11 @@
         <li>
           年薪、工时、摸鱼状态、设置与历史流水仅保存在本机用户目录，不进行云同步。
         </li>
-        <li>应用无账号体系、无遥测、无广告；应用运行时不发起外部网络请求。</li>
         <li>
-          Windows 安装说明：应用本身运行时不联网；仅当系统缺少 Microsoft Edge WebView2 Runtime
+          应用无账号体系、无遥测、无广告，<strong>默认不联网</strong>；仅在你手动点击「检查更新」或在设置中开启「自动检查更新」（默认关闭，可随时关闭）时，才会通过 HTTPS 连接 <code>moyu.wangchangyu.cn</code>（不可达时回退 GitHub Releases）获取签名版本清单，不上传任何使用数据或本机账本。
+        </li>
+        <li>
+          Windows 安装说明：应用默认离线运行；仅当系统缺少 Microsoft Edge WebView2 Runtime
           时，安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
         </li>
       </ul>

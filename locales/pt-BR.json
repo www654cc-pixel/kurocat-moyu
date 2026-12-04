@@ -192,7 +192,10 @@
     "offline_edition": "Offline v{ver}",
     "series_badge": "SÉRIE 01",
     "guide_title": "Guia de Unboxing",
-    "guide_reopen_btn": "Guia rápido"
+    "guide_reopen_btn": "Guia rápido",
+    "toggle_auto_check_update": "Verificar atualizações automaticamente",
+    "auto_check_update_desc": "Desativado por padrão (offline); consulta o site oficial periodicamente sem telemetria",
+    "update_retry": "Tentar novamente"
   },
   "privacy": {
     "keys_hidden": "🔒 Senha · teclas ocultas",
@@ -227,7 +230,10 @@
     "treat_hint_track": "Segure o clique perto da boca · Botão dir./Esc sair",
     "treat_hint_licking": "Lambendo feliz {pct}% 😋",
     "treat_hint_impatient": "💢 Aperte logo! Segure o clique esquerdo",
-    "treat_hint_afterglow": "✨ Acabou tudinho! Super feliz 💛"
+    "treat_hint_afterglow": "✨ Acabou tudinho! Super feliz 💛",
+    "downloading": "Baixando v{ver}...",
+    "downloading_short": "Baixando...",
+    "update_failed": "Falha ao atualizar"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "Cofrinho Eletrônico na Mesa",
     "label_prop_mask": "Máscara de Veludo",
     "label_prop_coffee": "Xícara de Café (Clique p/ alternar)",
+    "label_piggy_style": "Estilo do Cofrinho",
+    "piggy_style_classic": "Porquinho Creme",
+    "piggy_style_sakura": "Rosa Sakura",
+    "piggy_style_maneki": "Gato da Sorte",
+    "piggy_style_gold": "Ouro 24K",
+    "piggy_style_cyber": "Cofre Cyber",
+    "label_coffee_style": "Estilo do Copo",
+    "coffee_style_classic": "Caneca Creme",
+    "coffee_style_iced": "Café Gelado",
+    "coffee_style_matcha": "Tigela Matcha",
+    "coffee_style_catmug": "Caneca Gatinho",
+    "coffee_style_thermos": "Copo Térmico",
     "label_prop_collar": "Tag Dourada Sincronizada",
     "label_tray_fish": "Ícone Peixe na Bandeja",
     "label_sfx": "Som ao Trocar Modo",

@@ -192,7 +192,10 @@
     "offline_edition": "純離線版 v{ver}",
     "series_badge": "盲盒 S1",
     "guide_title": "盲盒開箱說明書（新手指引）",
-    "guide_reopen_btn": "玩法圖鑑"
+    "guide_reopen_btn": "玩法圖鑑",
+    "toggle_auto_check_update": "自動檢查更新",
+    "auto_check_update_desc": "預設關閉不聯網；開啟後定時向官網檢查新版本，不上傳使用資料",
+    "update_retry": "重試"
   },
   "privacy": {
     "keys_hidden": "🔒 密碼輸入中 · 已隱藏按鍵",
@@ -227,7 +230,10 @@
     "treat_hint_track": "移到嘴邊按住左鍵擠肉泥 · 右鍵/Esc 收起",
     "treat_hint_licking": "抱爪舔舔中 {pct}% 😋",
     "treat_hint_impatient": "💢 快擠呀！按住左鍵",
-    "treat_hint_afterglow": "✨ 吃光光！超滿足 💛"
+    "treat_hint_afterglow": "✨ 吃光光！超滿足 💛",
+    "downloading": "正在下載 v{ver}...",
+    "downloading_short": "下載中...",
+    "update_failed": "更新失敗"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "桌面電子存錢罐（顯示今日金額）",
     "label_prop_mask": "摸魚眼罩道具",
     "label_prop_coffee": "桌面咖啡杯（點擊切換摸魚）",
+    "label_piggy_style": "存錢罐款式",
+    "piggy_style_classic": "奶油萌豬",
+    "piggy_style_sakura": "櫻花粉豬",
+    "piggy_style_maneki": "招財貓罐",
+    "piggy_style_gold": "鎏金招財",
+    "piggy_style_cyber": "賽博金庫",
+    "label_coffee_style": "咖啡杯款式",
+    "coffee_style_classic": "奶油陶杯",
+    "coffee_style_iced": "冰美式",
+    "coffee_style_matcha": "抹茶茶碗",
+    "coffee_style_catmug": "貓耳萌杯",
+    "coffee_style_thermos": "極客保溫杯",
     "label_prop_collar": "金魚牌同步顯示「摸魚中」",
     "label_tray_fish": "匣圖示隨摸魚切換小魚",
     "label_sfx": "摸魚模式切換音效",

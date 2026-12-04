@@ -6,6 +6,12 @@ import {
   type MoyuSnapshot,
 } from './moyuTypes';
 import {
+  normalizeCoffeeCupStyle,
+  normalizePiggyBankStyle,
+  type MoyuCoffeeCupStyle,
+  type MoyuPiggyBankStyle,
+} from './moyuVisualTypes';
+import {
   CHANGELOG_RELEASES,
   SHOWCASE_CATS,
   SITE_RELEASE_CONFIG,
@@ -26,6 +32,12 @@ const btnCollar = document.getElementById('btn-stage-collar');
 const btnSlack = document.getElementById('btn-stage-slack');
 const btnStageReport = document.getElementById('btn-stage-report');
 const btnTapKeys = document.getElementById('btn-stage-type');
+const stageCoffeeBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-stage-coffee]'),
+);
+const stagePiggyBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-stage-piggy]'),
+);
 
 const calcAnnualWanEl = document.getElementById('calc-annual-wan') as HTMLInputElement | null;
 const calcMonthlyDaysEl = document.getElementById('calc-monthly-days') as HTMLInputElement | null;
@@ -55,6 +67,8 @@ let activeCatId = 'british-blue';
 let activeRenderMode: '3d' | '2d' = '3d';
 let collarOn = true;
 let slackingOn = false;
+let activeCoffeeStyle: MoyuCoffeeCupStyle = 'classic';
+let activePiggyStyle: MoyuPiggyBankStyle = 'classic';
 
 const currentPackages: DownloadPackage[] = buildDefaultDownloadPackages();
 const currentVersion: string = SITE_RELEASE_CONFIG.version;
@@ -130,6 +144,17 @@ function syncToolbarVisuals(): void {
   btnMode2d?.setAttribute('aria-pressed', activeRenderMode === '2d' ? 'true' : 'false');
   btnCollar?.setAttribute('aria-pressed', collarOn ? 'true' : 'false');
   btnSlack?.setAttribute('aria-pressed', slackingOn ? 'true' : 'false');
+
+  for (const btn of stageCoffeeBtns) {
+    const active = btn.dataset.stageCoffee === activeCoffeeStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  for (const btn of stagePiggyBtns) {
+    const active = btn.dataset.stagePiggy === activePiggyStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
 }
 
 function triggerSimulatedTypingBurst(): void {
@@ -298,6 +323,36 @@ function initShowcaseControls(): void {
     triggerSimulatedTypingBurst();
   });
 
+  for (const btn of stageCoffeeBtns) {
+    btn.addEventListener('click', () => {
+      const style = normalizeCoffeeCupStyle(btn.dataset.stageCoffee);
+      activeCoffeeStyle = style;
+      syncToolbarVisuals();
+      void invoke<MoyuSnapshot>('update_moyu_settings', {
+        patch: { coffeeCupStyle: style, propCoffeeCup: true },
+      })
+        .then((snap) => {
+          if (snap) renderMoyuSnapshot(snap);
+        })
+        .catch(() => {});
+    });
+  }
+
+  for (const btn of stagePiggyBtns) {
+    btn.addEventListener('click', () => {
+      const style = normalizePiggyBankStyle(btn.dataset.stagePiggy);
+      activePiggyStyle = style;
+      syncToolbarVisuals();
+      void invoke<MoyuSnapshot>('update_moyu_settings', {
+        patch: { piggyBankStyle: style, hudVisible: true },
+      })
+        .then((snap) => {
+          if (snap) renderMoyuSnapshot(snap);
+        })
+        .catch(() => {});
+    });
+  }
+
   stageIframe?.addEventListener('load', () => {
     void syncShowcaseToPet(getCurrentShowcasePatch());
   });
@@ -311,6 +366,8 @@ function initShowcaseControls(): void {
 
 function renderMoyuSnapshot(snap: MoyuSnapshot): void {
   slackingOn = Boolean(snap.isFishing);
+  activeCoffeeStyle = normalizeCoffeeCupStyle(snap.settings?.coffeeCupStyle);
+  activePiggyStyle = normalizePiggyBankStyle(snap.settings?.piggyBankStyle);
   syncToolbarVisuals();
 
   if (stageMoyuPillEl) {

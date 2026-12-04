@@ -192,7 +192,10 @@
     "offline_edition": "Офлайн v{ver}",
     "series_badge": "СЕРИЯ 01",
     "guide_title": "Гайд по распаковке",
-    "guide_reopen_btn": "Гид по фишкам"
+    "guide_reopen_btn": "Гид по фишкам",
+    "toggle_auto_check_update": "Автопроверка обновлений",
+    "auto_check_update_desc": "Выключено по умолчанию (офлайн); при включении периодически проверяет сайт без телеметрии",
+    "update_retry": "Повторить"
   },
   "privacy": {
     "keys_hidden": "🔒 Ввод пароля · клавиши скрыты",
@@ -227,7 +230,10 @@
     "treat_hint_track": "Зажмите ЛКМ у мордочки · ПКМ/Esc — убрать",
     "treat_hint_licking": "С удовольствием слизывает {pct}% 😋",
     "treat_hint_impatient": "💢 Выдавливай! Зажми ЛКМ",
-    "treat_hint_afterglow": "✨ Всё съедено! Полный восторг 💛"
+    "treat_hint_afterglow": "✨ Всё съедено! Полный восторг 💛",
+    "downloading": "Загрузка v{ver}...",
+    "downloading_short": "Загрузка...",
+    "update_failed": "Ошибка обновления"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "Электронная копилка на столе",
     "label_prop_mask": "Бархатная маска для сна",
     "label_prop_coffee": "Кофе на столе (клик — перерыв)",
+    "label_piggy_style": "Стиль копилки",
+    "piggy_style_classic": "Кремовая свинка",
+    "piggy_style_sakura": "Сакура",
+    "piggy_style_maneki": "Манэки-нэко",
+    "piggy_style_gold": "Золотая",
+    "piggy_style_cyber": "Кибер-сейф",
+    "label_coffee_style": "Стиль чашки",
+    "coffee_style_classic": "Керамическая",
+    "coffee_style_iced": "Айс-кофе",
+    "coffee_style_matcha": "Пиала матча",
+    "coffee_style_catmug": "С ушками",
+    "coffee_style_thermos": "Термокружка",
     "label_prop_collar": "Золотой жетон ошейника",
     "label_tray_fish": "Рыбка в трее при отдыхе",
     "label_sfx": "Звук смены режима",

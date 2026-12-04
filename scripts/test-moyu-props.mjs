@@ -5,6 +5,12 @@ import {
   formatPiggyScreenDisplay,
   normalizePropRectsForStage,
 } from '../src/moyuPropFormat.ts';
+import {
+  MOYU_COFFEE_CUP_STYLES,
+  MOYU_PIGGY_BANK_STYLES,
+  normalizeCoffeeCupStyle,
+  normalizePiggyBankStyle,
+} from '../src/moyuVisualTypes.ts';
 
 test('piggy bank OLED formats working, fishing, compact, setup, and milestone states', () => {
   const working = formatPiggyScreenDisplay(
@@ -135,6 +141,23 @@ test('normalizePropRectsForStage pads, clamps, and filters desk prop rects', () 
     4,
   );
   assert.deepEqual(filtered, []);
+});
+
+test('coffee cup and piggy bank style normalizers accept all 5 styles and fall back to classic', () => {
+  assert.deepEqual(MOYU_COFFEE_CUP_STYLES, ['classic', 'iced', 'matcha', 'catmug', 'thermos']);
+  assert.deepEqual(MOYU_PIGGY_BANK_STYLES, ['classic', 'sakura', 'maneki', 'gold', 'cyber']);
+
+  for (const s of MOYU_COFFEE_CUP_STYLES) {
+    assert.equal(normalizeCoffeeCupStyle(s), s);
+  }
+  for (const s of MOYU_PIGGY_BANK_STYLES) {
+    assert.equal(normalizePiggyBankStyle(s), s);
+  }
+
+  assert.equal(normalizeCoffeeCupStyle('unknown'), 'classic');
+  assert.equal(normalizeCoffeeCupStyle(undefined), 'classic');
+  assert.equal(normalizePiggyBankStyle('invalid'), 'classic');
+  assert.equal(normalizePiggyBankStyle(null), 'classic');
 });
 
 test('computeTooltipPosition centers, clamps edges, and flips below near top edge', () => {

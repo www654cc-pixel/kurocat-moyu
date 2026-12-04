@@ -2,7 +2,7 @@
 
 # MoyuBox · 摸鱼盲盒
 
-**Designer-Toy Blind-Box 3D / 2D Desktop Pet & Pure-Offline Paid-Slacking Companion**
+**Designer-Toy Blind-Box 3D / 2D Desktop Pet & Local-First Paid-Slacking Companion**
 
 **macOS (Universal · Apple Silicon & Intel) & Windows (x64)**
 
@@ -59,8 +59,8 @@
 - 全局键盘 / 鼠标钩子仅用于驱动桌面动画与互动，**不记录按键内容、不写入磁盘、不上传网络**。
 - 检测到密码输入框时，只在本地切换「捂眼」动画与暂停监听，不读取、不记录输入内容。
 - 年薪、工时、摸鱼状态、设置与历史流水仅保存在本机用户目录，不做云同步。
-- 应用无账号、无遥测、无广告；应用运行时不发起外部网络请求。
-- Windows 安装说明：应用本身运行时不联网；仅当系统缺少 Microsoft Edge WebView2 Runtime 时，安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
+- 应用无账号、无遥测、无广告，**默认不联网**；仅在手动点击「检查更新」或在设置中开启「自动检查更新」（默认关闭，可随时关闭）后，通过 HTTPS 连接 `moyu.wangchangyu.cn`（不可达时回退 GitHub Releases）校验签名清单与 SHA-256，不上传任何使用数据。
+- Windows 安装说明：应用默认离线运行；仅当系统缺少 Microsoft Edge WebView2 Runtime 时，安装器会向微软官方地址下载运行时。macOS 安装包不涉及此下载。
 - 官网在线试玩数据仅保存在浏览器 `localStorage`，不上传服务器；官网不使用第三方统计或广告脚本。详见[隐私说明](https://moyu.wangchangyu.cn/privacy.html)。
 
 ---

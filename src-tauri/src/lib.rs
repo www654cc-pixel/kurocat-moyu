@@ -1730,6 +1730,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             prev_always_on_top,
             prev_yield_on_fullscreen,
             prev_onboarding_seen,
+            prev_auto_check_update,
         ) = {
             let s = state.settings.lock().unwrap();
             (
@@ -1744,6 +1745,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
                 s.always_on_top,
                 s.yield_on_fullscreen,
                 s.onboarding_seen,
+                s.auto_check_update,
             )
         };
         patch.onboarding_seen = patch.onboarding_seen || prev_onboarding_seen;
@@ -1821,6 +1823,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             s.clone()
         };
         save_settings(&to_save);
+        if patch.auto_check_update != prev_auto_check_update {
+            updater::set_auto_check_enabled(&app, patch.auto_check_update);
+        }
 
         let live_needs_sync = patch.live_capture_enabled != prev_live_enabled
             || (patch.live_capture_enabled && patch.keyboard_layout != prev_layout)
@@ -4354,21 +4359,27 @@ fn get_app_version() -> String {
 
 #[tauri::command]
 fn get_cached_update_info() -> Option<updater::UpdateInfo> {
-    None
+    updater::get_cached_update_info()
 }
 
 #[tauri::command]
 async fn check_for_update() -> Result<updater::UpdateInfo, String> {
-    Err("Offline edition: updates disabled".to_string())
+    tauri::async_runtime::spawn_blocking(updater::check_latest_update)
+        .await
+        .map_err(|e| format!("检查更新任务异常: {}", e))?
 }
 
 #[tauri::command]
-async fn install_update(_app: AppHandle, _info: updater::UpdateInfo) -> Result<(), String> {
-    Err("Offline edition: updates disabled".to_string())
+async fn install_update(app: AppHandle, info: updater::UpdateInfo) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || updater::perform_update_install(&app, info))
+        .await
+        .map_err(|e| format!("安装更新任务异常: {}", e))?
 }
 
 #[tauri::command]
-fn open_release_page(_url: String) {}
+fn open_release_page(url: String) -> Result<(), String> {
+    updater::open_url_in_browser(&url)
+}
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -6811,11 +6822,17 @@ fn win_wait_for_previous_pid_if_requested() -> WinStartupHandoff {
 
     if let Some(old_path) = parsed.cleanup_old_exe {
         let path = std::path::PathBuf::from(old_path);
-        for _ in 0..10 {
-            if !path.exists() || std::fs::remove_file(&path).is_ok() {
-                break;
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                if is_safe_old_exe_cleanup_path(&path, exe_dir) {
+                    for _ in 0..10 {
+                        if !path.exists() || std::fs::remove_file(&path).is_ok() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(200));
+                    }
+                }
             }
-            std::thread::sleep(Duration::from_millis(200));
         }
     }
 
@@ -6828,6 +6845,32 @@ fn win_wait_for_previous_pid_if_requested() -> WinStartupHandoff {
     }
 
     result
+}
+
+#[cfg(any(windows, test))]
+fn is_safe_old_exe_cleanup_path(
+    candidate: &std::path::Path,
+    current_exe_dir: &std::path::Path,
+) -> bool {
+    let Some(file_name) = candidate.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if !file_name.to_ascii_lowercase().ends_with(".exe.old") {
+        return false;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(candidate) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return false;
+    }
+    let (Ok(canon_candidate), Ok(canon_exe_dir)) = (
+        std::fs::canonicalize(candidate),
+        std::fs::canonicalize(current_exe_dir),
+    ) else {
+        return false;
+    };
+    canon_candidate.parent() == Some(canon_exe_dir.as_path())
 }
 
 fn is_over_interactive_silhouette(rx: f64, ry: f64, layout: &str, peek_edge: &str) -> (bool, bool) {
@@ -9265,6 +9308,7 @@ pub fn run() {
                 paused_for_setup,
             );
             start_storage_watcher(handle.clone());
+            updater::set_auto_check_enabled(&handle, s.auto_check_update);
             #[cfg(windows)]
             win_start_single_instance_wake_listener(handle.clone());
             let _ = &mcp_for_setup;
@@ -10830,6 +10874,27 @@ mod side_menu_layout_tests {
             parsed.cleanup_old_exe.as_deref(),
             Some("C:\\Users\\test\\MoyuBox.exe.old")
         );
+    }
+
+    #[test]
+    fn cleanup_old_exe_path_guard_blocks_outside_dir_and_wrong_extension() {
+        let base = std::env::temp_dir().join(format!("moyubox-cleanup-test-{}", std::process::id()));
+        let other = base.join("other");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&other).unwrap();
+
+        let valid_old = base.join("MoyuBox.exe.old");
+        let wrong_ext = base.join("MoyuBox.exe");
+        let outside_old = other.join("MoyuBox.exe.old");
+        std::fs::write(&valid_old, b"old").unwrap();
+        std::fs::write(&wrong_ext, b"cur").unwrap();
+        std::fs::write(&outside_old, b"out").unwrap();
+
+        assert!(super::is_safe_old_exe_cleanup_path(&valid_old, &base));
+        assert!(!super::is_safe_old_exe_cleanup_path(&wrong_ext, &base));
+        assert!(!super::is_safe_old_exe_cleanup_path(&outside_old, &base));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(windows)]

@@ -1,5 +1,43 @@
 export type MoyuDeskPropId = 'piggy' | 'coffee';
 
+export const MOYU_COFFEE_CUP_STYLES = [
+  'classic',
+  'iced',
+  'matcha',
+  'catmug',
+  'thermos',
+] as const;
+export type MoyuCoffeeCupStyle = (typeof MOYU_COFFEE_CUP_STYLES)[number];
+
+export const MOYU_PIGGY_BANK_STYLES = [
+  'classic',
+  'sakura',
+  'maneki',
+  'gold',
+  'cyber',
+] as const;
+export type MoyuPiggyBankStyle = (typeof MOYU_PIGGY_BANK_STYLES)[number];
+
+export function normalizeCoffeeCupStyle(raw: unknown): MoyuCoffeeCupStyle {
+  if (typeof raw === 'string') {
+    const key = raw.trim().toLowerCase();
+    for (const s of MOYU_COFFEE_CUP_STYLES) {
+      if (s === key) return s;
+    }
+  }
+  return 'classic';
+}
+
+export function normalizePiggyBankStyle(raw: unknown): MoyuPiggyBankStyle {
+  if (typeof raw === 'string') {
+    const key = raw.trim().toLowerCase();
+    for (const s of MOYU_PIGGY_BANK_STYLES) {
+      if (s === key) return s;
+    }
+  }
+  return 'classic';
+}
+
 export interface MoyuPropClientRects {
   piggy: DOMRect | null;
   coffee: DOMRect | null;
@@ -29,6 +67,10 @@ export interface MoyuVisualOptions {
   coffeeCup?: boolean;
   /** Whether the desk coffee cup shows steaming hot latte art (defaults to `active`). */
   coffeeSteaming?: boolean;
+  /** Selectable visual style for the desk coffee cup prop. */
+  coffeeCupStyle?: MoyuCoffeeCupStyle;
+  /** Selectable visual style for the desk electronic piggy bank prop. */
+  piggyBankStyle?: MoyuPiggyBankStyle;
   /** Optional live state for the desk electronic piggy bank prop. */
   piggyBank?: MoyuPiggyDisplayState;
   /** Whether to temporarily override the collar tag with gold `"摸鱼中"` (defaults to `active`). */

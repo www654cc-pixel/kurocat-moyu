@@ -38,7 +38,13 @@ MoyuBox 是基于开源项目 [KuroCat](https://github.com/qianyiai/KuroCat) 的
 - License: MIT or Apache-2.0
 - Source: https://github.com/tauri-apps/tauri
 
-## 6. 官网字体
+## 6. ed25519-dalek
+
+- Copyright (c) 2017-2025 Isis Lovecruft, Henry de Valence & dalek-cryptography contributors
+- License: BSD-3-Clause
+- Source: https://github.com/dalek-cryptography/curve25519-dalek
+
+## 7. 官网字体
 
 - **Bricolage Grotesque** — Copyright 2022 The Bricolage Grotesque Project Authors — SIL Open Font License 1.1 — https://github.com/ateliertriay/bricolage
 - **JetBrains Mono** — Copyright 2020 The JetBrains Mono Project Authors — SIL Open Font License 1.1 — https://github.com/JetBrains/JetBrainsMono
@@ -46,10 +52,10 @@ MoyuBox 是基于开源项目 [KuroCat](https://github.com/qianyiai/KuroCat) 的
 
 完整 OFL 文本见 [`public/fonts/`](./public/fonts/) 下的 `OFL-*.txt`。
 
-## 7. 官网配图
+## 8. 官网配图
 
 官网使用的 3 张 `website_*.jpg` 配图由 AI 图像工具生成，仅用于产品展示。
 
-## 8. MIT 许可文本
+## 9. MIT 许可文本
 
 覆盖 KuroCat、BigFish/dsh-pet、three.js、Tauri 的 MIT 许可文本已收录在根目录 [`LICENSE`](./LICENSE)，官网部署为 `/LICENSE.txt`。

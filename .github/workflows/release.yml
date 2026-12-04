@@ -52,12 +52,14 @@ jobs:
         run: npx tsc --noEmit && npm run build
 
       - name: Run frontend unit tests
-        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Windows NSIS installer
+        env:
+          MOYUBOX_UPDATE_PUBLIC_KEY: ${{ vars.MOYUBOX_UPDATE_PUBLIC_KEY || secrets.MOYUBOX_UPDATE_PUBLIC_KEY }}
         run: npm run tauri -- build --bundles nsis
 
       - name: Prepare Windows installer and portable assets
@@ -85,6 +87,17 @@ jobs:
             -BinaryPath "src-tauri/target/release/MoyuBox.exe" `
             -OutputDirectory (Get-Location).Path
           Write-Host "Prepared portable update executable: MoyuBox-$ver-windows-x64.exe"
+
+      - name: Check Windows Authenticode signing configuration
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
+            Write-Warning "SIGNPATH_API_TOKEN is not configured; Windows binaries remain unsigned (SmartScreen prompt expected)."
+          } else {
+            Write-Host "SIGNPATH_API_TOKEN detected. Configure the SignPath submit-signing-request action once organization/project slugs are issued."
+          }
 
       - name: Upload Windows installer and update artifacts
         uses: actions/upload-artifact@v4
@@ -141,12 +154,14 @@ jobs:
         run: npx tsc --noEmit && npm run build
 
       - name: Run frontend unit tests
-        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat2d-math.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri Universal macOS .app
+        env:
+          MOYUBOX_UPDATE_PUBLIC_KEY: ${{ vars.MOYUBOX_UPDATE_PUBLIC_KEY || secrets.MOYUBOX_UPDATE_PUBLIC_KEY }}
         run: npm run tauri -- build --target universal-apple-darwin --bundles app
 
       - name: Sign, package and verify Universal macOS .dmg and .app.tar.gz
@@ -198,3 +213,89 @@ jobs:
           files: |
             MoyuBox-*-macos-universal.dmg
             MoyuBox-*-macos-universal.app.tar.gz
+
+  publish-update-manifest:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download Windows and macOS release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Generate and verify signed latest.json manifest
+        id: manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MOYUBOX_UPDATE_PUBLIC_KEY: ${{ vars.MOYUBOX_UPDATE_PUBLIC_KEY || secrets.MOYUBOX_UPDATE_PUBLIC_KEY }}
+          UPDATE_DOWNLOAD_BASE_URL: ${{ vars.UPDATE_DOWNLOAD_BASE_URL || 'https://moyu.wangchangyu.cn/downloads' }}
+        run: |
+          if [[ -z "${UPDATE_SIGNING_KEY}" ]]; then
+            echo "::warning::UPDATE_SIGNING_KEY secret is not configured; skipping signed latest.json generation."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TAG="${GITHUB_REF_NAME}"
+          NOTES="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | head -c 1000 || true)"
+          node scripts/update-manifest.mjs generate \
+            --version "$TAG" \
+            --artifacts-dir release-artifacts \
+            --base-url "$UPDATE_DOWNLOAD_BASE_URL" \
+            --notes "$NOTES" \
+            --out release-manifest/latest.json
+          if [[ -n "${MOYUBOX_UPDATE_PUBLIC_KEY}" ]]; then
+            node scripts/update-manifest.mjs verify \
+              --manifest release-manifest/latest.json \
+              --public-key "$MOYUBOX_UPDATE_PUBLIC_KEY"
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed manifest artifact
+        if: steps.manifest.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: moyubox-update-manifest
+          path: release-manifest/latest.json
+
+      - name: Publish installers and latest.json atomically to VPS
+        if: steps.manifest.outputs.ready == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          VPS_WEB_ROOT: ${{ vars.VPS_WEB_ROOT || '/var/www/moyu' }}
+        run: |
+          if [[ -z "${VPS_HOST}" || -z "${VPS_USER}" || -z "${VPS_SSH_KEY}" ]]; then
+            echo "::warning::VPS_HOST/VPS_USER/VPS_SSH_KEY secrets are not configured; skipping VPS upload. Download the moyubox-update-manifest artifact to deploy manually."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${VPS_PORT}" "${VPS_HOST}" >> ~/.ssh/known_hosts 2>/dev/null
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT} -o StrictHostKeyChecking=yes"
+
+          # Ensure target directories exist
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "mkdir -p '${VPS_WEB_ROOT}/downloads' '${VPS_WEB_ROOT}/updates'"
+
+          # Upload installers first so clients never see a manifest pointing to missing files
+          find release-artifacts -maxdepth 2 -type f \( -name 'MoyuBox-*-x64-setup.exe' -o -name 'MoyuBox-*-windows-x64.exe' -o -name 'MoyuBox-*-macos-universal.app.tar.gz' -o -name 'MoyuBox-*-macos-universal.dmg' \) -print0 | \
+            xargs -0 -r -I{} rsync -avz --partial --temp-dir=.tmp -e "ssh ${SSH_OPTS}" "{}" "${VPS_USER}@${VPS_HOST}:${VPS_WEB_ROOT}/downloads/"
+
+          # Atomically swap latest.json only after all binaries are in place
+          scp -i ~/.ssh/id_deploy -P "${VPS_PORT}" -o StrictHostKeyChecking=yes \
+            release-manifest/latest.json "${VPS_USER}@${VPS_HOST}:${VPS_WEB_ROOT}/updates/latest.json.tmp"
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" \
+            "mv -f '${VPS_WEB_ROOT}/updates/latest.json.tmp' '${VPS_WEB_ROOT}/updates/latest.json'"
+          rm -f ~/.ssh/id_deploy
+

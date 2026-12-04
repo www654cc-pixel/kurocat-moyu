@@ -192,7 +192,10 @@
     "offline_edition": "Offline v{ver}",
     "series_badge": "SERIES 01",
     "guide_title": "Blind-Box Unboxing Guide",
-    "guide_reopen_btn": "Playbook"
+    "guide_reopen_btn": "Playbook",
+    "toggle_auto_check_update": "Auto-check updates",
+    "auto_check_update_desc": "Off & offline by default; checks the official site periodically with zero telemetry",
+    "update_retry": "Retry"
   },
   "privacy": {
     "keys_hidden": "🔒 Password entry · keys hidden",
@@ -227,7 +230,10 @@
     "treat_hint_track": "Hold click at mouth to squeeze · Right-click/Esc to stop",
     "treat_hint_licking": "Licking happily {pct}% 😋",
     "treat_hint_impatient": "💢 Squeeze it! Hold left click",
-    "treat_hint_afterglow": "✨ All gone! So happy 💛"
+    "treat_hint_afterglow": "✨ All gone! So happy 💛",
+    "downloading": "Downloading v{ver}...",
+    "downloading_short": "Downloading...",
+    "update_failed": "Update failed"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "Desk Electronic Piggy Bank",
     "label_prop_mask": "Velvet Sleep Mask Prop",
     "label_prop_coffee": "Desk Coffee Cup (Click to Slack)",
+    "label_piggy_style": "Piggy Bank Style",
+    "piggy_style_classic": "Cream Piggy",
+    "piggy_style_sakura": "Sakura Pink",
+    "piggy_style_maneki": "Lucky Cat",
+    "piggy_style_gold": "24K Gold",
+    "piggy_style_cyber": "Cyber Vault",
+    "label_coffee_style": "Coffee Cup Style",
+    "coffee_style_classic": "Cream Mug",
+    "coffee_style_iced": "Iced Coffee",
+    "coffee_style_matcha": "Matcha Bowl",
+    "coffee_style_catmug": "Cat-Ear Mug",
+    "coffee_style_thermos": "Geek Tumbler",
     "label_prop_collar": "Gold Collar Tag Sync",
     "label_tray_fish": "Fish Tray Icon While Slacking",
     "label_sfx": "Mode Switch Chime",

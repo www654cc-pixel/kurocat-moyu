@@ -8,6 +8,10 @@ import type {
   MoyuSettings,
   MoyuSnapshot,
 } from './moyuTypes';
+import {
+  normalizeCoffeeCupStyle,
+  normalizePiggyBankStyle,
+} from './moyuVisualTypes';
 
 export interface WebAppSettings {
   x: number | null;
@@ -58,6 +62,7 @@ export interface WebAppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  autoCheckUpdate?: boolean;
 }
 
 export interface MoyuRateSnapshot {
@@ -104,6 +109,8 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   sfxEnabled: true,
   sfxMilestoneEnabled: true,
   hudVisible: true,
+  coffeeCupStyle: 'classic',
+  piggyBankStyle: 'classic',
 };
 
 export const WEB_DEMO_MOYU_SETTINGS: MoyuSettings = {
@@ -161,6 +168,7 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     treatFlavor: 'tuna',
     treatFedCount: 0,
     onboardingSeen: false,
+    autoCheckUpdate: false,
   };
 }
 
@@ -235,6 +243,8 @@ export function normalizeMoyuSettings(
     sfxEnabled: Boolean(s.sfxEnabled),
     sfxMilestoneEnabled: Boolean(s.sfxMilestoneEnabled),
     hudVisible: Boolean(s.hudVisible),
+    coffeeCupStyle: normalizeCoffeeCupStyle(s.coffeeCupStyle),
+    piggyBankStyle: normalizePiggyBankStyle(s.piggyBankStyle),
   };
 }
 

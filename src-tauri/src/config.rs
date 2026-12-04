@@ -667,6 +667,8 @@ pub struct AppSettings {
     pub treat_fed_count: u32,
     #[serde(default)]
     pub onboarding_seen: bool,
+    #[serde(default)]
+    pub auto_check_update: bool,
 }
 
 impl Default for AppSettings {
@@ -726,6 +728,7 @@ impl Default for AppSettings {
             treat_flavor: default_treat_flavor(),
             treat_fed_count: 0,
             onboarding_seen: false,
+            auto_check_update: false,
         }
     }
 }
@@ -1478,5 +1481,20 @@ mod tests {
         seen_json["onboardingSeen"] = serde_json::Value::Bool(true);
         let parsed_seen: AppSettings = serde_json::from_value(seen_json).unwrap();
         assert!(parsed_seen.onboarding_seen);
+    }
+
+    #[test]
+    fn auto_check_update_defaults_false_and_round_trips() {
+        assert!(!AppSettings::default().auto_check_update);
+
+        let mut legacy_json = serde_json::to_value(AppSettings::default()).unwrap();
+        legacy_json.as_object_mut().unwrap().remove("autoCheckUpdate");
+        let parsed_legacy: AppSettings = serde_json::from_value(legacy_json).unwrap();
+        assert!(!parsed_legacy.auto_check_update);
+
+        let mut enabled_json = serde_json::to_value(AppSettings::default()).unwrap();
+        enabled_json["autoCheckUpdate"] = serde_json::Value::Bool(true);
+        let parsed_enabled: AppSettings = serde_json::from_value(enabled_json).unwrap();
+        assert!(parsed_enabled.auto_check_update);
     }
 }

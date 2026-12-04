@@ -192,7 +192,10 @@
     "offline_edition": "오프라인 v{ver}",
     "series_badge": "SERIES 01",
     "guide_title": "블라인드 박스 언박싱 가이드",
-    "guide_reopen_btn": "플레이 북"
+    "guide_reopen_btn": "플레이 북",
+    "toggle_auto_check_update": "자동 업데이트 확인",
+    "auto_check_update_desc": "기본값 꺼짐(오프라인); 켜면 공식 사이트에서 새 버전만 주기적으로 확인합니다",
+    "update_retry": "다시 시도"
   },
   "privacy": {
     "keys_hidden": "🔒 비밀번호 입력 중 · 키 숨김",
@@ -227,7 +230,10 @@
     "treat_hint_track": "입 가까이서 좌클릭 유지 · 우클릭/Esc 종료",
     "treat_hint_licking": "할짝할짝 {pct}% 😋",
     "treat_hint_impatient": "💢 빨리 짜줘요! 좌클릭 유지",
-    "treat_hint_afterglow": "✨ 다 먹었어요! 대만족 💛"
+    "treat_hint_afterglow": "✨ 다 먹었어요! 대만족 💛",
+    "downloading": "v{ver} 다운로드 중...",
+    "downloading_short": "다운로드 중...",
+    "update_failed": "업데이트 실패"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "전자 저금통 (오늘 수익 표시)",
     "label_prop_mask": "벨벳 수면안대 소품",
     "label_prop_coffee": "데스크 커피잔 (클릭해 전환)",
+    "label_piggy_style": "저금통 스타일",
+    "piggy_style_classic": "크림 돼지",
+    "piggy_style_sakura": "벚꽃 핑크",
+    "piggy_style_maneki": "복고양이",
+    "piggy_style_gold": "순금 돼지",
+    "piggy_style_cyber": "사이버 금고",
+    "label_coffee_style": "커피잔 스타일",
+    "coffee_style_classic": "크림 머그",
+    "coffee_style_iced": "아이스 커피",
+    "coffee_style_matcha": "말차 다완",
+    "coffee_style_catmug": "고양이귀 머그",
+    "coffee_style_thermos": "보온 텀블러",
     "label_prop_collar": "골드 목걸이 태그 동기화",
     "label_tray_fish": "휴식 중 트레이 물고기 아이콘",
     "label_sfx": "모드 전환 효과음",

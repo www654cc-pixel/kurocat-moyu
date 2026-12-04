@@ -246,6 +246,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       sleepMask: fishing && snap.settings.propSleepMask,
       coffeeCup: showCoffee,
       coffeeSteaming: fishing,
+      coffeeCupStyle: snap.settings.coffeeCupStyle,
+      piggyBankStyle: snap.settings.piggyBankStyle,
       piggyBank: buildPiggyDisplayState(snap, showPiggy),
       collarTagOverride: fishing && snap.settings.propCollarTagSync,
       collarText: t('moyu.collar_tag_text'),

@@ -192,7 +192,10 @@
     "offline_edition": "オフライン v{ver}",
     "series_badge": "SERIES 01",
     "guide_title": "ブラインドボックス開封ガイド",
-    "guide_reopen_btn": "遊び方図鑑"
+    "guide_reopen_btn": "遊び方図鑑",
+    "toggle_auto_check_update": "アップデートを自動確認",
+    "auto_check_update_desc": "既定でオフ（オフライン）；オン時は公式サイトから新版の有無のみ定期確認します",
+    "update_retry": "再試行"
   },
   "privacy": {
     "keys_hidden": "🔒 パスワード入力中 · キー非表示",
@@ -227,7 +230,10 @@
     "treat_hint_track": "口元で左長押しで押し出す・右クリック/Escで終了",
     "treat_hint_licking": "ぺろぺろ中 {pct}% 😋",
     "treat_hint_impatient": "💢 はやく出して！左長押し",
-    "treat_hint_afterglow": "✨ 完食！大満足 💛"
+    "treat_hint_afterglow": "✨ 完食！大満足 💛",
+    "downloading": "v{ver} をダウンロード中...",
+    "downloading_short": "ダウンロード中...",
+    "update_failed": "更新に失敗しました"
   },
   "tray": {
     "tooltip": "MoyuBox",
@@ -349,6 +355,18 @@
     "label_hud_visible": "電子貯金箱（本日の金額表示）",
     "label_prop_mask": "ベルベットアイマスク",
     "label_prop_coffee": "デスクのコーヒーカップ（クリックで切替）",
+    "label_piggy_style": "貯金箱スタイル",
+    "piggy_style_classic": "クリーム豚",
+    "piggy_style_sakura": "桜ピンク豚",
+    "piggy_style_maneki": "招き猫",
+    "piggy_style_gold": "純金ゴージャス",
+    "piggy_style_cyber": "サイバー金庫",
+    "label_coffee_style": "カップスタイル",
+    "coffee_style_classic": "クリームマグ",
+    "coffee_style_iced": "アイスコーヒー",
+    "coffee_style_matcha": "抹茶湯呑",
+    "coffee_style_catmug": "猫耳マグ",
+    "coffee_style_thermos": "断熱タンブラー",
     "label_prop_collar": "ゴールド首輪タグ同期",
     "label_tray_fish": "サボり中トレイお魚アイコン",
     "label_sfx": "モード切替サウンド",

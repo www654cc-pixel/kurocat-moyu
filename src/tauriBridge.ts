@@ -386,14 +386,42 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
         currentVersion: '1.2.1',
         latestVersion: '1.2.1',
         hasUpdate: false,
-        releaseUrl: 'https://github.com/www654cc-pixel/kurocat-moyu/releases/latest',
+        releaseUrl: 'https://moyu.wangchangyu.cn/',
         assetName: null,
         downloadUrl: null,
         assetSha256: null,
         assetSize: null,
         installKind: 'none',
         notesSummary: '',
+        pubDate: null,
+        source: 'self-hosted',
+        manifestVerified: false,
       } as unknown as T;
+
+    case 'install_update':
+      return Promise.reject(new Error('Web preview does not support binary self-update'));
+
+    case 'open_release_page': {
+      const rawUrl = typeof args?.url === 'string' ? args.url.trim() : '';
+      try {
+        const parsed = new URL(rawUrl);
+        if (
+          parsed.protocol === 'https:' &&
+          (parsed.hostname === 'moyu.wangchangyu.cn' ||
+            (parsed.hostname === 'github.com' &&
+              parsed.pathname.startsWith('/www654cc-pixel/kurocat-moyu/releases')))
+        ) {
+          const a = document.createElement('a');
+          a.href = parsed.toString();
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.click();
+        }
+      } catch {
+        // Ignore malformed URLs
+      }
+      return undefined as unknown as T;
+    }
 
     case 'get_pet_runtime_status':
       return {

@@ -478,6 +478,109 @@ button {
   border-top: 1px solid var(--border);
 }
 
+.stage-props-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.stage-prop-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stage-prop-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  min-width: 40px;
+}
+
+.stage-prop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stage-prop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.stage-prop-chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.stage-prop-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.stage-prop-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  flex-shrink: 0;
+}
+
+.stage-prop-chip.active .stage-prop-dot {
+  border-color: rgba(13, 14, 18, 0.45);
+}
+
+.stage-prop-dot.coffee-classic {
+  background: linear-gradient(135deg, #fffcf7 0%, #c5925d 100%);
+}
+.stage-prop-dot.coffee-iced {
+  background: linear-gradient(135deg, #d8b48c 0%, #4ec9a6 100%);
+}
+.stage-prop-dot.coffee-matcha {
+  background: linear-gradient(135deg, #d4e4d2 0%, #5ea646 100%);
+}
+.stage-prop-dot.coffee-catmug {
+  background: linear-gradient(135deg, #ffe6ef 0%, #f1a4c0 100%);
+}
+.stage-prop-dot.coffee-thermos {
+  background: linear-gradient(135deg, #347478 0%, #14363a 100%);
+}
+
+.stage-prop-dot.piggy-classic {
+  background: linear-gradient(135deg, #fffcf7 0%, #e5dac8 100%);
+}
+.stage-prop-dot.piggy-sakura {
+  background: linear-gradient(135deg, #ffe2ec 0%, #ef9cb8 100%);
+}
+.stage-prop-dot.piggy-maneki {
+  background: linear-gradient(135deg, #ffffff 0%, #e0463c 100%);
+}
+.stage-prop-dot.piggy-gold {
+  background: linear-gradient(135deg, #fff2a8 0%, #cf951c 100%);
+}
+.stage-prop-dot.piggy-cyber {
+  background: linear-gradient(135deg, #273142 0%, #5df2d6 100%);
+}
+
 .segmented-control {
   display: inline-flex;
   align-items: center;
