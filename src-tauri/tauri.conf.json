@@ -37,6 +37,7 @@
     "active": true,
     "targets": "all",
     "publisher": "Wang Changyu",
+    "licenseFile": "../LICENSE",
     "shortDescription": "Designer-toy blind-box desktop cat & paid-slacking companion",
     "icon": [
       "icons/32x32.png",
