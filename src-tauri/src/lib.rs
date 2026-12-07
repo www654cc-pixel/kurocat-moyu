@@ -3069,6 +3069,21 @@ static WIN_NATIVE_DRAG_ACTIVE: AtomicBool = AtomicBool::new(false);
 static WIN_FALLBACK_FINALIZED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(windows)]
+pub(crate) fn is_win_native_drag_active() -> bool {
+    WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire)
+}
+
+#[cfg(windows)]
+pub(crate) fn start_win7_native_drag(app: AppHandle) {
+    if WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = run_windows_native_drag(app, None);
+    });
+}
+
+#[cfg(windows)]
 struct WinDragGuard {
     dragging: Arc<AtomicBool>,
     app: Option<AppHandle>,
