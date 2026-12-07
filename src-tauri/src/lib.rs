@@ -1728,7 +1728,6 @@ fn should_cancel_handover_stage_on_settings_change(
     next_ignoring_breed.cat_breed = prev.cat_breed.clone();
     if *prev == next_ignoring_breed
         && next.lao_wu_handover
-        && next.render_mode != "2d"
         && next.cat_breed != "dafeiyu"
         && prev.cat_breed != "dafeiyu"
     {
@@ -1768,7 +1767,6 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
         patch.tail_key_mode = normalize_tail_key_mode(&patch.tail_key_mode);
         patch.tail_key_ids = normalize_tail_key_ids(&patch.tail_key_ids);
-        patch.render_mode = config::normalize_render_mode(&patch.render_mode);
         patch.collar_color = config::normalize_collar_color(&patch.collar_color);
         patch.cat_name_tags = config::normalize_cat_name_tags(patch.cat_name_tags);
         patch.headphone_mode = config::normalize_headphone_mode(&patch.headphone_mode);
@@ -7600,7 +7598,7 @@ fn start_hit_test_loop(
                             "98" => "98",
                             _ => "65",
                         };
-                        let use_2d = s.render_mode == "2d" || s.cat_breed == "dafeiyu";
+                        let use_2d = s.cat_breed == "dafeiyu";
                         (
                             s.click_through_locked,
                             layout,
@@ -7766,7 +7764,7 @@ fn start_hit_test_loop(
                     "98" => "98",
                     _ => "65",
                 };
-                let use_2d = is_win7_ulw || s.render_mode == "2d" || s.cat_breed == "dafeiyu";
+                let use_2d = is_win7_ulw || s.cat_breed == "dafeiyu";
                 (
                     s.click_through_locked,
                     s.always_on_top,
@@ -10737,7 +10735,6 @@ mod side_menu_layout_tests {
     fn should_cancel_handover_stage_preserves_pure_cast_breed_switch() {
         let mut base = crate::config::AppSettings::default();
         base.cat_breed = "black".to_string();
-        base.render_mode = "3d".to_string();
         base.lao_wu_handover = true;
 
         // Identical settings never cancel an active handover stage.
@@ -10754,14 +10751,10 @@ mod side_menu_layout_tests {
         assert!(super::should_cancel_handover_stage_on_settings_change(&base, &to_dafeiyu));
         assert!(super::should_cancel_handover_stage_on_settings_change(&to_dafeiyu, &base));
 
-        // Changing scale, layout, render_mode, or disabling lao_wu_handover MUST cancel the stage.
+        // Changing scale, layout, or disabling lao_wu_handover MUST cancel the stage.
         let mut scaled = pure_switch.clone();
         scaled.scale = 1.25;
         assert!(super::should_cancel_handover_stage_on_settings_change(&base, &scaled));
-
-        let mut mode_2d = pure_switch.clone();
-        mode_2d.render_mode = "2d".to_string();
-        assert!(super::should_cancel_handover_stage_on_settings_change(&base, &mode_2d));
 
         let mut handover_off = pure_switch.clone();
         handover_off.lao_wu_handover = false;

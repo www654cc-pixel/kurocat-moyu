@@ -322,16 +322,6 @@ pub fn normalize_live_chroma_color(raw: &str) -> String {
     }
 }
 
-pub fn default_render_mode() -> String {
-    "3d".to_string()
-}
-
-pub fn normalize_render_mode(raw: &str) -> String {
-    // The 2D renderer was removed; always normalize to 3d (legacy "2d" settings included).
-    let _ = raw;
-    "3d".to_string()
-}
-
 pub fn default_collar_color() -> String {
     "none".to_string()
 }
@@ -676,8 +666,6 @@ pub struct AppSettings {
     pub live_chroma_color: String,
     #[serde(default)]
     pub live_hide_pet: bool,
-    #[serde(default = "default_render_mode")]
-    pub render_mode: String,
     #[serde(default = "default_collar_color")]
     pub collar_color: String,
     #[serde(default)]
@@ -752,7 +740,6 @@ impl Default for AppSettings {
             live_capture_enabled: false,
             live_chroma_color: default_live_chroma_color(),
             live_hide_pet: false,
-            render_mode: default_render_mode(),
             collar_color: default_collar_color(),
             cat_name_tags: BTreeMap::new(),
             headphone_mode: default_headphone_mode(),
@@ -819,7 +806,6 @@ pub fn load_settings() -> AppSettings {
             parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
-            parsed.render_mode = normalize_render_mode(&parsed.render_mode);
             parsed.live_chroma_color = normalize_live_chroma_color(&parsed.live_chroma_color);
             parsed.collar_color = normalize_collar_color(&parsed.collar_color);
             parsed.cat_name_tags = normalize_cat_name_tags(parsed.cat_name_tags);

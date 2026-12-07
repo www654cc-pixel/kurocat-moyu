@@ -96,7 +96,6 @@ interface AppSettings {
   liveCaptureEnabled?: boolean;
   liveChromaColor?: 'blue' | 'green' | 'magenta';
   liveHidePet?: boolean;
-  renderMode?: '2d' | '3d';
   collarColor?: 'none' | 'red' | 'blue' | 'pink' | 'green';
   catNameTags?: CatNameTagMap;
   headphoneMode?: 'auto' | 'on' | 'off';
@@ -249,7 +248,6 @@ let settings: AppSettings = {
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
-  renderMode: '3d',
   collarColor: 'none',
   catNameTags: {},
   headphoneMode: 'off',
@@ -1833,12 +1831,12 @@ function syncUI(): void {
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   const seq = ++settingsPatchSeq;
-  settings = { ...settings, ...patch, renderMode: '3d' };
+  settings = { ...settings, ...patch };
   syncUI();
   try {
     const updated = await invoke<AppSettings>('update_settings', { patch: settings });
     if (seq !== settingsPatchSeq) return;
-    settings = { ...updated, renderMode: '3d' };
+    settings = { ...updated };
     syncUI();
   } catch (err) {
     console.error('Failed to update settings:', err);
@@ -1857,7 +1855,7 @@ async function applyAutostartMode(nextAutostart: boolean, nextAdmin: boolean): P
       autostart: nextAutostart,
       autostartAdmin: nextAutostart && nextAdmin,
     });
-    settings = { ...settings, ...updated, renderMode: '3d' };
+    settings = { ...settings, ...updated };
     syncUI();
   } catch (err) {
     // UAC cancelled or OS denied: refresh UI from honest backend state
@@ -2627,7 +2625,7 @@ async function bootstrap(): Promise<void> {
         displays: [],
       })),
     ]);
-    settings = { ...loadedSettings, renderMode: '3d' };
+    settings = { ...loadedSettings };
     adminStatus = loadedAdmin;
     petRuntimeStatus = loadedRuntime;
     displaySelectorState = loadedDisplays;
@@ -3323,7 +3321,7 @@ async function bootstrap(): Promise<void> {
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevWinDisplayId = settings.windowsDisplayId ?? null;
     const prevMacDisplayId = settings.displayId ?? null;
-    settings = { ...ev.payload, renderMode: '3d' };
+    settings = { ...ev.payload };
     const nextWinDisplayId = settings.windowsDisplayId ?? null;
     const nextMacDisplayId = settings.displayId ?? null;
     syncUI();
@@ -3427,7 +3425,7 @@ async function bootstrap(): Promise<void> {
         invoke<MoyuSnapshot>('get_moyu_state').catch(() => moyuSnap),
         invoke<FishingSnapshot | null>('get_fishing_state').catch(() => null),
       ]);
-      settings = { ...latestSettings, renderMode: '3d' };
+      settings = { ...latestSettings };
       petRuntimeStatus = latestRuntime;
       displaySelectorState = latestDisplays;
       if (latestMoyu) moyuSnap = latestMoyu;

@@ -2004,7 +2004,6 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'black', 'ragdoll', 'dafeiyu', or custom ID)." },
                     "laoWuHandover": { "type": "boolean", "default": true, "description": "Play the Lao Wu handover animation when switching between built-in 3D cats (default: true)." },
-                    "renderMode": { "type": "string", "enum": ["2d", "3d"], "description": "Visual engine mode: '2d' or '3d'." },
                     "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional collar color (works with both classic bell and fish name tag)." },
                     "nameTagText": { "type": "string", "maxLength": 8, "description": "Custom cat name engraved on the active cat's little fish collar tag (bound per cat; empty string hides the fish tag for this cat)." },
                     "nameTagMaterial": { "type": "string", "enum": ["silver", "gold", "rose", "cobalt", "obsidian", "cream", "crimson"], "description": "Craft finish for the active cat's little fish collar name tag (default: silver)." },
@@ -2280,9 +2279,6 @@ fn execute_tool(
             }
             if let Some(opacity) = args.get("opacity").and_then(|v| v.as_f64()) {
                 s.opacity = crate::config::normalize_opacity(opacity);
-            }
-            if let Some(rm) = args.get("renderMode").and_then(|v| v.as_str()) {
-                s.render_mode = crate::config::normalize_render_mode(rm);
             }
             if let Some(cc) = args.get("collarColor").and_then(|v| v.as_str()) {
                 s.collar_color = crate::config::normalize_collar_color(cc);

@@ -75,7 +75,6 @@ import {
   t,
 } from './i18n';
 
-type DesktopRenderMode = '2d' | '3d';
 type HeadphoneMode = 'auto' | 'on' | 'off';
 
 interface AppSettings {
@@ -114,7 +113,6 @@ interface AppSettings {
   liveCaptureEnabled?: boolean;
   liveChromaColor?: 'blue' | 'green' | 'magenta';
   liveHidePet?: boolean;
-  renderMode?: DesktopRenderMode;
   collarColor?: CollarColorId;
   catNameTags?: CatNameTagMap;
   headphoneMode?: HeadphoneMode;
@@ -245,7 +243,6 @@ let settings: AppSettings = {
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
-  renderMode: '3d',
   collarColor: 'none',
   catNameTags: {},
   headphoneMode: 'off',
@@ -475,14 +472,12 @@ function cleanupTreatModeDesktop(stopEngines: boolean): void {
   syncWin7OverlayFn?.(false);
 }
 
-function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): void {
-  if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
+function handleTreatEngineUpdate(st: TreatStatusSnapshot): void {
+  if (st.fedCount > lastTreatFedCount3d) {
     lastTreatFedCount3d = st.fedCount;
     void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
     onDesktopTreatFinished(st.flavor);
   }
-
-  if (source !== '3d') return;
 
   treatActiveFlavor = st.flavor;
   if (!st.active) {
@@ -1677,7 +1672,7 @@ function activateRenderEngine(): void {
           void invoke('trim_idle_memory').catch(() => {});
         };
         engine3d.onInteractionSync = syncPetInteractionToLive;
-        engine3d.onTreatUpdate = (st) => handleTreatEngineUpdate('3d', st);
+        engine3d.onTreatUpdate = (st) => handleTreatEngineUpdate(st);
         engine3d.setKnittingState(knittingPersisted);
         engine3d.onKnittingChange = (snap, reason) => {
           knittingPersisted = {
@@ -1929,10 +1924,6 @@ function syncMenuUI(): void {
     }
     renderBreedPills();
 
-    const renderMode: DesktopRenderMode = settings.renderMode === '2d' ? '2d' : '3d';
-    menuEl.querySelectorAll<HTMLButtonElement>('[data-rendermode]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.rendermode === renderMode);
-    });
     menuEl.querySelectorAll<HTMLButtonElement>('[data-collar]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.collar === collarColor);
     });
@@ -1948,10 +1939,6 @@ function syncMenuUI(): void {
     const legacyTreatBtnEl = document.getElementById('btn-legacy-feed-treat');
     if (legacyTreatBtnEl) {
       legacyTreatBtnEl.classList.toggle('hidden', isDafeiyu);
-    }
-    const renderModeRowEl = document.getElementById('render-mode-row');
-    if (renderModeRowEl) {
-      renderModeRowEl.classList.toggle('hidden', isDafeiyu);
     }
     const collarRowEl = document.getElementById('collar-row');
     if (collarRowEl) {
@@ -2276,9 +2263,6 @@ async function confirmTailPicker(): Promise<void> {
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
-  if (patch.renderMode === '3d') {
-    webgl3dUnavailable = false;
-  }
   const seq = ++settingsPatchSeq;
   settings = { ...settings, ...patch };
   syncMenuUI();
@@ -2860,11 +2844,7 @@ async function bootstrap(): Promise<void> {
 
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevLock = lastKnownLockState;
-    const prevRenderMode = settings.renderMode;
     settings = ev.payload;
-    if (prevRenderMode === '2d' && settings.renderMode !== '2d') {
-      webgl3dUnavailable = false;
-    }
     lastKnownLockState = settings.clickThroughLocked;
     syncMenuUI();
     if (prevLock !== null && prevLock !== settings.clickThroughLocked) {
@@ -4292,7 +4272,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl?.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
+      '[data-action], [data-scale], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
     );
     if (!target) return;
 
@@ -4329,12 +4309,6 @@ async function bootstrap(): Promise<void> {
     const eyeGazeAttr = target.dataset.eyegazemode;
     if (eyeGazeAttr === 'screen' || eyeGazeAttr === 'window') {
       void applySettingsPatch({ eyeGazeMode: eyeGazeAttr });
-      return;
-    }
-
-    const renderModeAttr = target.dataset.rendermode;
-    if (renderModeAttr === '2d' || renderModeAttr === '3d') {
-      void applySettingsPatch({ renderMode: renderModeAttr });
       return;
     }
 

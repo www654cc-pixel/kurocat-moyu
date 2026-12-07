@@ -52,7 +52,6 @@ export interface WebAppSettings {
   liveCaptureEnabled?: boolean;
   liveChromaColor?: 'blue' | 'green' | 'magenta';
   liveHidePet?: boolean;
-  renderMode?: '2d' | '3d';
   collarColor?: 'none' | 'red' | 'blue' | 'pink' | 'green';
   catNameTags?: CatNameTagMap;
   headphoneMode?: 'auto' | 'on' | 'off';
@@ -161,7 +160,6 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     liveCaptureEnabled: false,
     liveChromaColor: 'blue',
     liveHidePet: false,
-    renderMode: '3d',
     collarColor: 'none',
     catNameTags: {},
     headphoneMode: 'off',
@@ -182,11 +180,10 @@ export function mergeWebSettings(
   current: WebAppSettings,
   patch: Partial<WebAppSettings> | null | undefined,
 ): WebAppSettings {
-  if (!patch || typeof patch !== 'object') return { ...current, renderMode: '3d' };
+  if (!patch || typeof patch !== 'object') return { ...current };
   const merged: WebAppSettings = {
     ...current,
     ...patch,
-    renderMode: '3d',
   };
   merged.scale =
     typeof merged.scale === 'number' && Number.isFinite(merged.scale)

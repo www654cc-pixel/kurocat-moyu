@@ -39,7 +39,6 @@ import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
 
-type ObsRenderMode = '3d';
 type ObsHeadphoneMode = 'auto' | 'on' | 'off';
 type LiveChromaColor = 'blue' | 'green' | 'magenta';
 
@@ -68,7 +67,6 @@ interface ObsAppSettings {
   keyboardOrientation?: KeyboardOrientation;
   tailKeyMode?: TailKeyMode;
   tailKeyIds?: string[];
-  renderMode?: ObsRenderMode;
   collarColor?: CollarColorId;
   catNameTags?: CatNameTagMap;
   headphoneMode?: ObsHeadphoneMode;
@@ -282,7 +280,6 @@ let currentSettings: ObsAppSettings = {
   keyboardOrientation: 'cat',
   tailKeyMode: 'smart',
   tailKeyIds: [...DEFAULT_TAIL_KEY_IDS],
-  renderMode: '3d',
   collarColor: 'none',
   catNameTags: {},
   headphoneMode: 'off',
@@ -340,7 +337,7 @@ async function persistLiveChromaColor(nextColor: LiveChromaColor): Promise<void>
     if (seq !== settingsPatchSeq) return;
     if (updated && typeof updated === 'object') {
       fullSettings = { ...updated };
-      currentSettings = { ...currentSettings, ...updated, renderMode: '3d' };
+      currentSettings = { ...currentSettings, ...updated };
       const persistedColor = parseChromaColor(updated.liveChromaColor);
       if (persistedColor) {
         activeChromaColor = persistedColor;
@@ -670,7 +667,7 @@ async function connectTauriLive(): Promise<void> {
 
     if (loadedSettings && typeof loadedSettings === 'object') {
       fullSettings = { ...loadedSettings };
-      currentSettings = { ...currentSettings, ...loadedSettings, renderMode: '3d' };
+      currentSettings = { ...currentSettings, ...loadedSettings };
       if (settingsPatchSeq === 0 && !overrideBg) {
         const savedColor = parseChromaColor(loadedSettings.liveChromaColor);
         if (savedColor) {
@@ -695,7 +692,7 @@ async function connectTauriLive(): Promise<void> {
       listen<ObsAppSettings & Record<string, unknown>>('kuro-settings', (ev) => {
         if (!ev.payload || typeof ev.payload !== 'object') return;
         fullSettings = { ...ev.payload };
-        currentSettings = { ...currentSettings, ...ev.payload, renderMode: '3d' };
+        currentSettings = { ...currentSettings, ...ev.payload };
         if (!overrideBg) {
           const nextColor = parseChromaColor(ev.payload.liveChromaColor);
           if (nextColor) {
@@ -812,7 +809,7 @@ function connectStream(): void {
         resolvedObsLocale = snap.resolvedLocale.trim();
       }
       if (snap.settings) {
-        currentSettings = { ...currentSettings, ...snap.settings, renderMode: '3d' };
+        currentSettings = { ...currentSettings, ...snap.settings };
         if (isLiveMode && !hasLocalChromaOverride) {
           const savedColor = parseChromaColor(snap.settings.liveChromaColor);
           if (savedColor) activeChromaColor = savedColor;
@@ -841,7 +838,7 @@ function connectStream(): void {
   es.addEventListener('settings', (ev) => {
     try {
       const next = JSON.parse((ev as MessageEvent).data) as ObsAppSettings;
-      currentSettings = { ...currentSettings, ...next, renderMode: '3d' };
+      currentSettings = { ...currentSettings, ...next };
       if (isLiveMode && !hasLocalChromaOverride) {
         const savedColor = parseChromaColor(next.liveChromaColor);
         if (savedColor) activeChromaColor = savedColor;

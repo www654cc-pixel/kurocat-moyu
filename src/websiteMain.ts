@@ -94,7 +94,6 @@ async function syncShowcaseToPet(patch: Record<string, unknown>): Promise<void> 
 function getCurrentShowcasePatch(): Record<string, unknown> {
   return {
     catBreed: activeCatId,
-    renderMode: '3d',
     collarColor: collarOn ? 'red' : 'none',
     scale: 0.92,
     language: 'zh-CN',
