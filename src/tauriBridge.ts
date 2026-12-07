@@ -41,6 +41,8 @@ let moyuDays: Record<string, MoyuDayRecord> = loadMoyuDays();
 let moyuMode: MoyuMode = loadMoyuMode();
 let moyuBossConcealed = false;
 let moyuTickerStarted = false;
+let webFishingActive = false;
+let webFishingSnapshot: unknown = null;
 let petVisible = true;
 let pauseGuardActive = false;
 
@@ -695,6 +697,29 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'set_agent_bubble_headroom':
       return { top: 0, left: 0, right: 0 } as unknown as T;
+
+    case 'set_fishing_active':
+      webFishingActive = Boolean(args?.active);
+      return undefined as unknown as T;
+
+    case 'sync_fishing_state':
+      if (args?.snapshot !== undefined) {
+        webFishingSnapshot = args.snapshot;
+        emitWebEvent('kuro-fishing-state', args.snapshot);
+      }
+      return undefined as unknown as T;
+
+    case 'get_fishing_state':
+      return webFishingSnapshot as unknown as T;
+
+    case 'fishing_command_from_menu':
+      if (args?.cmd !== undefined) {
+        const cmd = args.cmd as { action?: string } | null;
+        if (cmd?.action === 'start') webFishingActive = true;
+        else if (cmd?.action === 'stop') webFishingActive = false;
+        emitWebEvent('kuro-fishing-cmd', args.cmd);
+      }
+      return undefined as unknown as T;
 
     default:
       return undefined as unknown as T;

@@ -10,5 +10,6 @@ await Promise.all([
   vite.ssrLoadModule('/src/moyuSkits.test.ts'),
   vite.ssrLoadModule('/src/webRuntimeState.test.ts'),
   vite.ssrLoadModule('/src/eyeGaze.test.ts'),
+  vite.ssrLoadModule('/src/knittingState.test.ts'),
 ]);
 await vite.close();

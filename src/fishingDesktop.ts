@@ -4000,7 +4000,10 @@ export class DesktopFishingController {
         e.closedArc.visible = false;
         e.squintSlit.visible = false;
         e.happyArc.visible = true;
-      } else if (e.mesh.visible) {
+      } else {
+        e.mesh.visible = true;
+        e.closedArc.visible = false;
+        e.squintSlit.visible = false;
         e.happyArc.visible = false;
         (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(gx * 0.38, gy * 0.32);
         e.mat.uniforms.uCross.value = crossVal;

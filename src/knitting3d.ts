@@ -323,11 +323,11 @@ function buildYarnBallGeometry(radius: number): THREE.BufferGeometry {
 }
 
 function buildNeedleGeometry(): { shaftGeo: THREE.BufferGeometry; beadGeo: THREE.BufferGeometry } {
-  // Needle points along +Y: butt bead at y = -0.27, pointed tip at y = +0.34 (total len 0.61)
-  const shaftGeo = new THREE.CylinderGeometry(0.0055, 0.0135, 0.61, 8);
-  shaftGeo.translate(0, 0.035, 0);
-  const beadGeo = new THREE.SphereGeometry(0.028, 9, 8);
-  beadGeo.translate(0, -0.275, 0);
+  // Needle points along +Y: brass butt bead at y = -0.24, pointed tip at y = +0.50 (total len 0.74)
+  const shaftGeo = new THREE.CylinderGeometry(0.0065, 0.0155, 0.74, 8);
+  shaftGeo.translate(0, 0.13, 0);
+  const beadGeo = new THREE.SphereGeometry(0.032, 10, 8);
+  beadGeo.translate(0, -0.245, 0);
   return { shaftGeo, beadGeo };
 }
 
@@ -456,7 +456,7 @@ export class KnittingProps3D {
       const bead = new THREE.Mesh(beadGeo, this.beadMat);
       bead.renderOrder = 22;
       const stitch = new THREE.Mesh(stitchLoopGeo, this.whiteFleeceMat);
-      stitch.position.y = 0.14;
+      stitch.position.y = 0.24;
       stitch.renderOrder = 23;
       group.add(shaft, bead, stitch);
       return stitch;
@@ -541,29 +541,29 @@ export class KnittingProps3D {
     this.yarnBallMesh.rotation.set(this.yarnRollX, 0.35, this.yarnRollZ);
     this.yarnShadow.scale.setScalar(1 - hop * 0.14);
 
-    // 2) Aim both bamboo needles cleanly through the paws into an unmistakable ~36° upward X-crossing
+    // 2) Aim both bamboo needles cleanly through the lifted paws into an unmistakable X-crossing above the WIP hat
     const crossTap = Math.sin(knitPhase);
     const crossLift = Math.sin(knitPhase * 2.0);
 
     this.vDirL.set(
-      stitchCenter.x + 0.035 - pawL.x,
-      stitchCenter.y + 0.088 + crossLift * 0.010 - pawL.y,
-      stitchCenter.z + 0.012 - pawL.z,
+      stitchCenter.x + 0.020 - pawL.x,
+      stitchCenter.y + 0.025 + crossLift * 0.016 - pawL.y,
+      stitchCenter.z + 0.024 - pawL.z,
     );
     if (this.vDirL.lengthSq() > 1e-6) this.vDirL.normalize();
-    else this.vDirL.set(0.75, 0.62, 0.16).normalize();
-    this.needleL.position.copy(pawL).addScaledVector(this.vDirL, 0.12);
+    else this.vDirL.set(0.84, 0.50, 0.20).normalize();
+    this.needleL.position.copy(pawL).addScaledVector(this.vDirL, 0.06);
     this.needleL.quaternion.setFromUnitVectors(this.vUp, this.vDirL);
     this.needleL.scale.setScalar(pop);
 
     this.vDirR.set(
-      stitchCenter.x - 0.035 + crossTap * 0.024 - pawR.x,
-      stitchCenter.y + 0.095 + crossTap * 0.032 - pawR.y,
-      stitchCenter.z + 0.034 + Math.cos(knitPhase) * 0.020 - pawR.z,
+      stitchCenter.x - 0.020 + crossTap * 0.026 - pawR.x,
+      stitchCenter.y + 0.032 + crossTap * 0.034 - pawR.y,
+      stitchCenter.z + 0.042 + Math.cos(knitPhase) * 0.020 - pawR.z,
     );
     if (this.vDirR.lengthSq() > 1e-6) this.vDirR.normalize();
-    else this.vDirR.set(-0.75, 0.62, 0.16).normalize();
-    this.needleR.position.copy(pawR).addScaledVector(this.vDirR, 0.12);
+    else this.vDirR.set(-0.84, 0.50, 0.20).normalize();
+    this.needleR.position.copy(pawR).addScaledVector(this.vDirR, 0.06);
     this.needleR.quaternion.setFromUnitVectors(this.vUp, this.vDirR);
     this.needleR.scale.setScalar(pop);
 
@@ -576,17 +576,17 @@ export class KnittingProps3D {
     // 3) Live catenary yarn strand flowing from yarn ball up to the working stitch
     const rightSideBall = yarnHome.x > stitchCenter.x;
     this.vYarnStart.set(
-      yarnHome.x + (yarnCtrl ? (rightSideBall ? -0.04 : 0.04) : 0.12) * pop,
-      yarnHome.y + 0.13 * pop,
+      yarnHome.x + (rightSideBall ? -0.10 : 0.10) * pop,
+      yarnHome.y + 0.11 * pop,
       yarnHome.z + 0.09 * pop,
     );
     const feedPawX = rightSideBall ? pawR.x : pawL.x;
     this.vYarnEnd.set(
       mix(feedPawX, stitchCenter.x, yarnCtrl ? 0.78 : 0.72),
-      stitchCenter.y + 0.015 + crossTap * 0.015,
-      stitchCenter.z + 0.025,
+      stitchCenter.y + 0.010 + crossTap * 0.015,
+      stitchCenter.z + 0.020,
     );
-    const slack = 0.15 - stitchPulse * 0.045;
+    const slack = 0.14 - stitchPulse * 0.045;
     if (yarnCtrl) {
       this.vYarnCtrl.set(
         yarnCtrl.x + (rightSideBall ? 1 : -1) * stitchPulse * 0.015,
@@ -613,15 +613,16 @@ export class KnittingProps3D {
       () => strandR,
     );
 
-    // 4) Growing 4-stage Santa Hat work-in-progress hanging cleanly above the keyboard
+    // 4) Growing 4-stage Santa Hat work-in-progress hanging cleanly below the needle crossing & above the keyboard
     const p = clamp(progress, 0, 1);
     const swayZ = Math.sin(knitPhase) * 0.052;
     const swayX = Math.cos(knitPhase * 0.5) * 0.032;
 
     const bodyGrow = smoothstep(0.18, 0.96, p);
-    const brimDrop = mix(0.055, 0.215, bodyGrow);
+    const brimDrop = mix(0.035, 0.165, bodyGrow);
 
-    this.wipGroup.position.set(stitchCenter.x, stitchCenter.y + 0.01, stitchCenter.z + 0.022);
+    // Hang the WIP Santa hat cleanly below the crossed needle tips so the needles are clearly visible above it
+    this.wipGroup.position.set(stitchCenter.x, stitchCenter.y - 0.088, stitchCenter.z + 0.008);
     this.wipGroup.rotation.set(0.14 + swayX, 0.06, swayZ);
     this.wipGroup.scale.setScalar(pop);
 
@@ -635,18 +636,18 @@ export class KnittingProps3D {
     // Stage 1-2: Growing classic tapered crimson Santa cone rising from inside the white cuff
     if (bodyGrow > 0.02) {
       this.wipBodyTube.mesh.visible = true;
-      const coneH = mix(0.045, 0.275, bodyGrow);
+      const coneH = mix(0.045, 0.245, bodyGrow);
       const droopAmt = smoothstep(0.45, 1.0, bodyGrow);
-      const baseR = 0.130 * cuffScaleXZ;
-      const topOpenR = mix(0.095, 0.014, smoothstep(0.24, 0.95, bodyGrow));
+      const baseR = 0.128 * cuffScaleXZ;
+      const topOpenR = mix(0.092, 0.014, smoothstep(0.24, 0.95, bodyGrow));
 
       this.wipBodyTube.update(
         (u, out) => {
           const bend = smoothstep(0.32, 1.0, u) * droopAmt;
           const tipBend = bend * bend;
           const x = bend * 0.075 + tipBend * 0.085;
-          const y = -brimDrop + 0.02 + Math.sin(u * Math.PI * 0.58) * coneH - tipBend * 0.09;
-          const z = Math.sin(u * Math.PI) * 0.018 - tipBend * 0.022;
+          const y = -brimDrop + 0.018 + Math.sin(u * Math.PI * 0.58) * coneH - tipBend * 0.085;
+          const z = Math.sin(u * Math.PI) * 0.016 - tipBend * 0.020;
           out.set(x, y, z);
           if (u >= 0.999) this.vTipPos.copy(out);
         },

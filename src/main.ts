@@ -578,8 +578,7 @@ function buildFishingCallbacks(): DesktopFishingCallbacks {
       requestFishingWindowDrag?.();
     },
     hasCustomHeadAccessory() {
-      // MoyuBox has no wardrobe/plaza head accessories yet; the straw hat never yields.
-      return false;
+      return isSantaHatActive();
     },
     isSoundMuted() {
       return Boolean(settings.soundMuted);
@@ -669,6 +668,7 @@ function disposeFishingController(): void {
   fishingPendingTestCatch = null;
   if (fishingSnapshot.active) {
     fishingSnapshot.active = false;
+    moyuController?.syncEngineProps();
     if (isTauriRuntime) {
       void invoke('set_fishing_active', { active: false }).catch(() => {});
     }
@@ -694,6 +694,7 @@ function stopFishingDesktop(): void {
   if (fishingSnapshot.active) {
     fishingSnapshot.active = false;
   }
+  moyuController?.syncEngineProps();
   if (isTauriRuntime) {
     void invoke('set_fishing_active', { active: false }).catch(() => {});
   }
@@ -818,6 +819,7 @@ async function startFishingDesktop(testCatchId?: FishingCatchId): Promise<void> 
   }
   fishingSnapshot = cloneFishingSnapshot(ctrl.getSnapshot());
   fishingSnapshot.active = true;
+  moyuController?.syncEngineProps();
   agentCompanion.syncExternalActivityState();
   if (isTauriRuntime) {
     void invoke('set_fishing_active', { active: true }).catch(() => {});
@@ -4542,6 +4544,7 @@ async function bootstrap(): Promise<void> {
     isSuppressed: () =>
       tailPickerOpen ||
       privacyActive ||
+      fishingSnapshot.active ||
       currentPeekEdge !== 'none' ||
       currentPeekPreviewEdge !== 'none',
     onShowToast: (text) => {

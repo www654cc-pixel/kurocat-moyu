@@ -3588,6 +3588,13 @@ html.win7-ulw-mode .onboarding-overlay {
   gap: 6px;
 }
 
+.fishing-setting-row .toggle-row {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+
 .seg-control.seg-2.seg-fishing {
   width: 150px;
   max-width: 60%;

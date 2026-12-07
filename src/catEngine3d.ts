@@ -22,6 +22,7 @@ import {
   KNITTING_MAX_SESSION_SECONDS,
   KNITTING_TARGET_SECONDS,
   buildKnittingSnapshot,
+  computeKnittingPoseTargets,
   normalizeKnittingPersisted,
   type KnittingPersistedState,
   type KnittingSnapshot,
@@ -1952,6 +1953,7 @@ export class KuroCatEngine3D {
   private santaHatPopUntil = -100;
   private readonly knitStitchCenter = new THREE.Vector3();
   private readonly knitYarnHome = new THREE.Vector3();
+  private readonly knitYarnCtrl = new THREE.Vector3();
   public onKnittingChange:
     | ((snap: KnittingSnapshot, reason: 'start' | 'progress' | 'stop' | 'unlocked' | 'hat') => void)
     | null = null;
@@ -3766,6 +3768,9 @@ export class KuroCatEngine3D {
       }
       this.popups.length = 0;
       this.resetPetRub();
+      this.sleepAmt = 0;
+      this.sleepMaskAmt = 0;
+      this.sleepMaskGroup.visible = false;
       this.wake('gentle');
       this.wakeRendering();
     } else {
@@ -4305,7 +4310,9 @@ export class KuroCatEngine3D {
       ? 66
       : this.sleepAmt > 0.95
         ? (gameEcoActive ? 110 : 85)
-        : (gameEcoActive ? 75 : 55);
+        : this.knittingActive
+          ? (gameEcoActive ? 55 : 33)
+          : (gameEcoActive ? 75 : 55);
     const sleepMs = Math.max(4, Math.round(targetMs - workMs - this.refreshMs * 0.35));
 
     this.rafId = null;
@@ -5034,10 +5041,12 @@ export class KuroCatEngine3D {
 
   private updateMoyuFrame(dt: number, t: number): void {
     const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
-    const wantMask = this.moyuWantSleepMask && !isDaFeiYu && !this.privacyMode && !this.isDragging ? 1 : 0;
+    const fishingOverride = Boolean(this.externalRenderHook);
+    const wantMask =
+      this.moyuWantSleepMask && !isDaFeiYu && !this.privacyMode && !this.isDragging && !fishingOverride ? 1 : 0;
     this.sleepMaskAmt += (wantMask - this.sleepMaskAmt) * approach(wantMask ? 6.5 : 8.5, dt);
     if (this.sleepMaskAmt < 0.003 && !wantMask) this.sleepMaskAmt = 0;
-    if (this.sleepMaskAmt > 0.003 && !isDaFeiYu) {
+    if (this.sleepMaskAmt > 0.003 && !isDaFeiYu && !fishingOverride) {
       this.sleepMaskGroup.visible = true;
       const p = smoothstep(0, 1, clamp(this.sleepMaskAmt, 0, 1));
       const drop = 1 - p;
@@ -5056,16 +5065,16 @@ export class KuroCatEngine3D {
       this.sleepMaskGroup.rotation.x = 0;
     }
 
-    const wantCoffee = this.moyuWantCoffeeCup && !this.privacyMode ? 1 : 0;
+    const wantCoffee = this.moyuWantCoffeeCup && !this.privacyMode && !fishingOverride ? 1 : 0;
     this.coffeeCupAmt += (wantCoffee - this.coffeeCupAmt) * approach(wantCoffee ? 6.0 : 8.0, dt);
     if (this.coffeeCupAmt < 0.003 && !wantCoffee) this.coffeeCupAmt = 0;
 
     const wantSteam =
-      this.moyuWantCoffeeCup && this.moyuWantCoffeeSteaming && !this.privacyMode ? 1 : 0;
+      this.moyuWantCoffeeCup && this.moyuWantCoffeeSteaming && !this.privacyMode && !fishingOverride ? 1 : 0;
     this.coffeeSteamAmt += (wantSteam - this.coffeeSteamAmt) * approach(wantSteam ? 5.5 : 8.0, dt);
     if (this.coffeeSteamAmt < 0.003 && !wantSteam) this.coffeeSteamAmt = 0;
 
-    const wantPiggy = this.moyuPiggyState?.visible && !this.privacyMode ? 1 : 0;
+    const wantPiggy = this.moyuPiggyState?.visible && !this.privacyMode && !fishingOverride ? 1 : 0;
     this.piggyBankAmt += (wantPiggy - this.piggyBankAmt) * approach(wantPiggy ? 6.0 : 8.5, dt);
     if (this.piggyBankAmt < 0.003 && !wantPiggy) this.piggyBankAmt = 0;
 
@@ -7478,13 +7487,24 @@ export class KuroCatEngine3D {
     this.knitGlanceAmt += ((wantKnitGlance ? 1 : 0) - this.knitGlanceAmt) * approach(wantKnitGlance ? 6.5 : 4.5, dt);
     if (this.knitGlanceAmt < 0.002 && !wantKnitGlance) this.knitGlanceAmt = 0;
 
-    const wantSleep = (this.moyuForcedIdle || (this.asleep && !this.knittingActive)) && !this.privacyMode && !scruffWanted && !dizzyActive ? 1 : 0;
+    const wantSleep =
+      (this.moyuForcedIdle || (this.asleep && !this.knittingActive)) &&
+      !this.privacyMode &&
+      !scruffWanted &&
+      !dizzyActive &&
+      !this.externalRenderHook
+        ? 1
+        : 0;
     this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep ? 1.5 : 6.5, dt);
     if (this.sleepAmt < 0.002 && !wantSleep) this.sleepAmt = 0;
 
     // Moyu skits: doze / mask-lift boss peek / coffee sip / dream mumbling
     const skitActive =
-      this.moyuActive && !this.privacyMode && !this.isDragging && this.currentSkin?.id !== 'dafeiyu';
+      this.moyuActive &&
+      !this.privacyMode &&
+      !this.isDragging &&
+      !this.externalRenderHook &&
+      this.currentSkin?.id !== 'dafeiyu';
     const canSipCoffee =
       this.moyuWantCoffeeCup && this.coffeeCupAmt > 0.75 && this.desk.isCoffeeCupVisible();
     const skit = this.skitDirector.update(dt, skitActive, { allowSip: canSipCoffee });
@@ -8073,6 +8093,7 @@ export class KuroCatEngine3D {
 
     const calmIdle =
       !this.asleep &&
+      !this.knittingActive &&
       !this.privacyMode &&
       !lookCursor &&
       !typingActive &&
@@ -8626,9 +8647,16 @@ export class KuroCatEngine3D {
       );
     }
 
-    // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws + Privacy Eye-Cover / Gamepad / Scruff / Edge-Peek Grip / Groom / Stretch / Knead!
+    // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws + Privacy Eye-Cover / Gamepad / Scruff / Edge-Peek Grip / Groom / Stretch / Knead / Knitting!
     this.headMount.updateMatrixWorld(false);
     const privacyCover = smoothstep(0.05, 0.92, this.privacyClose) * peekCalm;
+    const coffeeVisibleForKnit = this.coffeeCupAmt > 0.05 && this.desk.isCoffeeCupVisible();
+    const knitPose =
+      this.knitAmt > 0.004 || this.knittingProps3d
+        ? computeKnittingPoseTargets(this.homePos, this.knitPhase, {
+            coffeeCupVisible: coffeeVisibleForKnit,
+          })
+        : null;
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForPrivacy = this.privacyClose > 0.05 && peek < 0.25;
       const activeForTreat =
@@ -8681,6 +8709,19 @@ export class KuroCatEngine3D {
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForKey && !activeForMouse && !activeForGamepad && this.stretchAmt > 0.10;
       const activeForKnead =
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForKey && !activeForMouse && !activeForGamepad && this.kneadAmt > 0.10;
+      const activeForKnit =
+        !activeForPrivacy &&
+        !activeForTreat &&
+        !activeForMouse &&
+        !activeForKey &&
+        !activeForScruff &&
+        !activeForPeek &&
+        !activeForGroom &&
+        !activeForGamepad &&
+        !activeForSip &&
+        !activeForStretch &&
+        !activeForKnead &&
+        this.knitAmt > 0.04;
 
       const wantTuck =
         !activeForPrivacy &&
@@ -8693,7 +8734,8 @@ export class KuroCatEngine3D {
         !activeForGamepad &&
         !activeForSip &&
         !activeForStretch &&
-        !activeForKnead
+        !activeForKnead &&
+        !activeForKnit
           ? 1
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
@@ -8858,6 +8900,22 @@ export class KuroCatEngine3D {
         return;
       }
 
+      if (activeForKnit && knitPose) {
+        // Lift BOTH paws in front of the chest above the keyboard and animate authentic knitting stitch motion!
+        const kp = isLeft ? knitPose.pawL : knitPose.pawR;
+        const liftEase = smoothstep(0.04, 0.92, this.knitAmt);
+        this.tmpV1.set(
+          mix(tuckHome.x, kp.x, liftEase),
+          mix(tuckHome.y, kp.y, liftEase),
+          mix(tuckHome.z, kp.z, liftEase),
+        );
+        paw.pos.lerp(this.tmpV1, approach(18, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
       if (activeForMouse) {
         const mt = this.desk.mouseTopWorld(this.tmpV1);
         paw.pos.copy(paw.spring.step(mt, dt));
@@ -8895,6 +8953,12 @@ export class KuroCatEngine3D {
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
       const sipArm = arm.s < 0 && this.skitSipActive ? this.skitSipGrip : 0;
+      const knitArm =
+        smoothstep(0.06, 0.88, this.knitAmt) *
+        (1 - privacyCover) *
+        (1 - sipArm) *
+        (1 - scruffBlend) *
+        peekCalm;
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       arm.shoulder.y += breath.shoulderLift * peekCalm * (1 - scruffBlend * 0.85);
       if (sipArm > 0.004) {
@@ -8931,6 +8995,17 @@ export class KuroCatEngine3D {
           peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+
+      if (knitArm > 0.004) {
+        // Soft, rounded elbow bend reaching forward toward the crossed bamboo knitting needles
+        this.tmpArmOff.set(arm.s * 0.14, -0.07, 0.12);
+        this.tmpV1.copy(arm.shoulder).lerp(arm.hand, 0.38).add(this.tmpArmOff);
+        arm.c1.lerp(this.tmpV1, knitArm);
+
+        this.tmpArmOff.set(arm.s * 0.06, -0.03, 0.06);
+        this.tmpV2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+        arm.c2.lerp(this.tmpV2, knitArm);
+      }
 
       if (sipArm > 0.004) {
         // Compute natural continuous wrist orientation & align forearm c2/wristEnd tangentially along -Z wrist axis
@@ -8991,15 +9066,15 @@ export class KuroCatEngine3D {
       );
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm,
-      // lifted upright covering both eyes in privacy mode, drooping when scruffed, gripping screen border, or cradling mug!
+      // lifted upright covering both eyes in privacy mode, drooping when scruffed, gripping screen border, cradling mug, or holding knitting needles!
       const pawScale = mix(1.0, 0.94, tuck);
-      const sq = (arm.s < 0 ? pawSq.l : pawSq.r) * peekCalm * (1 - privacyCover) * (1 - sipArm);
+      const sq = (arm.s < 0 ? pawSq.l : pawSq.r) * peekCalm * (1 - privacyCover) * (1 - sipArm) * (1 - knitArm);
       const sqXz = 1 + sq * 0.24;
       const sqY = Math.max(0.58, 1 - sq * 0.30);
       arm.paw.position.set(
         arm.hand.x,
-        arm.hand.y - 0.010 * peekCalm * (1 - privacyCover) * (1 - sipArm) + 0.028 * privacyCover,
-        arm.hand.z + 0.014 * peekCalm * (1 - privacyCover) * (1 - sipArm) + 0.024 * privacyCover,
+        arm.hand.y - 0.010 * peekCalm * (1 - privacyCover) * (1 - sipArm) * (1 - knitArm) + 0.028 * privacyCover,
+        arm.hand.z + 0.014 * peekCalm * (1 - privacyCover) * (1 - sipArm) * (1 - knitArm) + 0.024 * privacyCover,
       );
       arm.paw.scale.set(
         mix(mix(mix(mix(0.126, 0.114, scruffBlend), 0.102, peek), 0.168, privacyCover), 0.120, sipArm) *
@@ -9017,7 +9092,7 @@ export class KuroCatEngine3D {
         peekCalm *
         (1 - scruffBlend * 0.65);
       const baseRz = peek > 0.01 ? peekEdgeSign * Math.PI * 0.5 * peek : baseRotZ * 0.72 * scruffBlend;
-      if (privacyCover > 0.005 || sipArm > 0.005) {
+      if (privacyCover > 0.005 || sipArm > 0.005 || knitArm > 0.005) {
         this.tmpPawQuatBase.setFromEuler(this.tmpPawEuler.set(baseRx, baseRy, baseRz));
         if (privacyCover > 0.005) {
           // Flat palm presses backward against closed eyes (-Z), rounded furry back + toes face forward (+Z) & upward (+Y)!
@@ -9025,9 +9100,16 @@ export class KuroCatEngine3D {
             this.tmpPawEuler.set(Math.PI * 0.48, -arm.s * 0.14, Math.PI + arm.s * 0.22),
           );
           arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, privacyCover);
-        } else {
+        } else if (sipArm > 0.005) {
           // Rotate -Y palm inward/under against the coffee handle/wall and wrap toes naturally around front
           arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, sipArm);
+        } else {
+          // Angle both paws gently inward & tilted around the bamboo knitting needle shafts with live stitch wrist flex
+          const wristFlex = arm.s > 0 ? Math.sin(this.knitPhase) * 0.22 : Math.cos(this.knitPhase) * 0.08;
+          this.tmpPawQuatPriv.setFromEuler(
+            this.tmpPawEuler.set(0.36 + wristFlex * 0.45, -arm.s * 0.42, arm.s * 0.34 + wristFlex),
+          );
+          arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, knitArm);
         }
       } else {
         arm.paw.rotation.set(baseRx, baseRy, baseRz);
@@ -9035,14 +9117,11 @@ export class KuroCatEngine3D {
     }
 
     this.syncTreatPropTransform();
-    if (this.knittingProps3d) {
+    if (this.knittingProps3d && knitPose) {
       const progress = clamp(this.knittingPersisted.totalSeconds / KNITTING_TARGET_SECONDS, 0, 1);
-      this.knitStitchCenter.set(
-        this.homePos.x,
-        0.68 + Math.sin(this.knitPhase) * 0.008,
-        this.homePos.z + 0.84,
-      );
-      this.knitYarnHome.set(this.homePos.x - 1.0, 0.185, this.homePos.z + 0.32);
+      this.knitStitchCenter.set(knitPose.stitchCenter.x, knitPose.stitchCenter.y, knitPose.stitchCenter.z);
+      this.knitYarnHome.set(knitPose.yarnHome.x, knitPose.yarnHome.y, knitPose.yarnHome.z);
+      this.knitYarnCtrl.set(knitPose.yarnCtrl.x, knitPose.yarnCtrl.y, knitPose.yarnCtrl.z);
       this.knittingProps3d.update({
         dt,
         knitAmt: this.knitAmt,
@@ -9052,7 +9131,7 @@ export class KuroCatEngine3D {
         pawR: this.paws.R.pos,
         stitchCenter: this.knitStitchCenter,
         yarnHome: this.knitYarnHome,
-        yarnCtrl: undefined,
+        yarnCtrl: this.knitYarnCtrl,
         renderStyle: this.renderStyle,
       });
     }

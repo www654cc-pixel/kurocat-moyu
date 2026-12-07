@@ -166,3 +166,77 @@ export function formatKnittingDuration(totalSeconds: number): string {
   }
   return `${s}s`;
 }
+
+export interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface KnittingPoseTargets {
+  pawL: Vec3Like;
+  pawR: Vec3Like;
+  stitchCenter: Vec3Like;
+  yarnHome: Vec3Like;
+  yarnCtrl: Vec3Like;
+}
+
+/**
+ * Computes world-space 3D knitting paw targets, needle stitch center, and collision-free
+ * yarn-ball placement for a given cat home position and stitch phase.
+ *
+ * Keeps both paws visibly animated above the keyboard and in front of the torso, places the
+ * stitch crossing cleanly below the collar fish tag, and seats the yarn ball clear of both
+ * the cat's left hip and MoyuBox's left-side desk coffee cup across all keyboard layouts.
+ */
+export function computeKnittingPoseTargets(
+  homePos: Vec3Like,
+  knitPhase: number,
+  opts: { coffeeCupVisible?: boolean } = {},
+): KnittingPoseTargets {
+  const s1 = Math.sin(knitPhase);
+  const c1 = Math.cos(knitPhase);
+  const s2 = Math.sin(knitPhase * 2.0);
+  const scoopLift = Math.max(0, -c1);
+  const pullDip = Math.max(0, s1);
+
+  // Left paw steadies the working needle at chest height with rhythmic counterweight bob
+  const pawL: Vec3Like = {
+    x: homePos.x - 0.305 + c1 * 0.028,
+    y: 0.565 + s2 * 0.022 - pullDip * 0.020,
+    z: homePos.z + 0.840 + s1 * 0.028,
+  };
+
+  // Right paw drives the active looping stitch motion: dip -> scoop yarn -> lift & pull through
+  const pawR: Vec3Like = {
+    x: homePos.x + 0.305 - s1 * 0.068 + s2 * 0.020,
+    y: 0.575 + s1 * 0.074 + scoopLift * 0.036,
+    z: homePos.z + 0.855 + c1 * 0.052,
+  };
+
+  // Needle X-crossing sits cleanly above the WIP hat, below the collar tag, and well above the keyboard
+  const stitchCenter: Vec3Like = {
+    x: homePos.x + Math.sin(knitPhase * 0.5) * 0.016,
+    y: 0.695 + s1 * 0.018,
+    z: homePos.z + 0.900,
+  };
+
+  // Place yarn ball beside the cat's left hip with clean air gap from both dark fur and coffee cup (-1.18, 0.44)
+  const yarnZOffset = opts.coffeeCupVisible ? 0.04 : 0.16;
+  const yarnXOffset = opts.coffeeCupVisible ? -0.95 : -0.98;
+  const yarnHome: Vec3Like = {
+    x: homePos.x + yarnXOffset,
+    y: 0.185,
+    z: homePos.z + yarnZOffset,
+  };
+
+  // Forward catenary control point routes the yarn strand cleanly in front of the left forearm without clipping
+  const yarnCtrl: Vec3Like = {
+    x: homePos.x - 0.56,
+    y: 0.42,
+    z: homePos.z + 0.74,
+  };
+
+  return { pawL, pawR, stitchCenter, yarnHome, yarnCtrl };
+}
+
