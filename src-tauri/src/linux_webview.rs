@@ -675,6 +675,14 @@ mod tests {
         });
         assert_eq!(drag_shape, LinuxInputRegionShape::FullWindow);
 
+        // The receipt is interactive even while click-through is locked.
+        let report_shape = build_linux_input_region_shape(&LinuxInputRegionSpec {
+            full_capture: true,
+            locked: true,
+            ..base.clone()
+        });
+        assert_eq!(report_shape, LinuxInputRegionShape::FullWindow);
+
         let locked_shape = build_linux_input_region_shape(&LinuxInputRegionSpec {
             locked: true,
             ..base.clone()

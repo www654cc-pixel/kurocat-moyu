@@ -96,6 +96,7 @@ let engine3d: KuroCatEngine3D | null = null;
 let loading3d: Promise<void> | null = null;
 let lastPadPoints: readonly PadPoint[] = [];
 let active3d = false;
+let displaySleeping = false;
 let webglBlocked = false;
 let privacyActive = false;
 let gameActive = false;
@@ -401,7 +402,9 @@ function syncObs3D(
     if (!active3d) {
       canvas3d.classList.remove('hidden');
       engine3d.resize();
-      engine3d.start();
+      if (!displaySleeping) {
+        engine3d.start();
+      }
       active3d = true;
     }
     return;
@@ -497,6 +500,14 @@ function applyState(): void {
 }
 
 function handleInput(p: InputEvent): void {
+  if (
+    displaySleeping &&
+    p.kind !== 'keyUp' &&
+    p.kind !== 'mouseUp' &&
+    !(p.kind === 'trackpad' && p.points.length === 0)
+  ) {
+    return;
+  }
   switch (p.kind) {
     case 'keyDown':
       obsAgentCompanion.notifyRealUserInput();
@@ -557,6 +568,7 @@ async function connectTauriLive(): Promise<void> {
       loadedTabletActive,
       loadedGamepadActive,
       loadedResolvedLocale,
+      loadedDisplaySleeping,
     ] = await Promise.all([
       invoke<ObsAppSettings & Record<string, unknown>>('get_settings'),
       invoke<CatSkinConfig[]>('get_cats'),
@@ -564,6 +576,7 @@ async function connectTauriLive(): Promise<void> {
       invoke<boolean>('get_tablet_active').catch(() => false),
       invoke<boolean>('get_gamepad_active').catch(() => false),
       invoke<string>('get_resolved_locale').catch(() => null),
+      invoke<boolean>('get_display_sleeping').catch(() => false),
     ]);
 
     if (typeof loadedResolvedLocale === 'string' && loadedResolvedLocale.trim()) {
@@ -586,6 +599,7 @@ async function connectTauriLive(): Promise<void> {
     gameActive = Boolean(loadedGameActive);
     tabletActive = Boolean(loadedTabletActive);
     gamepadActive = Boolean(loadedGamepadActive);
+    displaySleeping = Boolean(loadedDisplaySleeping);
     resolveTauriInit();
     applyState();
 
@@ -609,6 +623,14 @@ async function connectTauriLive(): Promise<void> {
         if (Array.isArray(ev.payload) && ev.payload.length > 0) {
           catList = ev.payload;
           applyState();
+        }
+      }),
+      listen<boolean>('kuro-display-sleep', (ev) => {
+        displaySleeping = Boolean(ev.payload);
+        if (displaySleeping) {
+          engine3d?.stop();
+        } else if (active3d) {
+          engine3d?.start();
         }
       }),
       listen<boolean>('kuro-privacy', (ev) => {

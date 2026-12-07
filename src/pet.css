@@ -720,9 +720,7 @@ html.win7-ulw-mode .moyu-prop-tooltip {
   position: fixed;
   inset: 0;
   z-index: 10020;
-  background: rgba(10, 12, 18, 0.62);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1073,12 +1071,13 @@ html.win7-ulw-mode .moyu-prop-tooltip {
   }
 }
 
-/* Moyu skit dream-mumble bubble (shared by 2D & 3D engines) */
+/* Keep dream text beside the head instead of covering the eyes and ears. */
 .moyu-dream-bubble {
   position: absolute;
-  top: 10%;
-  left: 56%;
-  transform: translateX(-50%) translateY(8px) scale(0.9);
+  top: 2%;
+  right: 3%;
+  transform: translateY(8px) scale(0.9);
+  transform-origin: bottom left;
   background: rgba(255, 255, 255, 0.96);
   color: #554a6e;
   font-size: 13px;
@@ -1090,15 +1089,16 @@ html.win7-ulw-mode .moyu-prop-tooltip {
   opacity: 0;
   transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   z-index: 30;
-  max-width: 76%;
+  max-width: 52%;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .moyu-dream-bubble::after {
   content: '';
   position: absolute;
-  left: 26px;
+  left: 14px;
   bottom: -5px;
   width: 10px;
   height: 10px;
@@ -1109,10 +1109,14 @@ html.win7-ulw-mode .moyu-prop-tooltip {
 
 .moyu-dream-bubble.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0) scale(1);
+  transform: translateY(0) scale(1);
 }
 
 /* WebGL unavailable notice (no 2D fallback anymore) */
+.webgl-unavailable.hidden {
+  display: none;
+}
+
 .webgl-unavailable {
   position: absolute;
   inset: 20% 8% auto;

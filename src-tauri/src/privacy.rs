@@ -2319,6 +2319,9 @@ mod mac_impl {
     }
 
     pub fn is_focused_password_field(guard: &mut MacAxGuard) -> bool {
+        if crate::macos_window::is_display_sleeping() {
+            return false;
+        }
         unsafe {
             // Fast, zero-IPC kernel flag always runs every tick (~140ms)
             if IsSecureEventInputEnabled() != 0 {

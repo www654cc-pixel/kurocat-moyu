@@ -1,0 +1,13 @@
+import { createServer } from 'vite';
+
+const vite = await createServer({
+  configFile: false,
+  optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, ws: false },
+});
+
+await Promise.all([
+  vite.ssrLoadModule('/src/moyuSkits.test.ts'),
+  vite.ssrLoadModule('/src/webRuntimeState.test.ts'),
+]);
+await vite.close();

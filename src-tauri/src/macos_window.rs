@@ -1,5 +1,5 @@
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -7,7 +7,8 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSApplication, NSApplicationDidChangeScreenParametersNotification, NSEvent,
     NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel, NSScreen,
-    NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior as Behavior,
+    NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior as Behavior, NSWorkspace,
+    NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
 };
 use objc2_core_foundation::{CFRetained, CFUUID};
 use objc2_foundation::{
@@ -446,6 +447,7 @@ pub fn ensure_on_screen(
 ) -> Option<(i32, i32, f64, f64)> {
     let win = window.clone();
     run_on_main_sync(window.app_handle(), move |_| {
+        ensure_display_sleep_watcher_on_main(win.app_handle());
         with_native_window(&win, |mtm, native| {
             let cur = native.frame();
             let screen_pairs = collect_screen_rect_pairs(mtm);
@@ -497,6 +499,7 @@ pub fn setup_initial_window(
     let legacy_pos = settings.x.zip(settings.y);
 
     run_on_main_sync(window.app_handle(), move |_| {
+        ensure_display_sleep_watcher_on_main(win.app_handle());
         with_native_window(&win, |mtm, native| {
             apply_fullscreen_behavior_on_main(
                 win.app_handle(),
@@ -914,6 +917,26 @@ pub fn point_belongs_to_pet(px: f64, py: f64) -> bool {
     })
 }
 
+/// Embedded pet/live assets do not need URL caches. Note: `NSURLCache.sharedURLCache` is
+/// process-wide, so this zeroes the cache for every WebView in the process (consistent with
+/// `trim_idle_memory`), not only the auxiliary Live WebView (#161).
+pub fn apply_webview_low_memory(_window: &WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::rc::autoreleasepool;
+    use objc2::runtime::{AnyClass, AnyObject};
+
+    autoreleasepool(|_| unsafe {
+        if let Some(cls) = AnyClass::get(c"NSURLCache") {
+            let cache: *mut AnyObject = msg_send![cls, sharedURLCache];
+            if !cache.is_null() {
+                let _: () = msg_send![cache, setMemoryCapacity: 0usize];
+                let _: () = msg_send![cache, setDiskCapacity: 0usize];
+                let _: () = msg_send![cache, removeAllCachedResponses];
+            }
+        }
+    });
+}
+
 /// Releases cold malloc pages and shared `NSURLCache` entries on macOS during quiet idle or right
 /// after destroying the side-menu WebView (rate-limited to 8s unless `force` is true).
 pub fn trim_idle_memory(force: bool) {
@@ -961,6 +984,81 @@ pub fn set_yielded_below_remote_desktop(window: &WebviewWindow, yielded: bool) {
         let _ = with_native_window(&window, |_, native| {
             apply_main_window_level_on_main(app, native, always_on_top, None);
         });
+    });
+}
+
+const DISPLAY_ASLEEP: u32 = 1;
+const SYSTEM_SUSPENDED: u32 = 1 << 1;
+const SESSION_INACTIVE: u32 = 1 << 2;
+static DISPLAY_SLEEP_REASONS: AtomicU32 = AtomicU32::new(0);
+static DISPLAY_SLEEP_WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Rendering and polling stay suspended until every sleep/lock reason has cleared (#161).
+#[inline]
+pub fn is_display_sleeping() -> bool {
+    DISPLAY_SLEEP_REASONS.load(Ordering::Acquire) != 0
+}
+
+fn display_sleep_transition(previous: u32, reason: u32, active: bool) -> (u32, bool) {
+    let next = if active { previous | reason } else { previous & !reason };
+    (next, next != 0)
+}
+
+fn update_display_sleep_reason(reason: u32, active: bool, app: &AppHandle) {
+    let previous = if active {
+        DISPLAY_SLEEP_REASONS.fetch_or(reason, Ordering::AcqRel)
+    } else {
+        DISPLAY_SLEEP_REASONS.fetch_and(!reason, Ordering::AcqRel)
+    };
+    let was_sleeping = previous != 0;
+    let (_, sleeping) = display_sleep_transition(previous, reason, active);
+    if was_sleeping == sleeping {
+        return;
+    }
+    let _ = app.emit_to("main", "kuro-display-sleep", sleeping);
+    if crate::is_live_window_open() {
+        let _ = app.emit_to("live", "kuro-display-sleep", sleeping);
+    }
+}
+
+/// Observes display sleep, system sleep and session locks independently so an early wake
+/// notification cannot resume rendering while the user is still on the lock screen.
+pub fn ensure_display_sleep_watcher_on_main(app: &AppHandle) {
+    if DISPLAY_SLEEP_WATCHER_STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    objc2::rc::autoreleasepool(|_| {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        let screens_sleep = NSString::from_str("NSWorkspaceScreensDidSleepNotification");
+        let will_sleep = NSString::from_str("NSWorkspaceWillSleepNotification");
+        let session_resign = NSString::from_str("NSWorkspaceSessionDidResignActiveNotification");
+        let screens_wake = NSString::from_str("NSWorkspaceScreensDidWakeNotification");
+
+        macro_rules! observe {
+            ($name:expr, $reason:expr, $active:expr) => {{
+                let app = app.clone();
+                let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+                    update_display_sleep_reason($reason, $active, &app);
+                    if $active {
+                        trim_idle_memory(true);
+                    }
+                });
+                center.addObserverForName_object_queue_usingBlock(
+                    Some($name),
+                    None,
+                    Some(&NSOperationQueue::mainQueue()),
+                    &block,
+                );
+            }};
+        }
+        unsafe {
+            observe!(&*screens_sleep, DISPLAY_ASLEEP, true);
+            observe!(&*will_sleep, SYSTEM_SUSPENDED, true);
+            observe!(&*session_resign, SESSION_INACTIVE, true);
+            observe!(&*screens_wake, DISPLAY_ASLEEP, false);
+            observe!(NSWorkspaceDidWakeNotification, SYSTEM_SUSPENDED, false);
+            observe!(NSWorkspaceSessionDidBecomeActiveNotification, SESSION_INACTIVE, false);
+        }
     });
 }
 
@@ -1484,6 +1582,18 @@ pub fn set_window_origin(app: &AppHandle, x: f64, y: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_sleep_waits_for_every_wake_reason_to_clear() {
+        let (locked, sleeping) = super::display_sleep_transition(0, super::SESSION_INACTIVE, true);
+        assert!(sleeping);
+        let (screen_awake, sleeping) = super::display_sleep_transition(locked, super::DISPLAY_ASLEEP, true);
+        assert!(sleeping);
+        let (display_awake, sleeping) = super::display_sleep_transition(screen_awake, super::DISPLAY_ASLEEP, false);
+        assert!(sleeping, "session is still locked");
+        let (_, sleeping) = super::display_sleep_transition(display_awake, super::SESSION_INACTIVE, false);
+        assert!(!sleeping);
+    }
 
     #[test]
     fn corners_use_global_appkit_coordinates() {

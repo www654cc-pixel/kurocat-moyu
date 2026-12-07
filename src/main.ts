@@ -176,6 +176,7 @@ let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
 let altOverride = false;
+let displaySleeping = false;
 let lastKnownLockState: boolean | null = null;
 let syncWin7OverlayFn: ((focusMenu?: boolean) => void) | null = null;
 let tailPickerOpen = false;
@@ -905,6 +906,7 @@ function replaceCanvas3d(): HTMLCanvasElement {
 }
 
 function disposeEngine3D(): void {
+  setMoyuDreamBubble(null);
   if (!engine3d) return;
   const old = engine3d;
   engine3d = null;
@@ -1062,7 +1064,9 @@ function activateRenderEngine(): void {
     if (!active3d) {
       canvas3d.classList.remove('hidden', 'webgl-probe-init');
       engine3d.resize();
-      engine3d.start();
+      if (!displaySleeping) {
+        engine3d.start();
+      }
       active3d = true;
       scheduleAgentBubbleLayout();
       if (treatModeActive) {
@@ -2698,6 +2702,31 @@ async function bootstrap(): Promise<void> {
       cleanupTransientPetOverlays();
     }
   });
+
+  await listen<boolean>('kuro-display-sleep', (ev) => {
+    const sleeping = Boolean(ev.payload);
+    if (displaySleeping === sleeping) return;
+    displaySleeping = sleeping;
+    if (active3d && engine3d) {
+      if (sleeping) {
+        engine3d.stop();
+      } else if (wants3DNow()) {
+        engine3d.start();
+      }
+    }
+    if (!sleeping) {
+      catAudio.onSystemResume();
+    }
+  });
+
+  displaySleeping = await invoke<boolean>('get_display_sleeping').catch(() => false);
+  if (active3d && engine3d) {
+    if (displaySleeping) {
+      engine3d.stop();
+    } else if (wants3DNow()) {
+      engine3d.start();
+    }
+  }
 
   await listen<AgentCompanionEvent>('kuro-agent-event', (ev) => {
     agentCompanion.handleEvent(ev.payload);

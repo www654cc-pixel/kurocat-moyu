@@ -13,6 +13,8 @@ mod input_hook;
 mod linux_webview;
 #[cfg(any(target_os = "macos", test))]
 mod mac_keycodes;
+#[cfg(any(target_os = "macos", test))]
+mod mac_modifier_mapping;
 #[cfg(target_os = "macos")]
 mod macos_window;
 #[allow(dead_code)]
@@ -699,6 +701,51 @@ impl MacWindowGeomCache {
     }
 }
 
+/// Decides whether `start_hit_test_loop` needs to emit a `kuro-cursor` WebView event (#161).
+/// In default `"screen"` gaze mode, `kuro-input` (`MouseMove`) already drives global eye gaze
+/// once the cursor leaves the pet's local-gaze halo (`hypot(rx-0.5, ry-0.42) > 0.95`), so
+/// suppressing off-pet `kuro-cursor` events avoids redundant WKWebView/WebView2 IPC.
+#[allow(clippy::too_many_arguments)]
+fn should_emit_kuro_cursor(
+    state_changed: bool,
+    cursor_moved: bool,
+    gap_elapsed: bool,
+    inside_pet: bool,
+    last_inside_pet: bool,
+    over_cat: bool,
+    last_over_cat: bool,
+    alt_override: bool,
+    last_alt_override: bool,
+    near_local_gaze: bool,
+    last_near_local_gaze: bool,
+    eye_gaze_is_window: bool,
+    has_recent_global_mouse: bool,
+) -> bool {
+    if state_changed {
+        return true;
+    }
+    if !cursor_moved || !gap_elapsed {
+        return false;
+    }
+    eye_gaze_is_window
+        || !has_recent_global_mouse
+        || inside_pet
+        || last_inside_pet
+        || over_cat
+        || last_over_cat
+        || alt_override
+        || last_alt_override
+        || near_local_gaze
+        || last_near_local_gaze
+}
+
+static LIVE_WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
+
+#[inline]
+pub(crate) fn is_live_window_open() -> bool {
+    LIVE_WINDOW_OPEN.load(Ordering::Acquire)
+}
+
 #[cfg(target_os = "macos")]
 fn macos_window_geom_cache() -> &'static Mutex<MacWindowGeomCache> {
     static CACHE: std::sync::OnceLock<Mutex<MacWindowGeomCache>> = std::sync::OnceLock::new();
@@ -943,6 +990,7 @@ pub fn shutdown_pet_windows() {
 /// synchronous Tauri commands and tray menu handlers never deadlock the Windows UI message loop.
 pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
     if !enabled {
+        LIVE_WINDOW_OPEN.store(false, Ordering::Release);
         if let Some(w) = app.get_webview_window("live") {
             let _ = w.destroy();
         }
@@ -951,6 +999,7 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
 
     let (lw, lh) = window_dimensions(layout, 1.0);
     if let Some(existing) = app.get_webview_window("live") {
+        LIVE_WINDOW_OPEN.store(true, Ordering::Release);
         let _ = existing.set_size(Size::Logical(LogicalSize::new(lw, lh)));
         let _ = existing.unminimize();
         let _ = existing.show();
@@ -1016,8 +1065,11 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
             Ok(w) => {
                 #[cfg(windows)]
                 win_apply_webview_low_memory(&w);
+                #[cfg(target_os = "macos")]
+                macos_window::apply_webview_low_memory(&w);
                 #[cfg(target_os = "linux")]
                 linux_webview::apply_low_memory(&w);
+                LIVE_WINDOW_OPEN.store(true, Ordering::Release);
                 w
             }
             Err(err) => {
@@ -1034,6 +1086,7 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
             (s.live_capture_enabled, s.keyboard_layout.clone())
         };
         if APP_SHUTTING_DOWN.load(Ordering::Acquire) || !still_enabled {
+            LIVE_WINDOW_OPEN.store(false, Ordering::Release);
             let _ = created.destroy();
             return;
         }
@@ -1045,6 +1098,7 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
         let app_ev = app_c.clone();
         created.on_window_event(move |event| match event {
             tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
+                LIVE_WINDOW_OPEN.store(false, Ordering::Release);
                 if APP_SHUTTING_DOWN.load(Ordering::Acquire) {
                     return;
                 }
@@ -1394,6 +1448,18 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
 #[tauri::command]
 fn get_cats() -> Vec<CatSkinConfig> {
     all_cats()
+}
+
+#[tauri::command]
+fn get_display_sleeping() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos_window::is_display_sleeping()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
@@ -4453,21 +4519,75 @@ async fn restart_as_admin(app: AppHandle) {
     .await;
 }
 
+/// Detects OS off-screen sentinel coordinates such as Windows minimized (`-32000, -32000`)
+/// or Win7 ULW parked (`-16000, -16000`) so they are never persisted or restored at startup (#214).
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) fn is_sentinel_offscreen_pos(x: i32, y: i32) -> bool {
+    x <= -10_000 || y <= -10_000 || x >= 30_000 || y >= 30_000
+}
+
+/// Checks whether a saved pet window rect `[x, x+w] x [y, y+h]` has enough visible overlap
+/// with at least one connected monitor `(mx, my, mw, mh)` to be seen and grabbed by the user (#214).
+/// Preserves legitimate Edge-Peek positions (~35% peeking on-screen) while catching windows left
+/// on unplugged external monitors or corrupted coordinates.
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) fn is_window_visible_on_monitors(
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    monitors: &[(i32, i32, i32, i32)],
+) -> bool {
+    if is_sentinel_offscreen_pos(x, y) || monitors.is_empty() {
+        return false;
+    }
+    let w = w.max(1);
+    let h = h.max(1);
+    let min_vis_x = (w / 4).clamp(16, 48).min(w);
+    let min_vis_y = (h / 4).clamp(16, 48).min(h);
+    let x1 = i64::from(x) + i64::from(w);
+    let y1 = i64::from(y) + i64::from(h);
+    monitors.iter().any(|&(mx, my, mw, mh)| {
+        if mw <= 0 || mh <= 0 {
+            return false;
+        }
+        let ox = (x1.min(i64::from(mx) + i64::from(mw)) - i64::from(x).max(i64::from(mx))).max(0);
+        let oy = (y1.min(i64::from(my) + i64::from(mh)) - i64::from(y).max(i64::from(my))).max(0);
+        ox >= i64::from(min_vis_x) && oy >= i64::from(min_vis_y)
+    })
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn bottom_right_position_on_monitor(
+    win_w: i32,
+    win_h: i32,
+    monitor: (i32, i32, i32, i32),
+) -> (i32, i32) {
+    let (mx, my, mw, mh) = monitor;
+    (
+        (mx + mw - win_w - 28).max(mx + 20),
+        (my + mh - win_h - 68).max(my + 20),
+    )
+}
+
 #[cfg(windows)]
 fn save_window_pos_inner(app: AppHandle) {
     if win_needs_win7_ulw() {
         if let Some((x, y, _, _)) = win7_layered::get_rect() {
-            windows_display::remember_dragged_position(&app, PhysicalPosition::new(x, y));
+            if !is_sentinel_offscreen_pos(x, y) {
+                windows_display::remember_dragged_position(&app, PhysicalPosition::new(x, y));
+            }
         }
     } else if let Some(position) = app
         .get_webview_window("main")
         .and_then(|win| win.outer_position().ok())
     {
         let ins = bubble_headroom::insets_phys(&app);
-        windows_display::remember_dragged_position(
-            &app,
-            PhysicalPosition::new(position.x + ins.left, position.y + ins.top),
-        );
+        let nx = position.x + ins.left;
+        let ny = position.y + ins.top;
+        if !is_sentinel_offscreen_pos(nx, ny) {
+            windows_display::remember_dragged_position(&app, PhysicalPosition::new(nx, ny));
+        }
     }
 }
 
@@ -4517,11 +4637,15 @@ fn save_window_pos_inner(app: AppHandle) {
         let pos_opt = win.outer_position().ok().map(|p| (p.x, p.y));
         if let Some((x, y)) = pos_opt {
             let ins = bubble_headroom::insets_phys(&app);
-            let state = app.state::<AppState>();
-            let mut s = state.settings.lock().unwrap();
-            s.x = Some(x + ins.left);
-            s.y = Some(y + ins.top);
-            save_settings(&s);
+            let nx = x + ins.left;
+            let ny = y + ins.top;
+            if !is_sentinel_offscreen_pos(nx, ny) {
+                let state = app.state::<AppState>();
+                let mut s = state.settings.lock().unwrap();
+                s.x = Some(nx);
+                s.y = Some(ny);
+                save_settings(&s);
+            }
         }
     }
 }
@@ -7081,6 +7205,7 @@ fn start_hit_test_loop(
         let mut last_inside_pet = false;
         let mut last_alt_override = false;
         let mut last_effective_locked = false;
+        let mut last_near_local_gaze = false;
         let mut last_cursor_emit = Instant::now() - Duration::from_secs(1);
         let mut sleep_ms: u64 = 25;
         #[cfg(windows)]
@@ -7137,6 +7262,13 @@ fn start_hit_test_loop(
                     mac_lbtn_was_down = true;
                 }
                 sleep_ms = 120;
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            if macos_window::is_display_sleeping() {
+                mac_press_start = None;
+                mac_lbtn_was_down = true;
+                sleep_ms = 500;
                 continue;
             }
             let Some(win) = app.get_webview_window("main") else {
@@ -7371,6 +7503,7 @@ fn start_hit_test_loop(
                     };
                     let effective_locked_l = locked_l && !input_hook::is_alt_pressed();
                     let is_drag_l = dragging.load(Ordering::Relaxed);
+                    let is_moyu_report_l = moyu_report_open.load(Ordering::Relaxed);
                     let is_banner_l = update_banner_open.load(Ordering::Relaxed);
                     let is_treat_l = treat_active.load(Ordering::Relaxed);
                     let picker_l = *tail_picker_bounds.lock().unwrap();
@@ -7443,8 +7576,8 @@ fn start_hit_test_loop(
                     let spec = linux_webview::LinuxInputRegionSpec {
                         win_log_w,
                         win_log_h,
-                        full_capture: is_drag_l || is_treat_l,
-                        locked: effective_locked_l && !is_treat_l,
+                        full_capture: is_drag_l || is_treat_l || is_moyu_report_l,
+                        locked: effective_locked_l && !is_treat_l && !is_moyu_report_l,
                         layout: layout_l,
                         scale_millis: (scale_l * 1000.0).round() as u16,
                         peek_edge: peek_l,
@@ -7511,7 +7644,15 @@ fn start_hit_test_loop(
             let rx = (cx - pet_x) as f64 / w;
             let ry = (cy - pet_y) as f64 / h;
             let inside = rx >= 0.0 && rx <= 1.0 && ry >= 0.0 && ry <= 1.0;
-            let (locked, always_on_top, yield_on_fullscreen, layout_str, cur_scale, is_2d_stage) = {
+            let (
+                locked,
+                always_on_top,
+                yield_on_fullscreen,
+                layout_str,
+                cur_scale,
+                is_2d_stage,
+                eye_gaze_is_window,
+            ) = {
                 let s = settings.lock().unwrap();
                 let layout = match s.keyboard_layout.as_str() {
                     "108" => "108",
@@ -7526,6 +7667,7 @@ fn start_hit_test_loop(
                     layout,
                     s.scale.clamp(0.20, 1.50),
                     use_2d,
+                    s.eye_gaze_mode == "window",
                 )
             };
             #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
@@ -7951,7 +8093,8 @@ fn start_hit_test_loop(
                             if dist < 6.0 {
                                 let client_x = (px - win_x) as f64 / sf.max(0.1);
                                 let client_y = (py - win_y) as f64 / sf.max(0.1);
-                                let _ = app.emit(
+                                let _ = app.emit_to(
+                                    "main",
                                     "kuro-native-tap",
                                     serde_json::json!({
                                         "clientX": client_x,
@@ -7969,7 +8112,7 @@ fn start_hit_test_loop(
             let win_drag_armed = false;
 
             #[cfg(not(target_os = "linux"))]
-            let should_ignore = if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat {
+            let should_ignore = if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat || is_moyu_report {
                 false
             } else if effective_locked {
                 true
@@ -8081,7 +8224,8 @@ fn start_hit_test_loop(
                             let inv_sf = 1.0 / sf.max(0.1);
                             let client_x = px - (win_x as f64 * inv_sf);
                             let client_y = py - (win_y as f64 * inv_sf);
-                            let _ = app.emit(
+                            let _ = app.emit_to(
+                                "main",
                                 "kuro-native-tap",
                                 serde_json::json!({
                                     "clientX": client_x,
@@ -8109,19 +8253,42 @@ fn start_hit_test_loop(
             } else {
                 Duration::from_millis(45)
             };
+            let gap_elapsed = last_cursor_emit.elapsed() >= min_emit_gap;
+            let near_local_gaze = (pet_rx - 0.5).hypot(pet_ry - 0.42) <= 0.95;
+            let has_recent_global_mouse = input_hook::has_recent_global_mouse_emit(1_500);
 
-            if state_changed || (cursor_moved && last_cursor_emit.elapsed() >= min_emit_gap) {
+            #[cfg(target_os = "linux")]
+            if cursor_moved
+                && gap_elapsed
+                && !input_hook::linux_hook::has_recent_motion_event(300)
+            {
+                input_hook::linux_hook::emit_polled_mouse_move(cx, cy);
+            }
+
+            if should_emit_kuro_cursor(
+                state_changed,
+                cursor_moved,
+                gap_elapsed,
+                inside_pet,
+                last_inside_pet,
+                over_cat,
+                last_over_cat,
+                alt_override,
+                last_alt_override,
+                near_local_gaze,
+                last_near_local_gaze,
+                eye_gaze_is_window,
+                has_recent_global_mouse,
+            ) {
                 last_cursor = (cx, cy);
                 last_over_cat = over_cat;
                 last_inside_pet = inside_pet;
                 last_alt_override = alt_override;
                 last_effective_locked = effective_locked;
+                last_near_local_gaze = near_local_gaze;
                 last_cursor_emit = Instant::now();
-                #[cfg(target_os = "linux")]
-                if cursor_moved && !input_hook::linux_hook::has_recent_motion_event(300) {
-                    input_hook::linux_hook::emit_polled_mouse_move(cx, cy);
-                }
-                let _ = app.emit(
+                let _ = app.emit_to(
+                    "main",
                     "kuro-cursor",
                     WindowCursorInfo {
                         rel_x: pet_rx,
@@ -9135,7 +9302,7 @@ pub fn run() {
                 let (win_w, win_h) = window_dimensions(&s.keyboard_layout, s.scale);
                 let _ = win.set_size(Size::Logical(LogicalSize::new(win_w, win_h)));
                 #[cfg(not(target_os = "macos"))]
-                let (target_x, target_y, sz) = {
+                let (mut target_x, mut target_y, mut sz) = {
                     let sz = win.outer_size().unwrap_or(tauri::PhysicalSize::new(420, 440));
                     let sf = win.scale_factor().unwrap_or(1.0);
                     let (x, y) = if let (Some(x), Some(y)) = (s.x, s.y) {
@@ -9145,16 +9312,128 @@ pub fn run() {
                     };
                     (x, y, sz)
                 };
-                #[cfg(all(not(windows), not(target_os = "macos")))]
-                let _ = sz;
 
                 #[cfg(windows)]
-                let (target_x, target_y, sz, anchored) = {
-                    match windows_display::initial_placement(&win, &s) {
-                        Some(target) => (target.position.x, target.position.y, target.size, true),
-                        None => (target_x, target_y, sz, false),
+                let anchored = {
+                    if let Some(target) = windows_display::initial_placement(&win, &s) {
+                        target_x = target.position.x;
+                        target_y = target.position.y;
+                        sz = target.size;
+                        true
+                    } else {
+                        // Guard saved free-placement coordinates against off-screen / unplugged
+                        // monitor / minimized (-32000) / Win7 parked (-16000) positions (#214).
+                        let mon_rects: Vec<(i32, i32, i32, i32)> = win
+                            .available_monitors()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|m| {
+                                let mp = m.position();
+                                let ms = m.size();
+                                (mp.x, mp.y, ms.width as i32, ms.height as i32)
+                            })
+                            .collect();
+                        let offscreen = is_sentinel_offscreen_pos(target_x, target_y)
+                            || (!mon_rects.is_empty()
+                                && !is_window_visible_on_monitors(
+                                    target_x,
+                                    target_y,
+                                    sz.width as i32,
+                                    sz.height as i32,
+                                    &mon_rects,
+                                ));
+                        if offscreen {
+                            eprintln!(
+                                "[kurocat] saved startup position ({}, {}) is off-screen; recovering to primary display (#214)",
+                                target_x, target_y
+                            );
+                            let recovered = if let Some(target) =
+                                windows_display::default_primary_placement(&win, &s)
+                            {
+                                target_x = target.position.x;
+                                target_y = target.position.y;
+                                sz = target.size;
+                                true
+                            } else {
+                                let sf = win.scale_factor().unwrap_or(1.0);
+                                let (rx, ry) = default_bottom_right_position(
+                                    sz.width as i32,
+                                    sz.height as i32,
+                                    sf,
+                                );
+                                target_x = rx;
+                                target_y = ry;
+                                false
+                            };
+                            if let Ok(mut guard) = settings_for_setup.lock() {
+                                guard.x = Some(target_x);
+                                guard.y = Some(target_y);
+                                save_settings(&guard);
+                            }
+                            recovered
+                        } else {
+                            false
+                        }
                     }
                 };
+
+                #[cfg(all(not(windows), not(target_os = "macos")))]
+                {
+                    let mon_rects: Vec<(i32, i32, i32, i32)> = win
+                        .available_monitors()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|m| {
+                            let mp = m.position();
+                            let ms = m.size();
+                            (mp.x, mp.y, ms.width as i32, ms.height as i32)
+                        })
+                        .collect();
+                    let offscreen = is_sentinel_offscreen_pos(target_x, target_y)
+                        || (!mon_rects.is_empty()
+                            && !is_window_visible_on_monitors(
+                                target_x,
+                                target_y,
+                                sz.width as i32,
+                                sz.height as i32,
+                                &mon_rects,
+                            ));
+                    if offscreen {
+                        let recovered = win
+                            .available_monitors()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|monitor| {
+                                let area = monitor.work_area();
+                                let p = area.position();
+                                let size = area.size();
+                                bottom_right_position_on_monitor(
+                                    sz.width as i32,
+                                    sz.height as i32,
+                                    (p.x, p.y, size.width as i32, size.height as i32),
+                                )
+                            })
+                            .find(|(x, y)| {
+                                is_window_visible_on_monitors(
+                                    *x,
+                                    *y,
+                                    sz.width as i32,
+                                    sz.height as i32,
+                                    &mon_rects,
+                                )
+                            });
+                        if let Some((rx, ry)) = recovered {
+                            target_x = rx;
+                            target_y = ry;
+                            if let Ok(mut guard) = settings_for_setup.lock() {
+                                guard.x = Some(target_x);
+                                guard.y = Some(target_y);
+                                save_settings(&guard);
+                            }
+                        }
+                    }
+                    let _ = &mut sz;
+                }
 
                 #[cfg(windows)]
                 win_apply_webview_low_memory(&win);
@@ -9432,6 +9711,7 @@ pub fn run() {
             get_resolved_locale,
             trim_idle_memory,
             get_cats,
+            get_display_sleeping,
             get_game_active,
             get_gpu_eco_active,
             get_tablet_active,
@@ -10080,6 +10360,37 @@ mod side_menu_layout_tests {
         );
         assert_eq!(super::clamp_linux_drag_pos(640, 320, 420, 440, screen), (640, 320));
         assert_eq!(super::clamp_linux_drag_pos(-200, 300, 147, 154, None), (-200, 300));
+    }
+
+    #[test]
+    fn startup_offscreen_visibility_recovers_missing_pet_while_preserving_edge_peek() {
+        let primary = [(0, 0, 1920, 1080)];
+        let dual = [(0, 0, 1920, 1080), (-1920, 0, 1920, 1080)];
+
+        // Normal on-screen placement
+        assert!(super::is_window_visible_on_monitors(1472, 624, 420, 440, &primary));
+        // Legitimate left/right Edge-Peek (~35% visible on-screen) is preserved
+        assert!(super::is_window_visible_on_monitors(-260, 300, 420, 440, &primary));
+        assert!(super::is_window_visible_on_monitors(1760, 300, 420, 440, &primary));
+        // Secondary left monitor when still connected
+        assert!(super::is_window_visible_on_monitors(-1000, 400, 420, 440, &dual));
+        // Unplugged secondary monitor -> off-screen on primary-only setup (#214)
+        assert!(!super::is_window_visible_on_monitors(-1000, 400, 420, 440, &primary));
+        assert!(!super::is_window_visible_on_monitors(2400, 400, 420, 440, &primary));
+        // Windows minimized (-32000) and Win7 ULW parked (-16000) sentinels are always rejected
+        assert!(super::is_sentinel_offscreen_pos(-32000, -32000));
+        assert!(super::is_sentinel_offscreen_pos(-16000, -16000));
+        assert!(!super::is_window_visible_on_monitors(-32000, -32000, 420, 440, &primary));
+        assert!(!super::is_window_visible_on_monitors(-16000, -16000, 420, 440, &primary));
+
+        let compact = (0, 0, 1366, 768);
+        let (x, y) = super::bottom_right_position_on_monitor(420, 440, compact);
+        assert_eq!((x, y), (918, 260));
+        assert!(super::is_window_visible_on_monitors(x, y, 420, 440, &[compact]));
+        let negative = (-1366, 0, 1366, 768);
+        let (x, y) = super::bottom_right_position_on_monitor(420, 440, negative);
+        assert_eq!((x, y), (-448, 260));
+        assert!(super::is_window_visible_on_monitors(x, y, 420, 440, &[negative]));
     }
 
     #[test]
@@ -11266,6 +11577,34 @@ mod side_menu_layout_tests {
             serde_json::from_str(&raw).expect("deserialize roundtrip");
         assert_eq!(decoded.mac_origin_x, Some(1064.5));
         assert_eq!(decoded.mac_origin_y, Some(64.0));
+    }
+
+    #[test]
+    fn kuro_cursor_emit_skips_far_off_pet_noise_in_screen_gaze_mode() {
+        assert!(!super::should_emit_kuro_cursor(
+            false, true, true, false, false, false, false, false, false, false, false, false, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            false, true, true, false, false, false, false, false, false, true, false, false, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            false, true, true, false, false, false, false, false, false, false, true, false, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            false, true, true, true, false, false, false, false, false, true, false, false, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            true, false, false, false, false, false, false, false, false, false, false, false, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            false, true, true, false, false, false, false, false, false, false, false, true, true
+        ));
+        assert!(super::should_emit_kuro_cursor(
+            false, true, true, false, false, false, false, false, false, false, false, false, false
+        ));
+        assert!(!super::should_emit_kuro_cursor(
+            false, true, false, true, true, true, true, false, false, true, true, true, false
+        ));
     }
 
     #[test]

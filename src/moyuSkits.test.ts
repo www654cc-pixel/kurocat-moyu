@@ -73,8 +73,11 @@ test('dream skit shows a mumble line inside its window and clears it afterwards'
     assert.equal(f.id, 'dream');
     assert.equal(f.dream, 'D');
     // After the skit the bubble is gone and we are back to dozing
-    const end = untilId(d, 'dream'); // rng .99 → dream again after doze
-    assert.ok(end);
+    const end = advance(d, 6.1);
+    assert.equal(end.id, 'doze');
+    assert.equal(end.dream, null);
+    const next = untilId(d, 'dream'); // rng .99 → dream again after doze
+    assert.ok(next);
   } finally {
     Math.random = orig;
   }

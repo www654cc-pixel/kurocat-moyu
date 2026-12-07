@@ -5,7 +5,7 @@ import {
   type CatEarShape,
   type CatSkinConfig,
 } from './catSkins';
-import type { KeyboardLayoutId, KeySpec } from './keyboardLayout';
+import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
 import type { PadPoint } from './trackpad';
 import type { CatHitZone, PeekEdge } from './engineTypes';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
@@ -4462,6 +4462,7 @@ export class KuroCatEngine3D {
     this.moyuForcedIdle = next;
     if (next) {
       this.asleep = true;
+      this.releaseDeskInputActivity();
       this.idleAct = null;
       this.isCross = false;
       this.annoy = 0;
@@ -4910,6 +4911,7 @@ export class KuroCatEngine3D {
 
   public onTrackpad(points: readonly PadPoint[]): void {
     if (!this.desk.pad.enabled) return;
+    if (points.length > 0 && this.ignoreDeskInputWhileSleeping('abrupt')) return;
     this.desk.setContacts(points);
     if (points.length) {
       this.wake('abrupt');
@@ -5086,6 +5088,7 @@ export class KuroCatEngine3D {
     this.curiousUntil = -100;
     this.idleAct = null;
     this.asleep = true;
+    this.releaseDeskInputActivity();
     this.lastInput = this.elapsed - 90;
     this.nextZ = this.elapsed + 0.45;
   }
@@ -5648,6 +5651,7 @@ export class KuroCatEngine3D {
       }
       return;
     }
+    if (this.ignoreDeskInputWhileSleeping(repeat ? 'gentle' : 'abrupt')) return;
     const k = this.desk.resolveKey(vk);
     if (!k) return;
     if (fromDirectClick && !repeat) {
@@ -5673,8 +5677,9 @@ export class KuroCatEngine3D {
           this.tailKeyMode !== 'off' &&
           (this.desk.isRightEdgeTailKey(k.spec.id) ||
             (this.tailKeyMode === 'smart' && (k.spec.id === 'space' || k.spec.id === 'enter')));
+    const bubble = formatBubbleForVk(vk, k.spec, this.desk.getLayoutId()) || k.spec.label || k.spec.id;
     if (useTail) {
-      this.triggerTailKey(k.spec.id, k.spec.bubble || k.spec.label || k.spec.id);
+      this.triggerTailKey(k.spec.id, bubble);
       return;
     }
 
@@ -5696,7 +5701,7 @@ export class KuroCatEngine3D {
     this.director.kickPawImpact(paw.side, 1.0);
     this.nameTag3d.onTypingImpulse(paw.side);
     if (this.showKeyBubbles) {
-      this.spawnKeyPopup(k.spec.id, k.spec.bubble || k.spec.label || k.spec.id, paw.side);
+      this.spawnKeyPopup(k.spec.id, bubble, paw.side);
     }
   }
 
@@ -5716,6 +5721,7 @@ export class KuroCatEngine3D {
   }
 
   public onGlobalMouseMove(nx: number, ny: number): void {
+    if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     if (!this.embedded) {
       this.hasGlobalScreenCursor = true;
     }
@@ -5860,6 +5866,7 @@ export class KuroCatEngine3D {
   }
 
   public onMouseDown(btn: string, point?: PadPoint): void {
+    if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     if (this.desk.pad.enabled) this.desk.pad.press(point);
     this.wake('abrupt');
     this.lastMouse = this.elapsed;
@@ -5877,6 +5884,7 @@ export class KuroCatEngine3D {
   }
 
   public onMouseWheel(delta = 0): void {
+    if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     this.wake('abrupt');
     this.lastMouse = this.elapsed;
     this.paws.L.lastActive = this.elapsed;
@@ -6582,6 +6590,32 @@ export class KuroCatEngine3D {
     }
   }
 
+  private releaseDeskInputActivity(): void {
+    this.desk.releaseAllKeys();
+    this.desk.setContacts([]);
+    this.paws.L.down = false;
+    this.paws.R.down = false;
+    this.paws.L.keyId = null;
+    this.paws.R.keyId = null;
+    this.tailTap.down = false;
+    this.tailTap.keyId = null;
+    this.leftMouseDown = false;
+    this.rightMouseDown = false;
+    this.lastKey = -100;
+    this.lastMouse = -100;
+    this.pointerSamples = [];
+    for (const popup of this.popups) {
+      if (popup.upAt === null) popup.upAt = this.elapsed;
+    }
+  }
+
+  private ignoreDeskInputWhileSleeping(mode: 'gentle' | 'abrupt'): boolean {
+    if (!this.asleep && !this.moyuForcedIdle) return false;
+    // The first real input may wake an ordinary nap, but must not also strike a key or move the mouse.
+    this.wake(mode);
+    return true;
+  }
+
   private isMousing(): boolean {
     return (
       !this.privacyMode &&
@@ -6908,6 +6942,7 @@ export class KuroCatEngine3D {
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
     if (!this.asleep && !this.privacyMode && !blockingSleep && idleSec > sleepAfterSec) {
       this.asleep = true;
+      this.releaseDeskInputActivity();
       this.isCross = false;
       this.idleAct = null;
       this.nextZ = t + 0.9;
@@ -7173,7 +7208,7 @@ export class KuroCatEngine3D {
     if (this.privacyClose > 0.01 || this.privacyMode) {
       this.desk.syncPrivacyLabel(this.currentSkin?.id === 'dafeiyu');
     }
-    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose, mousing);
+    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose, mousing, this.asleep || this.moyuForcedIdle);
     this.desk.deskGroup.position.y = -peek * 1.65;
     this.desk.deskGroup.visible = peek < 0.85;
     this.catShadow.visible = this.chromaKeyBg === null && peek < 0.35;

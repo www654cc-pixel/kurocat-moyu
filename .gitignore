@@ -8,6 +8,7 @@ src-kylin/target/
 *.exe
 *.msi
 *.log
+tmp/
 .DS_Store
 Thumbs.db
 __pycache__/

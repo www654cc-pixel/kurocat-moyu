@@ -478,6 +478,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return 'active' as unknown as T;
 
     case 'is_win7_ulw_mode':
+    case 'get_display_sleeping':
+      return false as unknown as T;
     case 'get_game_active':
     case 'get_gpu_eco_active':
     case 'get_tablet_active':

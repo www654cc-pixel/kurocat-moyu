@@ -2641,6 +2641,7 @@ export class KeyboardAndMouse3D {
     deskHopY: number,
     privacyAlpha: number,
     mousing = true,
+    sleeping = false,
   ): void {
     if (deskHopY !== this.lastDeskHopY) {
       this.deskGroup.position.y = deskHopY;
@@ -2703,8 +2704,10 @@ export class KeyboardAndMouse3D {
       this.privacyMat.opacity = privacyAlpha;
     }
 
-    this.mouseTarget.multiplyScalar(1 - approach(1.6, dt));
-    this.mouseOffset.copy(this.mouseFollow.step(this.mouseTarget, dt));
+    if (!sleeping) {
+      this.mouseTarget.multiplyScalar(1 - approach(1.6, dt));
+      this.mouseOffset.copy(this.mouseFollow.step(this.mouseTarget, dt));
+    }
     this.mouseGroup.position.copy(this.mouseHome);
     if (this.pad.enabled) {
       this.mouseGroup.position.copy(this.padHome);
@@ -2740,7 +2743,7 @@ export class KeyboardAndMouse3D {
     const anyPress = Math.max(this.leftPress, this.rightPress);
     this.mouseShape.scale.set(1 + 0.03 * anyPress, 1 - 0.10 * anyPress, 1);
 
-    if (this.tabletActive) {
+    if (this.tabletActive && !sleeping) {
       this.tabletClock += dt;
       const idleGoal = mousing ? 0 : 1;
       this.tabletIdleBlend += (idleGoal - this.tabletIdleBlend) * approach(mousing ? 16 : 6.5, dt);
