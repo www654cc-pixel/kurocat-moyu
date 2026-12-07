@@ -615,6 +615,69 @@ pub(crate) fn notify_resize_settled(app: &AppHandle) {
     let _ = app.emit_to("main", "kuro-bubble-headroom-reset", epoch);
 }
 
+/// Re-evaluates active bubble headroom against the window's post-drag monitor `work_area`
+/// without collapsing to 0 first (#232).
+/// - When no apron is active, returns immediately (zero native window calls, zero events).
+/// - When the post-drag monitor still accommodates the exact same physical insets, performs
+///   zero native window moves/resizes and zero epoch bumps.
+/// - When dragged flush against a monitor bezel or across monitors so insets change, applies
+///   a single atomic frame update, bumps `epoch`, and emits `kuro-bubble-headroom-sync`.
+pub(crate) fn reclamp_after_drag(app: &AppHandle) {
+    let initial_epoch = {
+        let holder = app.state::<BubbleHeadroom>();
+        let cur = *holder.0.lock().unwrap();
+        if !cur.phys.is_active() && !cur.log.is_active() {
+            return;
+        }
+        cur.epoch
+    };
+
+    let res = on_window_thread(app, move |app| {
+        let cur = {
+            let holder = app.state::<BubbleHeadroom>();
+            let snapshot = *holder.0.lock().unwrap();
+            snapshot
+        };
+        if cur.epoch != initial_epoch || (!cur.phys.is_active() && !cur.log.is_active()) {
+            return Ok(None);
+        }
+        let req_top = cur.log.top;
+        let req_horiz = cur.log.left + cur.log.right;
+        let prev_phys = cur.phys;
+        let prev_log = cur.log;
+
+        let actual = apply_headroom_on_main(app, req_top, req_horiz, Some(cur.epoch))?;
+        if actual.stale {
+            return Ok(None);
+        }
+
+        let holder = app.state::<BubbleHeadroom>();
+        let mut guard = holder.0.lock().unwrap();
+        if guard.epoch != cur.epoch {
+            return Ok(None);
+        }
+        let phys_changed = guard.phys != prev_phys;
+        let log_changed = (actual.top - prev_log.top).abs() >= 0.5
+            || (actual.left - prev_log.left).abs() >= 0.5
+            || (actual.right - prev_log.right).abs() >= 0.5;
+        if !phys_changed && !log_changed {
+            return Ok(None);
+        }
+        guard.epoch = guard.epoch.wrapping_add(1);
+        let synced = BubbleInsetsLog {
+            epoch: guard.epoch,
+            stale: false,
+            ..actual
+        };
+        guard.log = synced;
+        Ok(Some(synced))
+    });
+
+    if let Ok(Some(actual_log)) = res {
+        let _ = app.emit_to("main", "kuro-bubble-headroom-sync", actual_log);
+    }
+}
+
 /// Synchronously collapses any active top/left/right bubble aprons before an anchor-sensitive
 /// native window operation (reset position, drag end, DPI change).
 /// Emits `kuro-bubble-headroom-reset` so the frontend unlocks stage locks and re-syncs.

@@ -1177,6 +1177,8 @@ pub struct AppState {
     pub mcp_enabled: Arc<AtomicBool>,
     pub update_banner_open: Arc<AtomicBool>,
     pub treat_active: Arc<AtomicBool>,
+    pub fishing_active: Arc<AtomicBool>,
+    pub fishing_snapshot: Arc<Mutex<Option<serde_json::Value>>>,
     pub paused_guard: Arc<AtomicBool>,
     pub peek_edge: Arc<Mutex<String>>,
     pub peek_preview_edge: Arc<Mutex<String>>,
@@ -2077,7 +2079,14 @@ fn current_pet_rect_and_monitor(app: &AppHandle) -> Option<((i32, i32, i32, i32)
 }
 
 fn side_menu_geometry(app: &AppHandle) -> Option<(i32, i32, f64, f64, u32, u32)> {
-    let (pet_rect, work_area, sf) = current_pet_rect_and_monitor(app)?;
+    let (mut pet_rect, work_area, sf) = current_pet_rect_and_monitor(app)?;
+    if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+        // While fishing the window carries invisible mouse/keyboard "right air" for the 3D
+        // sailboat scene; anchor the menu to the visible cat portion instead (#v5.1.9).
+        let (px, py, pw, ph) = pet_rect;
+        let trimmed_w = (f64::from(pw) * 0.64).round().max(120.0 * sf) as i32;
+        pet_rect = (px, py, trimmed_w.min(pw), ph);
+    }
     let mon_logical_h = work_area.3 as f64 / sf.max(0.5);
     let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 608.0);
     let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
@@ -2827,6 +2836,62 @@ async fn record_treat_fed(
     .map_err(|e| e.to_string())
 }
 
+// ---- Desktop fishing minigame backend (#v5.1.9) ----
+
+#[tauri::command]
+fn set_fishing_active(app: AppHandle, state: State<'_, AppState>, active: bool) {
+    state.fishing_active.store(active, Ordering::Release);
+    if active {
+        handover_stage::cancel(&app);
+    } else {
+        #[cfg(windows)]
+        if win_needs_win7_ulw() {
+            win7_layered::release_fishing_capture();
+        }
+    }
+}
+
+#[tauri::command]
+fn sync_fishing_state(app: AppHandle, state: State<'_, AppState>, snapshot: serde_json::Value) {
+    *state.fishing_snapshot.lock().unwrap() = Some(snapshot.clone());
+    let _ = app.emit("kuro-fishing-state", snapshot);
+}
+
+#[tauri::command]
+fn get_fishing_state(state: State<'_, AppState>) -> Option<serde_json::Value> {
+    state.fishing_snapshot.lock().unwrap().clone()
+}
+
+#[tauri::command]
+async fn fishing_command_from_menu(app: AppHandle, cmd: serde_json::Value) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let action = cmd.get("action").and_then(|v| v.as_str());
+        if matches!(action, Some("start" | "feed-treat" | "summon-test")) {
+            close_context_menu_inner(&app);
+            if !state.paused_guard.load(Ordering::Relaxed) {
+                set_pet_visible(&app, true);
+            }
+            handover_stage::cancel(&app);
+        }
+        match action {
+            Some("start") => {
+                state.fishing_active.store(true, Ordering::Release);
+            }
+            Some("stop") => {
+                state.fishing_active.store(false, Ordering::Release);
+                #[cfg(windows)]
+                if win_needs_win7_ulw() {
+                    win7_layered::release_fishing_capture();
+                }
+            }
+            _ => {}
+        }
+        let _ = app.emit("kuro-fishing-cmd", cmd);
+    })
+    .await;
+}
+
 #[tauri::command]
 async fn preview_scale(app: AppHandle, scale: f64) {
     let clamped = scale.clamp(0.20, 1.50);
@@ -3129,6 +3194,12 @@ fn run_windows_native_drag(app: AppHandle, initial_cursor: Option<(i32, i32)>) -
         );
     }
 
+    #[cfg(windows)]
+    if is_win7 {
+        // Starting a native window drag ends any fishing pointer capture on the Win7 ULW layer.
+        win7_layered::release_fishing_capture();
+    }
+
     let ins = bubble_headroom::insets_phys(&app);
     let pet_win_w = (win_w - ins.left - ins.right).max(1);
     let pet_win_h = (win_h - ins.top).max(1);
@@ -3295,18 +3366,22 @@ fn run_windows_native_drag(app: AppHandle, initial_cursor: Option<(i32, i32)>) -
                 .map(|(_, work)| work)
                 .or_else(|| monitor_areas.first().map(|(_, work)| *work))
                 .unwrap_or((v_left, v_top, v_w, v_h));
-            let detected_edge = detect_corner_safe_peek_edge(
-                pt.x,
-                pt.y,
-                last_x + ins.left,
-                last_y + ins.top,
-                pet_win_w,
-                pet_win_h,
-                active_mon.0,
-                active_mon.1,
-                active_mon.2,
-                active_mon.3,
-            );
+            let detected_edge = if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+                "none"
+            } else {
+                detect_corner_safe_peek_edge(
+                    pt.x,
+                    pt.y,
+                    last_x + ins.left,
+                    last_y + ins.top,
+                    pet_win_w,
+                    pet_win_h,
+                    active_mon.0,
+                    active_mon.1,
+                    active_mon.2,
+                    active_mon.3,
+                )
+            };
             if suppress_edge != "none" && detected_edge == "none" {
                 suppress_edge = "none";
             }
@@ -3517,18 +3592,22 @@ fn run_macos_native_drag(app: AppHandle, initial_cursor_pts: Option<(f64, f64)>)
             let (ak_cx, ak_cy) = macos_quartz_to_appkit_point(cur_x, cur_y, snap.primary_height);
             let active_vis =
                 macos_active_visible_frame(&screen_pairs, ak_cx, ak_cy).unwrap_or(fallback_vis);
-            let detected_edge = detect_corner_safe_peek_edge(
-                ak_cx.round() as i32,
-                ak_cy.round() as i32,
-                last_x.round() as i32,
-                last_y.round() as i32,
-                snap.width.round() as i32,
-                snap.height.round() as i32,
-                active_vis.0.round() as i32,
-                active_vis.1.round() as i32,
-                active_vis.2.round() as i32,
-                active_vis.3.round() as i32,
-            );
+            let detected_edge = if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+                "none"
+            } else {
+                detect_corner_safe_peek_edge(
+                    ak_cx.round() as i32,
+                    ak_cy.round() as i32,
+                    last_x.round() as i32,
+                    last_y.round() as i32,
+                    snap.width.round() as i32,
+                    snap.height.round() as i32,
+                    active_vis.0.round() as i32,
+                    active_vis.1.round() as i32,
+                    active_vis.2.round() as i32,
+                    active_vis.3.round() as i32,
+                )
+            };
             if suppress_edge != "none" && detected_edge == "none" {
                 suppress_edge = "none";
             }
@@ -3747,6 +3826,16 @@ fn finalize_peek_edge_for_app(app: &AppHandle) -> String {
         })
         .unwrap_or_else(|_| "none".to_string());
     let _ = app.emit("kuro-peek-preview", "none");
+
+    // Fishing owns the whole pet window while active: never snap to an Edge-Peek position.
+    if state.fishing_active.load(Ordering::Relaxed) {
+        if let Ok(mut guard) = state.peek_edge.lock() {
+            *guard = "none".to_string();
+        }
+        let _ = app.emit("kuro-peek-edge", "none");
+        bubble_headroom::reclamp_after_drag(app);
+        return "none".to_string();
+    }
 
     #[cfg(target_os = "macos")]
     let detected = {
@@ -4126,18 +4215,22 @@ fn run_linux_x11_native_drag(app: AppHandle) -> bool {
                 let ms = mon.size();
                 (mp.x, mp.y, ms.width as i32, ms.height as i32)
             };
-            let detected_edge = detect_linux_edge_peek_after_drag(
-                cur_x,
-                cur_y,
-                tx + ins.left,
-                ty + ins.top,
-                pet_w,
-                pet_h,
-                wx,
-                wy,
-                ww,
-                wh,
-            );
+            let detected_edge = if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+                "none"
+            } else {
+                detect_linux_edge_peek_after_drag(
+                    cur_x,
+                    cur_y,
+                    tx + ins.left,
+                    ty + ins.top,
+                    pet_w,
+                    pet_h,
+                    wx,
+                    wy,
+                    ww,
+                    wh,
+                )
+            };
             if detected_edge == "none" {
                 suppress_edge = None;
             }
@@ -4172,6 +4265,11 @@ fn run_linux_x11_native_drag(app: AppHandle) -> bool {
             }
         }
         std::thread::sleep(Duration::from_millis(8));
+    }
+
+    if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+        // Fishing suppresses Edge-Peek; re-clamp any bubble apron left over from the drag (#v5.1.9).
+        bubble_headroom::reclamp_after_drag(&app);
     }
 
     true
@@ -4363,9 +4461,14 @@ async fn wait_linux_drag_end(app: AppHandle) -> bool {
                                 let ms = mon.size();
                                 (mp.x, mp.y, ms.width as i32, ms.height as i32)
                             };
-                            let detected_edge = detect_linux_edge_peek_after_drag(
-                                cur_x, cur_y, eff_x, eff_y, win_w, win_h, wx, wy, ww, wh,
-                            );
+                            let detected_edge =
+                                if app.state::<AppState>().fishing_active.load(Ordering::Relaxed) {
+                                    "none"
+                                } else {
+                                    detect_linux_edge_peek_after_drag(
+                                        cur_x, cur_y, eff_x, eff_y, win_w, win_h, wx, wy, ww, wh,
+                                    )
+                                };
                             if detected_edge == "none" {
                                 suppress_edge = None;
                             }
@@ -9245,6 +9348,8 @@ pub fn run() {
             mcp_enabled,
             update_banner_open,
             treat_active: Arc::new(AtomicBool::new(false)),
+            fishing_active: Arc::new(AtomicBool::new(false)),
+            fishing_snapshot: Arc::new(Mutex::new(None)),
             paused_guard,
             peek_edge: Arc::new(Mutex::new("none".to_string())),
             peek_preview_edge: Arc::new(Mutex::new("none".to_string())),
@@ -9742,6 +9847,10 @@ pub fn run() {
             start_treat_feed_from_menu,
             set_treat_active,
             record_treat_fed,
+            set_fishing_active,
+            sync_fishing_state,
+            get_fishing_state,
+            fishing_command_from_menu,
             preview_scale,
             preview_opacity,
             preview_sound_volume,
