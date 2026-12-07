@@ -3648,3 +3648,16 @@ html.win7-ulw-mode .onboarding-overlay {
   display: none !important;
 }
 
+
+/* Handmade Santa Hat row (knitting unlock, v5.2.0) */
+.crown-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.crown-emoji {
+  font-size: 11.5px;
+  line-height: 1;
+  flex-shrink: 0;
+}

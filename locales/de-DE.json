@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "Lachs",
     "treat_flavor_bonito": "Bonito",
     "treat_flavor_lobster": "Hummer",
+    "santa_hat_label": "Strick-Nikolausmütze",
     "nametag_short": "Fisch-Marke",
     "nametag_placeholder": "Katzenname…",
     "nametag_clear_title": "Namen löschen",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 Goldkrone! +{casts}",
     "crown_wear_now": "👑 Aufsetzen",
     "crown_keep_bag": "🎒 Später"
+  },
+  "knitting": {
+    "unlock_bubble": "Während deiner Pause habe ich selbst eine Nikolausmütze gestrickt!",
+    "close_title": "Schließen"
   }
 }

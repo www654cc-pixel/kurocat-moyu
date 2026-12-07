@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "鮭魚",
     "treat_flavor_bonito": "海鹽鰹魚",
     "treat_flavor_lobster": "鮮龍蝦",
+    "santa_hat_label": "手織聖誕帽",
     "nametag_short": "小魚貓牌",
     "nametag_placeholder": "輸入貓咪名字…",
     "nametag_clear_title": "清除貓牌名字",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 黃金皇冠！+{casts}次",
     "crown_wear_now": "👑 立刻戴上",
     "crown_keep_bag": "🎒 先不戴"
+  },
+  "knitting": {
+    "unlock_bubble": "趁主人你休息，我親手織了一頂聖誕帽！",
+    "close_title": "關閉提示"
   }
 }

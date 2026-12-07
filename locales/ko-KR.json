@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "연어",
     "treat_flavor_bonito": "가다랑어",
     "treat_flavor_lobster": "랍스터",
+    "santa_hat_label": "손뜨개 산타 모자",
     "nametag_short": "생선 이름표",
     "nametag_placeholder": "고양이 이름…",
     "nametag_clear_title": "이름 지우기",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 황금 왕관! +{casts}회",
     "crown_wear_now": "👑 바로 쓰기",
     "crown_keep_bag": "🎒 나중에"
+  },
+  "knitting": {
+    "unlock_bubble": "주인님 쉬는 동안 제가 직접 산타 모자를 떴어요!",
+    "close_title": "닫기"
   }
 }

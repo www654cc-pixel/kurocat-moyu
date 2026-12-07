@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "Salmão",
     "treat_flavor_bonito": "Bonito",
     "treat_flavor_lobster": "Lagosta",
+    "santa_hat_label": "Gorro natalino",
     "nametag_short": "Placa Peixe",
     "nametag_placeholder": "Nome do gato…",
     "nametag_clear_title": "Limpar nome",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 Coroa dourada! +{casts}",
     "crown_wear_now": "👑 Usar agora",
     "crown_keep_bag": "🎒 Depois"
+  },
+  "knitting": {
+    "unlock_bubble": "Enquanto você descansava, tricotei um gorro natalino sozinho!",
+    "close_title": "Fechar"
   }
 }

@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "三文鱼",
     "treat_flavor_bonito": "海盐鲣鱼",
     "treat_flavor_lobster": "鲜龙虾",
+    "santa_hat_label": "手织圣诞帽",
     "nametag_short": "小鱼猫牌",
     "nametag_placeholder": "输入猫咪名字…",
     "nametag_clear_title": "清除猫牌名字",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 黄金皇冠！+{casts}次",
     "crown_wear_now": "👑 立刻戴上",
     "crown_keep_bag": "🎒 先不戴"
+  },
+  "knitting": {
+    "unlock_bubble": "趁主人你休息，我亲手织了一顶圣诞帽！",
+    "close_title": "关闭提示"
   }
 }

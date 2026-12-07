@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "Лосось",
     "treat_flavor_bonito": "Бонито",
     "treat_flavor_lobster": "Лобстер",
+    "santa_hat_label": "Вязаная шапка",
     "nametag_short": "Жетон",
     "nametag_placeholder": "Имя котика…",
     "nametag_clear_title": "Очистить имя",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 Золотая корона! +{casts}",
     "crown_wear_now": "👑 Надеть",
     "crown_keep_bag": "🎒 Позже"
+  },
+  "knitting": {
+    "unlock_bubble": "Пока ты отдыхал, я сам связал новогоднюю шапку!",
+    "close_title": "Закрыть"
   }
 }

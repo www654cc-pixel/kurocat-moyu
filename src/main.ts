@@ -40,6 +40,11 @@ import type { MoyuDeskPropId } from './moyuVisualTypes';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import type { DesktopFishingController } from './fishingDesktop';
 import {
+  loadKnittingPersisted,
+  saveKnittingPersisted,
+  type KnittingPersistedState,
+} from './knittingState';
+import {
   cloneFishingSnapshot,
   consumeFishingTreatOnSnapshot,
   hasFishingTreatStock,
@@ -560,6 +565,12 @@ function buildFishingCallbacks(): DesktopFishingCallbacks {
     onWearCrownChange(wear) {
       const visible = fishingSnapshot.crownUnlocked && wear;
       fishingSnapshot.wearCrown = visible;
+      if (visible && knittingPersisted.wearSantaHat) {
+        // Crown and Santa Hat share the top-of-head slot (mutually exclusive)
+        knittingPersisted = { ...knittingPersisted, wearSantaHat: false };
+        persistKnittingState(true);
+        engine3d?.setKnittingState({ wearSantaHat: false });
+      }
       engine3d?.setCrownVisible(visible);
       if (active3d && engine3d) syncEngine3DState();
       syncFishingSnapshotToBackend(true);
@@ -662,6 +673,7 @@ function disposeFishingController(): void {
     syncFishingSnapshotToBackend(true);
   }
   agentCompanion.syncExternalActivityState();
+  syncSantaHatBubbleUI();
 }
 
 function stopFishingDesktop(): void {
@@ -680,6 +692,7 @@ function stopFishingDesktop(): void {
   }
   syncFishingSnapshotToBackend(true);
   agentCompanion.syncExternalActivityState();
+  syncSantaHatBubbleUI();
   scheduleFishingIdleDispose();
 }
 
@@ -788,6 +801,7 @@ async function startFishingDesktop(testCatchId?: FishingCatchId): Promise<void> 
     void invoke('set_fishing_active', { active: true }).catch(() => {});
   }
   syncFishingSnapshotToBackend(true);
+  syncSantaHatBubbleUI();
 }
 
 function recordFocusFishingInput(opts: {
@@ -894,6 +908,11 @@ function handleFishingMenuCommand(cmd: FishingMenuCommand): void {
       if (!fishingSnapshot.crownUnlocked) return;
       const nextWear = typeof cmd.wear === 'boolean' ? cmd.wear : !fishingSnapshot.wearCrown;
       fishingSnapshot.wearCrown = nextWear;
+      if (nextWear && knittingPersisted.wearSantaHat) {
+        knittingPersisted = { ...knittingPersisted, wearSantaHat: false };
+        persistKnittingState(true);
+        engine3d?.setKnittingState({ wearSantaHat: false });
+      }
       engine3d?.setCrownVisible(nextWear);
       if (fishingController) {
         fishingController.setWearCrown(nextWear);
@@ -915,6 +934,82 @@ function handleFishingMenuCommand(cmd: FishingMenuCommand): void {
       void startFishingDesktop(cmd.catchId);
       break;
   }
+}
+
+// ---- Rest-time knitting & wearable Santa Hat (v5.2.0) ----
+const santaHatBubbleEl = document.getElementById('santa-hat-bubble') as HTMLDivElement | null;
+const btnSantaHatBubbleCloseEl = document.getElementById(
+  'btn-santa-hat-bubble-close',
+) as HTMLButtonElement | null;
+
+let knittingPersisted: KnittingPersistedState = loadKnittingPersisted();
+// Cross-window sync (menu window toggles the hat; the pet window persists progress).
+const knittingChannel: BroadcastChannel | null =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kurocat-knitting-v1') : null;
+
+let lastKnittingSaveMs = 0;
+function persistKnittingState(force = false): void {
+  const now = performance.now();
+  if (!force && now - lastKnittingSaveMs < 15_000) return;
+  lastKnittingSaveMs = now;
+  saveKnittingPersisted(knittingPersisted);
+  try {
+    knittingChannel?.postMessage({ type: 'set-state', state: knittingPersisted });
+  } catch {
+    // ignore closed channel
+  }
+}
+
+function isSantaHatActive(): boolean {
+  return Boolean(
+    knittingPersisted.santaHatUnlocked &&
+      knittingPersisted.wearSantaHat &&
+      !isNonCatBreedId(settings.catBreed),
+  );
+}
+
+function shouldShowSantaHatBubble(): boolean {
+  return Boolean(
+    knittingPersisted.santaHatUnlocked &&
+      !knittingPersisted.santaHatBubbleDismissed &&
+      !privacyActive &&
+      !treatModeActive &&
+      !fishingSnapshot.active &&
+      !tailPickerOpen,
+  );
+}
+
+function syncSantaHatBubbleUI(): void {
+  if (!santaHatBubbleEl) return;
+  santaHatBubbleEl.classList.toggle('hidden', !shouldShowSantaHatBubble());
+}
+
+function dismissSantaHatBubble(): void {
+  if (knittingPersisted.santaHatBubbleDismissed) {
+    syncSantaHatBubbleUI();
+    return;
+  }
+  knittingPersisted = { ...knittingPersisted, santaHatBubbleDismissed: true };
+  engine3d?.setKnittingState({ santaHatBubbleDismissed: true });
+  persistKnittingState(true);
+  syncSantaHatBubbleUI();
+}
+
+if (santaHatBubbleEl) {
+  // Keep clicks on the bubble from dragging the pet window through it.
+  santaHatBubbleEl.addEventListener('mousedown', (e) => e.stopPropagation());
+  santaHatBubbleEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+btnSantaHatBubbleCloseEl?.addEventListener('click', dismissSantaHatBubble);
+
+if (knittingChannel) {
+  knittingChannel.onmessage = (ev) => {
+    const data = ev?.data as { type?: string; state?: KnittingPersistedState } | null;
+    if (!data || data.type !== 'set-state' || !data.state) return;
+    knittingPersisted = { ...knittingPersisted, ...data.state };
+    engine3d?.setKnittingState(knittingPersisted);
+    syncSantaHatBubbleUI();
+  };
 }
 
 // Lazy-loaded Three.js 3D engine (NEVER imported when user stays in 2D mode -> +0 MB overhead!)
@@ -1549,6 +1644,19 @@ function activateRenderEngine(): void {
         };
         engine3d.onInteractionSync = syncPetInteractionToLive;
         engine3d.onTreatUpdate = (st) => handleTreatEngineUpdate('3d', st);
+        engine3d.setKnittingState(knittingPersisted);
+        engine3d.onKnittingChange = (snap, reason) => {
+          knittingPersisted = {
+            enabled: snap.enabled,
+            totalSeconds: snap.totalSeconds,
+            santaHatUnlocked: snap.santaHatUnlocked,
+            wearSantaHat: snap.wearSantaHat,
+            santaHatBubbleDismissed: snap.santaHatBubbleDismissed,
+            sessionsCount: snap.sessionsCount,
+          };
+          persistKnittingState(reason !== 'progress');
+          syncSantaHatBubbleUI();
+        };
         engine3d.onMoyuDream = setMoyuDreamBubble;
         activateRenderEngine();
       })

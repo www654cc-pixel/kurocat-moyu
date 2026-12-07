@@ -28,6 +28,13 @@ import {
   parseObsEyeAnchor,
   type ObsEyeAnchor,
 } from './obsEyeAnchor';
+import {
+  KNITTING_STORAGE_KEY,
+  KNITTING_TARGET_SECONDS,
+  loadKnittingPersisted,
+  mergeKnittingPersisted,
+  type KnittingPersistedState,
+} from './knittingState';
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
@@ -217,6 +224,46 @@ let settingsPatchSeq = 0;
 // Last global cursor position (screen-normalized), re-mapped through the active eye anchor (#218).
 let lastObsMouseNX: number | null = null;
 let lastObsMouseNY: number | null = null;
+
+// Rest-time knitting state (shared localStorage with the pet window; hat=santa URL override for streamers)
+let obsKnittingState: KnittingPersistedState = loadKnittingPersisted();
+const overrideHat = params.get('hat')?.trim().toLowerCase() === 'santa' ? 'santa' : null;
+
+function getEffectiveObsKnittingState(): KnittingPersistedState {
+  if (overrideHat === 'santa') {
+    return {
+      ...obsKnittingState,
+      totalSeconds: KNITTING_TARGET_SECONDS,
+      santaHatUnlocked: true,
+      wearSantaHat: true,
+    };
+  }
+  return obsKnittingState;
+}
+
+function applyObsKnittingState(raw: unknown): void {
+  obsKnittingState = mergeKnittingPersisted(obsKnittingState, raw);
+  engine3d?.setKnittingState(getEffectiveObsKnittingState());
+}
+
+if (typeof BroadcastChannel !== 'undefined') {
+  const knittingChannel = new BroadcastChannel('kurocat-knitting-v1');
+  knittingChannel.onmessage = (ev) => {
+    const msg = ev.data as { type?: string; state?: unknown } | null;
+    if (msg?.type === 'set-state') {
+      applyObsKnittingState(msg.state);
+    }
+  };
+}
+window.addEventListener('storage', (ev) => {
+  if (ev.key === KNITTING_STORAGE_KEY && ev.newValue) {
+    try {
+      applyObsKnittingState(JSON.parse(ev.newValue));
+    } catch {
+      // ignore malformed payloads
+    }
+  }
+});
 
 let tauriInvokeFn: (<T>(cmd: string, args?: Record<string, unknown>) => Promise<T>) | null = null;
 let tauriCloseFallbackFn: (() => Promise<void>) | null = null;
@@ -419,6 +466,7 @@ function syncObs3D(
     engine3d.setPrivacyMode(privacyActive);
     engine3d.setGameActive(gameActive || gpuEcoActive);
     engine3d.setScreenGazeAnchor(obsEyeAnchorCoords(resolveActiveObsEyeAnchor()));
+    engine3d.setKnittingState(getEffectiveObsKnittingState());
     engine3d.setChromaKeyBg(getActiveChromaHex());
     if (!active3d) {
       canvas3d.classList.remove('hidden');

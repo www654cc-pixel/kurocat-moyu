@@ -199,6 +199,7 @@
     "treat_flavor_salmon": "サーモン",
     "treat_flavor_bonito": "かつお",
     "treat_flavor_lobster": "ロブスター",
+    "santa_hat_label": "手編みサンタ帽",
     "nametag_short": "お魚名札",
     "nametag_placeholder": "猫の名前を入力…",
     "nametag_clear_title": "名前をクリア",
@@ -587,5 +588,9 @@
     "crown_choice_repeat": "👑 黄金の王冠！+{casts}回",
     "crown_wear_now": "👑 今すぐかぶる",
     "crown_keep_bag": "🎒 あとで"
+  },
+  "knitting": {
+    "unlock_bubble": "ご主人さまの休憩中に、自分でサンタ帽を編んだよ！",
+    "close_title": "閉じる"
   }
 }

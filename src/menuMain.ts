@@ -23,6 +23,13 @@ import {
   type FishingRuleMode,
   type FishingSnapshot,
 } from './fishingTypes';
+import {
+  KNITTING_STORAGE_KEY,
+  loadKnittingPersisted,
+  mergeKnittingPersisted,
+  saveKnittingPersisted,
+  type KnittingPersistedState,
+} from './knittingState';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import {
   applyDomTranslations,
@@ -1194,6 +1201,71 @@ function syncInteractCollapseUI(): void {
 // ---- Desktop fishing minigame menu wiring (#v5.1.9) ----
 let fishingState: FishingSnapshot = cloneFishingSnapshot(DEFAULT_FISHING_SNAPSHOT);
 
+// ---- Rest-time knitting & wearable Santa Hat menu wiring (v5.2.0) ----
+let knittingState: KnittingPersistedState = loadKnittingPersisted();
+const knittingChannel: BroadcastChannel | null =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kurocat-knitting-v1') : null;
+
+function refreshKnittingStateFromStorage(): void {
+  knittingState = mergeKnittingPersisted(knittingState, loadKnittingPersisted());
+  syncSantaHatUI();
+}
+
+function broadcastKnittingState(state: KnittingPersistedState): void {
+  const merged = mergeKnittingPersisted(loadKnittingPersisted(), state);
+  knittingState = merged;
+  saveKnittingPersisted(merged);
+  try {
+    knittingChannel?.postMessage({ type: 'set-state', state: merged });
+  } catch {
+    // ignore closed channel
+  }
+}
+
+if (knittingChannel) {
+  knittingChannel.onmessage = (ev) => {
+    const msg = ev.data as { type?: string; state?: unknown } | null;
+    if (msg?.type === 'set-state' && msg.state) {
+      knittingState = mergeKnittingPersisted(knittingState, msg.state);
+      syncSantaHatUI();
+    }
+  };
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === KNITTING_STORAGE_KEY) {
+      refreshKnittingStateFromStorage();
+    }
+  });
+  window.addEventListener('focus', () => {
+    refreshKnittingStateFromStorage();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refreshKnittingStateFromStorage();
+    }
+  });
+}
+
+function syncSantaHatUI(): void {
+  const unlocked = Boolean(knittingState.santaHatUnlocked);
+  // Keep the handmade Santa Hat completely hidden (surprise!) until the cat finishes knitting it.
+  const label = t('menu.santa_hat_label');
+  const rowLabelEl = document.getElementById('santa-hat-row-label');
+  const swEl = document.getElementById('sw-wear-santa-hat');
+  if (rowLabelEl) rowLabelEl.textContent = label;
+  if (swEl) swEl.setAttribute('aria-label', label);
+  const rowEl = document.getElementById('santa-hat-row');
+  if (rowEl) {
+    rowEl.classList.toggle('hidden', !unlocked);
+    rowEl.title = unlocked ? t('knitting.unlock_bubble') : '';
+  }
+  if (swEl) {
+    setToggleSwitch('sw-wear-santa-hat', unlocked && Boolean(knittingState.wearSantaHat));
+  }
+}
+
 function applyFishingSnapshot(raw: Partial<FishingSnapshot> | null | undefined): void {
   if (!raw || typeof raw !== 'object') return;
   const base = cloneFishingSnapshot(DEFAULT_FISHING_SNAPSHOT);
@@ -1334,6 +1406,7 @@ function syncFishingMenuUI(): void {
     goldRodRowEl.classList.toggle('hidden', !hasGoldRod);
   }
   setToggleSwitch('sw-use-gold-rod-fishing', hasGoldRod && Boolean(fishingState.useGoldRod));
+  syncSantaHatUI();
 
   const drumstickN = fishingState.dexCounts.drumstick;
   const salmonN = fishingState.dexCounts.salmon;
@@ -2156,6 +2229,19 @@ async function bootstrap(): Promise<void> {
           fishingState.useGoldRod = nextUse;
           syncFishingMenuUI();
           void sendFishingCommand({ action: 'toggle-gold-rod', use: nextUse });
+          break;
+        }
+        case 'toggle-wear-santa-hat': {
+          if (!knittingState.santaHatUnlocked) break;
+          const nextWear = !knittingState.wearSantaHat;
+          knittingState = { ...knittingState, wearSantaHat: nextWear };
+          if (nextWear && fishingState.wearCrown) {
+            fishingState.wearCrown = false;
+            void sendFishingCommand({ action: 'toggle-crown', wear: false });
+          }
+          broadcastKnittingState(knittingState);
+          syncSantaHatUI();
+          syncFishingMenuUI();
           break;
         }
         case 'toggle-privacy':

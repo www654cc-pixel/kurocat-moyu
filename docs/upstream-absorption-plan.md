@@ -14,11 +14,11 @@
 
 ## 阶段 2：钓鱼小游戏（上游 v5.1.9，3D-only 移植）
 
-- [ ] 2a. 核心 3D 文件：`fishingTypes.ts`、`fishingDesktop.ts`、`fishingCatches3d.ts`、 sail icon 资产；依赖 shim（`isNonCatBreedId`、character adapter 类型）
-- [ ] 2b. 后端：lib.rs 命令（set_fishing_active / sync_fishing_state / get_fishing_state / fishing_command_from_menu）+ AppState 字段 + Win7 捕获特例
-- [ ] 2c. 引擎集成：catEngine3d.ts 钓鱼状态钩子（注意与 MoyuBox `isFishing` 摸鱼状态的命名区分）
-- [ ] 2d. 主窗口与菜单：main.ts 场景挂载、menuMain.ts 菜单命令、menu.html 入口
-- [ ] 2e. i18n 九语 + `test-fishing-modes.mjs` 接入 CI
+- [x] 2a. 核心 3D 文件：`fishingTypes.ts`、`fishingDesktop.ts`、`fishingCatches3d.ts`、 sail icon 资产；依赖 shim（`isNonCatBreedId`、character adapter 类型）
+- [x] 2b. 后端：lib.rs 命令（set_fishing_active / sync_fishing_state / get_fishing_state / fishing_command_from_menu）+ AppState 字段 + Win7 捕获特例
+- [x] 2c. 引擎集成：catEngine3d.ts 钓鱼状态钩子（注意与 MoyuBox `isFishing` 摸鱼状态的命名区分）
+- [x] 2d. 主窗口与菜单：main.ts 场景挂载、menuMain.ts 菜单命令、menu.html 入口
+- [x] 2e. i18n 九语 + `test-fishing-modes.mjs` 接入 CI
 
 ## 阶段 3：圣诞帽编织（上游 v5.2.0，应季）
 

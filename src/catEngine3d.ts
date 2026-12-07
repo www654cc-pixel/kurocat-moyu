@@ -17,6 +17,16 @@ import { castContact, isCastSkin } from './handoverLite/cast';
 import siameseYowl from './handoverLite/yowl.json';
 import { HandoverStage, type HandoverStageHost } from './handoverStage';
 import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
+import {
+  DEFAULT_KNITTING_PERSISTED,
+  KNITTING_MAX_SESSION_SECONDS,
+  KNITTING_TARGET_SECONDS,
+  buildKnittingSnapshot,
+  normalizeKnittingPersisted,
+  type KnittingPersistedState,
+  type KnittingSnapshot,
+} from './knittingState';
+import { KnittingProps3D, WearableSantaHat3D } from './knitting3d';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import {
   FurShaderSystem,
@@ -1914,6 +1924,27 @@ export class KuroCatEngine3D {
   private crownGroup: THREE.Group | null = null;
   private crownLoading = false;
   private crownVisible = false;
+  // ---- Rest-time knitting & wearable Santa Hat (v5.2.0) ----
+  private knittingProps3d: KnittingProps3D | null = null;
+  private santaHat3d: WearableSantaHat3D | null = null;
+  private knittingPersisted: KnittingPersistedState = { ...DEFAULT_KNITTING_PERSISTED };
+  private knittingActive = false;
+  private knittingSessionSec = 0;
+  private knittingFinishedThisIdle = false;
+  private knittingTimeScale = 1;
+  private knittingMaxSessionSec = KNITTING_MAX_SESSION_SECONDS;
+  private knittingLastEmitMs = 0;
+  private knitAmt = 0;
+  private knitPhase = 0;
+  private knitGlanceAmt = 0;
+  private knitNextGlanceAt = 11.5;
+  private knitGlanceUntil = -100;
+  private santaHatPopUntil = -100;
+  private readonly knitStitchCenter = new THREE.Vector3();
+  private readonly knitYarnHome = new THREE.Vector3();
+  public onKnittingChange:
+    | ((snap: KnittingSnapshot, reason: 'start' | 'progress' | 'stop' | 'unlocked' | 'hat') => void)
+    | null = null;
   public onDeepSleep: (() => void) | null = null;
   public onInteractionSync: ((ev: PetInteractionEvent) => void) | null = null;
   public onTreatUpdate: ((status: TreatStatusSnapshot) => void) | null = null;
@@ -3727,6 +3758,11 @@ export class KuroCatEngine3D {
 
   public setCrownVisible(visible: boolean): void {
     this.crownVisible = visible;
+    if (visible && this.knittingPersisted.wearSantaHat) {
+      // Crown and Santa Hat share the top-of-head slot (mutually exclusive)
+      this.knittingPersisted.wearSantaHat = false;
+      this.emitKnittingSnapshot('hat', true);
+    }
     if (visible && !this.crownGroup && !this.crownLoading) {
       this.crownLoading = true;
       void import('./fishingCatches3d')
@@ -3762,6 +3798,216 @@ export class KuroCatEngine3D {
     if (!this.isContextLost()) {
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  // ---- Rest-Time Knitting & Wearable Handmade Santa Hat Public API (v5.2.0) ----
+
+  private ensureKnittingProps3D(): KnittingProps3D {
+    if (!this.knittingProps3d) {
+      this.knittingProps3d = new KnittingProps3D();
+      this.scene.add(this.knittingProps3d.root);
+    }
+    return this.knittingProps3d;
+  }
+
+  private ensureSantaHat3D(): WearableSantaHat3D {
+    if (!this.santaHat3d) {
+      this.santaHat3d = new WearableSantaHat3D();
+      this.headMount.add(this.santaHat3d.root);
+    }
+    return this.santaHat3d;
+  }
+
+  private canActiveBreedWearSantaHat(): boolean {
+    return !isNonCatBreedId(this.currentSkin?.id);
+  }
+
+  private syncSantaHatMount(): void {
+    if (!this.santaHat3d) return;
+    const wantVisible =
+      this.knittingPersisted.santaHatUnlocked &&
+      this.knittingPersisted.wearSantaHat &&
+      !this.crownVisible;
+    if (this.santaHat3d.root.parent !== this.headMount) {
+      this.headMount.add(this.santaHat3d.root);
+    }
+    this.santaHat3d.snapVisible(wantVisible && this.canActiveBreedWearSantaHat());
+  }
+
+  private emitKnittingSnapshot(
+    reason: 'start' | 'progress' | 'stop' | 'unlocked' | 'hat',
+    force = false,
+  ): void {
+    if (!this.onKnittingChange) return;
+    const now = performance.now();
+    const minGap = this.knittingTimeScale > 1 ? 120 : 2000;
+    if (!force && now - this.knittingLastEmitMs < minGap) return;
+    this.knittingLastEmitMs = now;
+    this.onKnittingChange(this.getKnittingSnapshot(), reason);
+  }
+
+  public getKnittingSnapshot(): KnittingSnapshot {
+    return buildKnittingSnapshot(this.knittingPersisted, {
+      active: this.knittingActive,
+      sessionSeconds: this.knittingSessionSec,
+      targetSeconds: KNITTING_TARGET_SECONDS,
+    });
+  }
+
+  public setKnittingState(state: Partial<KnittingPersistedState>): void {
+    const prevWear = this.knittingPersisted.wearSantaHat;
+    const prevUnlocked = this.knittingPersisted.santaHatUnlocked;
+    const merged = normalizeKnittingPersisted({
+      ...this.knittingPersisted,
+      ...state,
+    });
+    this.knittingPersisted = merged;
+    const wearChanged =
+      prevWear !== merged.wearSantaHat || prevUnlocked !== merged.santaHatUnlocked;
+    if (merged.wearSantaHat && merged.santaHatUnlocked) {
+      if (this.crownVisible) {
+        this.crownVisible = false;
+        if (this.crownGroup) this.crownGroup.visible = false;
+      }
+      if (wearChanged || !this.santaHat3d) {
+        this.ensureSantaHat3D();
+        this.syncSantaHatMount();
+      }
+    } else if (this.santaHat3d) {
+      this.santaHat3d.snapVisible(false);
+    }
+    if (wearChanged) {
+      this.emitKnittingSnapshot('hat', true);
+      this.wakeRendering();
+    }
+  }
+
+  public setKnittingEnabled(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.knittingPersisted.enabled === next) return;
+    this.knittingPersisted.enabled = next;
+    if (!next && this.knittingActive) {
+      this.stopKnittingInternal(false);
+    }
+    this.emitKnittingSnapshot('stop', true);
+  }
+
+  public setKnittingTimeScale(scale: number): void {
+    this.knittingTimeScale = Number.isFinite(scale) && scale > 0 ? clamp(scale, 1, 7200) : 1;
+  }
+
+  public setSantaHatVisible(visible: boolean, animate = true): void {
+    const next = Boolean(visible);
+    if (next) {
+      this.knittingPersisted.santaHatUnlocked = true;
+      this.knittingPersisted.wearSantaHat = true;
+      if (this.crownVisible) {
+        this.crownVisible = false;
+        if (this.crownGroup) this.crownGroup.visible = false;
+      }
+      const hat = this.ensureSantaHat3D();
+      this.syncSantaHatMount();
+      if (this.canActiveBreedWearSantaHat()) {
+        if (animate) {
+          hat.triggerPopIn(false);
+          this.santaHatPopUntil = this.elapsed + 1.2;
+        } else {
+          hat.snapVisible(true);
+        }
+      }
+    } else {
+      this.knittingPersisted.wearSantaHat = false;
+      if (this.santaHat3d) {
+        if (animate) {
+          this.santaHatPopUntil = this.elapsed + 0.65;
+        } else {
+          this.santaHat3d.snapVisible(false);
+        }
+      }
+    }
+    this.emitKnittingSnapshot('hat', true);
+    this.wakeRendering();
+  }
+
+  private canActiveBreedKnit(): boolean {
+    return !isNonCatBreedId(this.currentSkin?.id);
+  }
+
+  public startKnittingDemo(): void {
+    if (!this.canActiveBreedKnit()) return;
+    this.asleep = false;
+    this.knittingFinishedThisIdle = false;
+    this.beginKnittingSession();
+  }
+
+  public stopKnitting(): void {
+    if (!this.knittingActive) return;
+    this.stopKnittingInternal(false);
+  }
+
+  private beginKnittingSession(): void {
+    if (!this.canActiveBreedKnit()) return;
+    this.ensureKnittingProps3D();
+    this.knittingActive = true;
+    this.knittingSessionSec = 0;
+    this.knittingPersisted.sessionsCount += 1;
+    this.idleAct = null;
+    this.isCross = false;
+    this.knitNextGlanceAt = this.elapsed + 9.0 + Math.random() * 5.0;
+    this.knitGlanceUntil = -100;
+    this.emitKnittingSnapshot('start', true);
+    this.wakeRendering();
+  }
+
+  private stopKnittingInternal(caughtByUser: boolean): void {
+    if (!this.knittingActive) return;
+    this.knittingActive = false;
+    this.knitGlanceUntil = -100;
+    if (caughtByUser) {
+      this.sSquash.kick(-0.26);
+      this.sEars.kick(1.45);
+    }
+    this.emitKnittingSnapshot('stop', true);
+    this.wakeRendering();
+  }
+
+  private triggerSantaHatUnlockCelebration(): void {
+    this.knittingPersisted.santaHatUnlocked = true;
+    this.knittingPersisted.wearSantaHat = true;
+    this.knittingPersisted.santaHatBubbleDismissed = false;
+    if (this.crownVisible) {
+      this.crownVisible = false;
+      if (this.crownGroup) this.crownGroup.visible = false;
+    }
+    this.knittingActive = false;
+    this.knittingFinishedThisIdle = true;
+    this.knitGlanceUntil = -100;
+    // Stay awake & proud wearing the newly knitted Santa Hat before getting sleepy again
+    this.lastInput = this.elapsed;
+
+    const hat = this.ensureSantaHat3D();
+    this.syncSantaHatMount();
+    hat.triggerPopIn(true);
+    this.santaHatPopUntil = this.elapsed + 1.8;
+
+    this.sSquash.kick(-0.42);
+    this.sEars.kick(2.4);
+    this.headMount.updateMatrixWorld(false);
+    const fxMat = this.headMount.matrixWorld;
+    for (const side of [-1, 0, 1] as const) {
+      const fxPos = new THREE.Vector3(side * 0.34, 0.56 + (side === 0 ? 0.14 : 0), 0.14).applyMatrix4(
+        fxMat,
+      );
+      this.spawnFx(
+        side === 0 ? 'heart' : 'sparkle',
+        fxPos,
+        new THREE.Vector3(side * 0.24, 0.52, 0.04),
+        side === 0 ? 0.25 : 0.24,
+        1.45,
+      );
+    }
+    this.emitKnittingSnapshot('unlocked', true);
+    this.wakeRendering();
   }
 
   public isContextLost(): boolean {
@@ -3826,6 +4072,16 @@ export class KuroCatEngine3D {
     this.cancelHandover();
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.stop();
+    if (this.knittingProps3d) {
+      this.scene.remove(this.knittingProps3d.root);
+      this.knittingProps3d.dispose();
+      this.knittingProps3d = null;
+    }
+    if (this.santaHat3d) {
+      this.santaHat3d.root.removeFromParent();
+      this.santaHat3d.dispose();
+      this.santaHat3d = null;
+    }
     this.nameTag3d.dispose();
     this.desk.dispose();
     this.scene.traverse((obj) => {
@@ -3944,6 +4200,8 @@ export class KuroCatEngine3D {
       this.popups.length > 0 ||
       this.fxList.some((fx) => fx.kind !== 'z') ||
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
+      (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
+      this.elapsed < this.santaHatPopUntil ||
       (this.privacyClose > 0.01 && this.privacyClose < 0.99) ||
       (this.privacyMode && this.elapsed - this.privacyTypingAt < 0.5) ||
       headsetSettling ||
@@ -4031,6 +4289,15 @@ export class KuroCatEngine3D {
     }
     this.applyContourGeometry(skin);
     this.syncCrownMount();
+    if (this.santaHat3d) {
+      this.santaHat3d.snapVisible(
+        !isNonCatBreedId(skin.id) &&
+          this.knittingPersisted.santaHatUnlocked &&
+          this.knittingPersisted.wearSantaHat &&
+          !this.crownVisible,
+      );
+    }
+    this.syncSantaHatMount();
     const p = resolveFurPalette3D(skin, this.renderStyle);
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
@@ -5852,7 +6119,10 @@ export class KuroCatEngine3D {
     }
     const moveDelta = Math.hypot(nx - this.lastMouseNX, ny - this.lastMouseNY);
     // Ignore 0px synthetic repeats & tiny optical-sensor desk vibration so sleep countdown never falsely resets!
-    const jitterThreshold = this.asleep || this.sleepAmt > 0.35 ? 0.006 : 0.0028;
+    const jitterThreshold =
+      this.asleep || this.sleepAmt > 0.35 || this.knittingActive || this.knitAmt > 0.35
+        ? 0.006
+        : 0.0028;
     if (moveDelta < jitterThreshold) {
       return;
     }
@@ -6692,12 +6962,17 @@ export class KuroCatEngine3D {
     if (this.moyuForcedIdle) return;
     const t = this.elapsed;
     const wasAsleep = this.asleep;
+    const wasKnitting = this.knittingActive;
     const recentlyWoken = wasAsleep || this.sleepAmt >= 0.45 || t - this.wakeAt < 1.2;
     this.lastInput = t;
     this.scruffDemoUntil = -100;
     this.yawnDoneThisIdle = false;
     this.dozeDoneThisIdle = false;
+    this.knittingFinishedThisIdle = false;
     this.wakeRendering();
+    if (wasKnitting) {
+      this.stopKnittingInternal(mode === 'abrupt');
+    }
     if (wasAsleep) {
       this.asleep = false;
       this.wakeAt = t;
@@ -7059,6 +7334,7 @@ export class KuroCatEngine3D {
     this.updateTreatState3D(dt, t);
 
     const sleepAfterSec = this.embedded ? 20 : 28;
+    const knitAfterSec = 10;
     const idleSec = t - this.lastInput;
     const blockingSleep =
       scruffWanted ||
@@ -7070,14 +7346,81 @@ export class KuroCatEngine3D {
       this.petting ||
       (this.desk.pad.enabled && this.desk.pad.points.length > 0) ||
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
-    if (!this.asleep && !this.privacyMode && !blockingSleep && idleSec > sleepAfterSec) {
-      this.asleep = true;
-      this.releaseDeskInputActivity();
-      this.isCross = false;
-      this.idleAct = null;
-      this.nextZ = t + 0.9;
+    const blockingKnit =
+      blockingSleep ||
+      this.privacyMode ||
+      !this.canActiveBreedKnit() ||
+      Boolean(this.externalRenderHook);
+
+    if (this.knittingActive && blockingKnit) {
+      this.stopKnittingInternal(false);
     }
-    const wantSleep = (this.moyuForcedIdle || this.asleep) && !this.privacyMode && !scruffWanted && !dizzyActive ? 1 : 0;
+
+    if (!this.asleep && !this.moyuForcedIdle && !this.knittingActive && !this.privacyMode && !blockingSleep) {
+      const unfinished = !this.knittingPersisted.santaHatUnlocked;
+      const canKnit =
+        this.knittingPersisted.enabled &&
+        (unfinished || !this.knittingFinishedThisIdle) &&
+        !blockingKnit;
+      // Unfinished Santa Hat: start knitting after 10s of idle and NEVER fall asleep until done!
+      if (unfinished && canKnit && idleSec > knitAfterSec) {
+        this.beginKnittingSession();
+      } else if (idleSec > sleepAfterSec) {
+        // Post-unlock (or disabled): occasionally knit for fun (35%), otherwise fall asleep
+        if (canKnit && Math.random() < 0.35) {
+          this.beginKnittingSession();
+        } else {
+          this.asleep = true;
+          this.releaseDeskInputActivity();
+          this.isCross = false;
+          this.idleAct = null;
+          this.nextZ = t + 0.9;
+        }
+      }
+    }
+
+    if (this.knittingActive) {
+      // Strictly incremental phase accumulation (never `Math.sin(elapsed * dynamicFreq)`)
+      this.knitPhase = (this.knitPhase + dt * 3.15) % (Math.PI * 2);
+      if (t >= this.knitNextGlanceAt) {
+        this.knitGlanceUntil = t + 1.65;
+        this.knitNextGlanceAt = t + 11.5 + Math.random() * 6.0;
+      }
+      if (this.knitAmt > 0.45) {
+        this.knittingSessionSec += dt;
+        const wasUnlocked = this.knittingPersisted.santaHatUnlocked;
+        this.knittingPersisted.totalSeconds = Math.min(
+          KNITTING_TARGET_SECONDS * 99,
+          this.knittingPersisted.totalSeconds + dt * this.knittingTimeScale,
+        );
+        if (!wasUnlocked && this.knittingPersisted.totalSeconds >= KNITTING_TARGET_SECONDS) {
+          this.triggerSantaHatUnlockCelebration();
+        } else if (
+          this.knittingPersisted.santaHatUnlocked &&
+          this.knittingTimeScale === 1 &&
+          this.knittingSessionSec >= this.knittingMaxSessionSec
+        ) {
+          // Post-unlock fun knitting caps at 18 min, then hands off to sleep.
+          this.knittingFinishedThisIdle = true;
+          this.stopKnittingInternal(false);
+          this.asleep = true;
+          this.releaseDeskInputActivity();
+          this.nextZ = t + 0.9;
+        } else {
+          this.emitKnittingSnapshot('progress', false);
+        }
+      }
+    }
+
+    const wantKnit = this.knittingActive && !blockingKnit ? 1 : 0;
+    this.knitAmt += (wantKnit - this.knitAmt) * approach(wantKnit ? 5.2 : 14.0, dt);
+    if (this.knitAmt < 0.002 && !wantKnit) this.knitAmt = 0;
+
+    const wantKnitGlance = this.knittingActive && t < this.knitGlanceUntil ? 1 : 0;
+    this.knitGlanceAmt += ((wantKnitGlance ? 1 : 0) - this.knitGlanceAmt) * approach(wantKnitGlance ? 6.5 : 4.5, dt);
+    if (this.knitGlanceAmt < 0.002 && !wantKnitGlance) this.knitGlanceAmt = 0;
+
+    const wantSleep = (this.moyuForcedIdle || (this.asleep && !this.knittingActive)) && !this.privacyMode && !scruffWanted && !dizzyActive ? 1 : 0;
     this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep ? 1.5 : 6.5, dt);
     if (this.sleepAmt < 0.002 && !wantSleep) this.sleepAmt = 0;
 
@@ -7611,6 +7954,20 @@ export class KuroCatEngine3D {
     if (this.tailYowlAmt > 0.02) {
       targetPitch -= this.tailYowlAmt * 0.10;
     }
+    if (this.knitAmt > 0.02) {
+      const focus = this.knitAmt * (1 - this.knitGlanceAmt);
+      targetPitch = mix(targetPitch, 0.155 + Math.sin(this.knitPhase) * 0.024, focus);
+      targetRoll = mix(targetRoll, Math.sin(this.knitPhase * 0.5) * 0.055, focus);
+      targetYaw = mix(targetYaw, Math.sin(this.knitPhase * 0.25) * 0.045, focus);
+      targetGazeX = mix(targetGazeX, Math.sin(this.knitPhase * 0.5) * 0.14, focus * 0.85);
+      targetGazeY = mix(targetGazeY, -0.62, focus * 0.88);
+      if (this.knitGlanceAmt > 0.02) {
+        const g = this.knitAmt * this.knitGlanceAmt;
+        targetPitch = mix(targetPitch, -0.05, g * 0.72);
+        targetRoll = mix(targetRoll, 0.06, g * 0.5);
+        targetGazeY = mix(targetGazeY, 0.14, g * 0.75);
+      }
+    }
     targetPitch += celebrateBouncePitch;
 
     const calmIdle =
@@ -7664,6 +8021,26 @@ export class KuroCatEngine3D {
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
     this.placeHeadAndCollar();
+    if (this.santaHat3d) {
+      const showSanta =
+        !isNonCatBreedId(this.currentSkin?.id) &&
+        this.knittingPersisted.santaHatUnlocked &&
+        this.knittingPersisted.wearSantaHat &&
+        !this.crownVisible;
+      this.santaHat3d.update({
+        dt,
+        visible: showSanta,
+        headsetOn: this.headsetOn,
+        contour: this.currentContour,
+        headRoll: this.headRot.roll,
+        headPitch: this.headRot.pitch,
+        headYaw: this.headRot.yaw,
+        squash: this.bend.squash,
+        scruffSwing: scruffSwingClamped,
+        renderStyle: this.renderStyle,
+        customMount: false,
+      });
+    }
     if (!this.externalRenderHook || this.privacyMode || this.treatActive) {
       this.updateNameTag3D(dt);
     }
@@ -8496,6 +8873,27 @@ export class KuroCatEngine3D {
     }
 
     this.syncTreatPropTransform();
+    if (this.knittingProps3d) {
+      const progress = clamp(this.knittingPersisted.totalSeconds / KNITTING_TARGET_SECONDS, 0, 1);
+      this.knitStitchCenter.set(
+        this.homePos.x,
+        0.68 + Math.sin(this.knitPhase) * 0.008,
+        this.homePos.z + 0.84,
+      );
+      this.knitYarnHome.set(this.homePos.x - 1.0, 0.185, this.homePos.z + 0.32);
+      this.knittingProps3d.update({
+        dt,
+        knitAmt: this.knitAmt,
+        knitPhase: this.knitPhase,
+        progress,
+        pawL: this.paws.L.pos,
+        pawR: this.paws.R.pos,
+        stitchCenter: this.knitStitchCenter,
+        yarnHome: this.knitYarnHome,
+        yarnCtrl: undefined,
+        renderStyle: this.renderStyle,
+      });
+    }
     this.updateScreenEffects(dt, t, cross, dizzy);
   }
 
