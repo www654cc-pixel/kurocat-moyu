@@ -20,10 +20,10 @@
 - [x] 2d. 主窗口与菜单：main.ts 场景挂载、menuMain.ts 菜单命令、menu.html 入口
 - [x] 2e. i18n 九语 + `test-fishing-modes.mjs` 接入 CI
 
-## 阶段 3：圣诞帽编织（上游 v5.2.0，应季）
+## 阶段 3：圣诞帽编织（上游 v5.2.0，应季）— 提交 65387ad
 
-- [ ] 3a. `knittingState.ts`（进度持久化）+ `knitting3d.ts`（毛绒 shader 圣诞帽）
-- [ ] 3b. 睡眠/doze skit 挂钩 + 穿戴入口；90 分钟解锁数值沿用与否在提交说明中注明
+- [x] 3a. `knittingState.ts`（进度持久化）+ `knitting3d.ts`（毛绒 shader 圣诞帽）
+- [x] 3b. 睡眠/doze skit 挂钩 + 穿戴入口；90 分钟解锁数值沿用与否在提交说明中注明
 
 ## 阶段 4：独立审计
 
