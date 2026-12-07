@@ -1110,6 +1110,126 @@ pub(crate) fn should_use_passive_raw_mouse(game_active: bool, heavy_gpu_active: 
     game_active || heavy_gpu_active
 }
 
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone)]
+struct CadPidRehookState {
+    pid: u32,
+    last_hwnd: isize,
+    rehooks_done: u8,
+    last_rehook_at: std::time::Instant,
+    kb_tick_in_cad: u32,
+    confirmed_kb_alive: bool,
+    settle_pending: bool,
+}
+
+/// Piggybacks on the existing 400ms foreground window watcher (zero extra threads or process
+/// scans) to move KuroCat's `WH_KEYBOARD_LL` back to the head of Windows' LIFO hook chain when
+/// a heavy CAD/3D app (e.g. AutoCAD 2020 + ARX/command-line plugins) is launched *after* KuroCat
+/// and installs a swallowing keyboard hook ahead of ours (#185).
+///
+/// Re-hooks at most 3 times per CAD PID:
+/// 1. First time the CAD PID enters the foreground.
+/// 2. When that CAD PID switches to a new top-level window (e.g. splash screen -> main MDI frame)
+///    or re-enters foreground after >= 2s while still unconfirmed.
+/// 3. One delayed settle re-hook (~6s after the last re-hook) for slow ARX plugin initialization.
+/// Stops immediately as soon as any `WH_KEYBOARD_LL` keystroke arrives while CAD is foreground.
+#[cfg(any(windows, test))]
+#[derive(Debug, Default)]
+pub(crate) struct CadKeyboardRehookGuard {
+    active_cad_pid: Option<u32>,
+    entries: Vec<CadPidRehookState>,
+}
+
+#[cfg(any(windows, test))]
+impl CadKeyboardRehookGuard {
+    const MAX_TRACKED_PIDS: usize = 16;
+    const MAX_REHOOKS_PER_PID: u8 = 3;
+    const REENTRY_MIN_GAP: Duration = Duration::from_secs(2);
+    const SETTLE_DELAY: Duration = Duration::from_secs(6);
+
+    pub(crate) fn on_paused(&mut self) {
+        self.active_cad_pid = None;
+    }
+
+    pub(crate) fn evaluate(
+        &mut self,
+        is_heavy_cad_fg: bool,
+        fg_pid: u32,
+        fg_hwnd: isize,
+        last_kb_tick: u32,
+        now: std::time::Instant,
+    ) -> bool {
+        if !is_heavy_cad_fg || fg_pid == 0 || fg_hwnd == 0 {
+            self.active_cad_pid = None;
+            return false;
+        }
+
+        let stayed_in_same_cad = self.active_cad_pid == Some(fg_pid);
+        self.active_cad_pid = Some(fg_pid);
+
+        if let Some(pos) = self.entries.iter().position(|e| e.pid == fg_pid) {
+            let entry = &mut self.entries[pos];
+            // Only confirm alive when WH_KEYBOARD_LL delivered a new keystroke *while* this CAD
+            // PID stayed in the foreground (never confuse Notepad typing before Alt-Tabbing back).
+            if stayed_in_same_cad && last_kb_tick != 0 && last_kb_tick != entry.kb_tick_in_cad {
+                entry.confirmed_kb_alive = true;
+                entry.settle_pending = false;
+                entry.kb_tick_in_cad = last_kb_tick;
+                entry.last_hwnd = fg_hwnd;
+                return false;
+            }
+            if !stayed_in_same_cad {
+                entry.kb_tick_in_cad = last_kb_tick;
+            }
+            if entry.confirmed_kb_alive {
+                entry.last_hwnd = fg_hwnd;
+                return false;
+            }
+            if entry.rehooks_done >= Self::MAX_REHOOKS_PER_PID {
+                entry.last_hwnd = fg_hwnd;
+                entry.settle_pending = false;
+                return false;
+            }
+
+            let elapsed = now.saturating_duration_since(entry.last_rehook_at);
+            let hwnd_changed = fg_hwnd != entry.last_hwnd;
+            entry.last_hwnd = fg_hwnd;
+
+            if (!stayed_in_same_cad || hwnd_changed) && elapsed >= Self::REENTRY_MIN_GAP {
+                entry.rehooks_done = entry.rehooks_done.saturating_add(1);
+                entry.last_rehook_at = now;
+                entry.kb_tick_in_cad = last_kb_tick;
+                entry.settle_pending = entry.rehooks_done < Self::MAX_REHOOKS_PER_PID;
+                return true;
+            }
+
+            if entry.settle_pending && elapsed >= Self::SETTLE_DELAY {
+                entry.rehooks_done = entry.rehooks_done.saturating_add(1);
+                entry.last_rehook_at = now;
+                entry.kb_tick_in_cad = last_kb_tick;
+                entry.settle_pending = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        if self.entries.len() >= Self::MAX_TRACKED_PIDS {
+            self.entries.remove(0);
+        }
+        self.entries.push(CadPidRehookState {
+            pid: fg_pid,
+            last_hwnd: fg_hwnd,
+            rehooks_done: 1,
+            last_rehook_at: now,
+            kb_tick_in_cad: last_kb_tick,
+            confirmed_kb_alive: false,
+            settle_pending: true,
+        });
+        true
+    }
+}
+
 /// Starts a super-lightweight background watcher that detects active PC games for BOTH
 /// automatic Game Eco Mode (30 FPS GPU-saving pacing) and optional auto gaming headphones,
 /// emitting `kuro-game-active` to the frontend and OBS.
@@ -1142,6 +1262,8 @@ pub fn start_game_detection_watcher(
 
         #[cfg(windows)]
         let mut fg_cache = win_impl::ForegroundCache::default();
+        #[cfg(windows)]
+        let mut cad_kb_rehook = CadKeyboardRehookGuard::default();
         #[cfg(target_os = "macos")]
         let mut last_mac_fg_pid: i32 = 0;
 
@@ -1153,6 +1275,8 @@ pub fn start_game_detection_watcher(
 
             if !watcher_enabled {
                 has_scanned_fg = false;
+                #[cfg(windows)]
+                cad_kb_rehook.on_paused();
                 if active || gpu_eco {
                     active = false;
                     active_name = None;
@@ -1298,6 +1422,20 @@ pub fn start_game_detection_watcher(
                 if is_initial_fg_scan || want_passive_mouse != last_passive_mouse {
                     last_passive_mouse = want_passive_mouse;
                     crate::input_hook::set_passive_raw_input_mode(want_passive_mouse);
+                }
+
+                #[cfg(windows)]
+                {
+                    let (fg_pid, fg_hwnd) = fg_cache.foreground_identity();
+                    if cad_kb_rehook.evaluate(
+                        heavy_gpu,
+                        fg_pid,
+                        fg_hwnd,
+                        crate::input_hook::last_windows_kb_hook_tick(),
+                        std::time::Instant::now(),
+                    ) {
+                        crate::input_hook::request_windows_kb_rehook();
+                    }
                 }
 
                 if emit_game_update {
@@ -1527,8 +1665,15 @@ mod win_impl {
     #[derive(Default)]
     pub struct ForegroundCache {
         last_fg: isize,
+        last_pid: u32,
         last_d3d_fs: bool,
         last_result: (Option<String>, bool, Option<&'static str>, bool),
+    }
+
+    impl ForegroundCache {
+        pub fn foreground_identity(&self) -> (u32, isize) {
+            (self.last_pid, self.last_fg)
+        }
     }
 
     pub fn foreground_hwnd_changed(cache: &ForegroundCache) -> bool {
@@ -1543,6 +1688,7 @@ mod win_impl {
             let fg = GetForegroundWindow();
             if fg.is_null() {
                 cache.last_fg = 0;
+                cache.last_pid = 0;
                 cache.last_d3d_fs = false;
                 cache.last_result = (None, false, None, false);
                 return (None, false, None, false);
@@ -1560,6 +1706,7 @@ mod win_impl {
             GetWindowThreadProcessId(fg, &mut pid);
             if pid == 0 {
                 cache.last_fg = fg_id;
+                cache.last_pid = 0;
                 cache.last_d3d_fs = is_d3d_fs;
                 cache.last_result = (None, false, None, false);
                 return (None, false, None, false);
@@ -1568,6 +1715,7 @@ mod win_impl {
             let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if hproc.is_null() {
                 cache.last_fg = fg_id;
+                cache.last_pid = pid;
                 cache.last_d3d_fs = is_d3d_fs;
                 cache.last_result = (None, false, None, false);
                 return (None, false, None, false);
@@ -1579,6 +1727,7 @@ mod win_impl {
             if ok == 0 || path_len == 0 {
                 CloseHandle(hproc);
                 cache.last_fg = fg_id;
+                cache.last_pid = pid;
                 cache.last_d3d_fs = is_d3d_fs;
                 cache.last_result = (None, false, None, false);
                 return (None, false, None, false);
@@ -1612,6 +1761,7 @@ mod win_impl {
             );
 
             cache.last_fg = fg_id;
+            cache.last_pid = pid;
             cache.last_d3d_fs = is_d3d_fs;
             cache.last_result = (result.clone(), needs_admin, drawing_app, heavy_gpu);
             (result, needs_admin, drawing_app, heavy_gpu)
@@ -2139,5 +2289,50 @@ mod tests {
         assert!(should_use_passive_raw_mouse(false, true));
         // Both active simultaneously (e.g. during Alt-Tab grace window) -> stay passive
         assert!(should_use_passive_raw_mouse(true, true));
+    }
+
+    #[test]
+    fn cad_keyboard_rehook_handles_startup_order_splash_settle_and_confirmation() {
+        use super::CadKeyboardRehookGuard;
+        use std::time::{Duration, Instant};
+
+        let t0 = Instant::now();
+        let mut guard = CadKeyboardRehookGuard::default();
+
+        // Non-CAD foreground never triggers re-hook
+        assert!(!guard.evaluate(false, 50, 1001, 10, t0));
+
+        // 1) AutoCAD launches AFTER KuroCat (splash screen HWND=2001) -> immediate re-hook #1
+        assert!(guard.evaluate(true, 4242, 2001, 10, t0));
+        // Rapid poll on same HWND before settle -> no churn
+        assert!(!guard.evaluate(true, 4242, 2001, 10, t0 + Duration::from_secs(1)));
+
+        // 2) AutoCAD switches from splash HWND=2001 to main MDI frame HWND=2002 after 3s -> re-hook #2
+        assert!(guard.evaluate(true, 4242, 2002, 10, t0 + Duration::from_secs(3)));
+
+        // 3) User Alt-Tabs to Notepad, types (kb_tick advances 10 -> 99), and switches back to CAD:
+        //    Notepad typing must NOT falsely confirm CAD keyboard alive!
+        assert!(!guard.evaluate(false, 77, 3001, 99, t0 + Duration::from_secs(4)));
+        assert!(guard.evaluate(true, 4242, 2002, 99, t0 + Duration::from_secs(6)));
+
+        // Reached cap (3 proactive re-hooks for PID 4242) -> no more churn even if silent
+        assert!(!guard.evaluate(true, 4242, 2003, 99, t0 + Duration::from_secs(20)));
+
+        // 4) New CAD instance (PID 5000): once WH_KEYBOARD_LL receives a keystroke while PID 5000
+        //    stays foreground, confirm alive and suppress even the delayed settle re-hook!
+        assert!(guard.evaluate(true, 5000, 4001, 100, t0 + Duration::from_secs(30)));
+        assert!(!guard.evaluate(true, 5000, 4001, 125, t0 + Duration::from_secs(32)));
+        assert!(!guard.evaluate(true, 5000, 4002, 125, t0 + Duration::from_secs(45)));
+
+        // 5) Slow ARX plugin loading (PID 6000 stays on same HWND with zero keystrokes for 6s)
+        //    triggers exactly one delayed settle re-hook, then stops until HWND/re-entry.
+        assert!(guard.evaluate(true, 6000, 5001, 200, t0 + Duration::from_secs(60)));
+        assert!(!guard.evaluate(true, 6000, 5001, 200, t0 + Duration::from_secs(65)));
+        assert!(guard.evaluate(true, 6000, 5001, 200, t0 + Duration::from_secs(66)));
+        assert!(!guard.evaluate(true, 6000, 5001, 200, t0 + Duration::from_secs(80)));
+
+        // 6) Pausing clears active CAD tracking cleanly so resume re-evaluates fresh.
+        guard.on_paused();
+        assert!(guard.evaluate(true, 6000, 5001, 250, t0 + Duration::from_secs(85)));
     }
 }

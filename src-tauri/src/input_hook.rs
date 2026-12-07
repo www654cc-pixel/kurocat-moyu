@@ -228,6 +228,24 @@ pub fn set_passive_raw_input_mode(enabled: bool) {
     }
 }
 
+/// Returns the latest 32-bit `GetTickCount()` timestamp recorded by `WH_KEYBOARD_LL` on Windows
+/// (`0` if no keyboard hook event has been observed yet). Zero-cost atomic read (#185).
+#[cfg(windows)]
+pub fn last_windows_kb_hook_tick() -> u32 {
+    LAST_KB_HOOK_TICK.load(Ordering::Relaxed)
+}
+
+/// Requests an atomic `WH_KEYBOARD_LL` re-registration on Windows so KuroCat moves back to the
+/// head of the LIFO low-level keyboard hook chain when a heavy CAD app (e.g. AutoCAD 2020 + ARX
+/// plugins started *after* KuroCat) installs a swallowing hook ahead of ours (#185).
+#[cfg(windows)]
+pub fn request_windows_kb_rehook() {
+    if HOOKS_PAUSED.load(Ordering::SeqCst) {
+        return;
+    }
+    post_windows_thread_msg(&WIN_HOOK_TID, WM_KURO_REHOOK_KB, 0, 0);
+}
+
 #[cfg(target_os = "macos")]
 pub fn trackpad_suspended() -> bool {
     HOOKS_PAUSED.load(Ordering::Relaxed) || PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed)
@@ -2729,15 +2747,18 @@ fn run_windows_hook_loop() {
                     let plan = plan_windows_capture_mode(false, want_passive, raw_ready);
 
                     if plan.use_kb_hook {
-                        if !kb_hook.is_null() {
-                            UnhookWindowsHookEx(kb_hook);
-                        }
-                        kb_hook =
+                        // Install the fresh WH_KEYBOARD_LL at the head of Windows' LIFO hook chain
+                        // BEFORE removing the old handle so zero keystrokes are lost in flight and
+                        // a transient failure never leaves us unhooked (#185).
+                        let fresh_kb =
                             SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), hmod, 0);
-                        KB_HOOK_INSTALLED_MS.store(
-                            if kb_hook.is_null() { 0 } else { monotonic_ms() },
-                            Ordering::Relaxed,
-                        );
+                        if !fresh_kb.is_null() {
+                            if !kb_hook.is_null() {
+                                UnhookWindowsHookEx(kb_hook);
+                            }
+                            kb_hook = fresh_kb;
+                            KB_HOOK_INSTALLED_MS.store(monotonic_ms(), Ordering::Relaxed);
+                        }
                     }
 
                     // On OS power/session resume (wParam == 1), also refresh WH_MOUSE_LL if active.
