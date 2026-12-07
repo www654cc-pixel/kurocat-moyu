@@ -1,0 +1,120 @@
+# 上游 KuroCat 新功能吸收评估报告
+
+- 日期：2026-12-07
+- 对比基线：fork 点 `42c5490`（上游 v5.1.8）→ 上游 `upstream/main`（v5.2.1，领先 30 个提交）
+- MoyuBox 当前：main `ef9a163` + 工作区未提交改动（已移植上游 #161/#212/#206/#204/#214/#237 等修复）
+- 上游仓库：https://github.com/qianyiai/KuroCat（MIT，衍生版声明见 README）
+
+## 0. 总体局面
+
+| 维度 | 数据 |
+| --- | --- |
+| MoyuBox 自分叉点改动 | 12 个共享关键文件 ~6.1k 行（catEngine3d +2285、menuMain +1040、lib.rs +592、tauriBridge +743、main.ts ±804…） |
+| 上游自分叉点改动 | 同口径 11 个文件 ~13.3k 行（lib.rs +2626、input_hook +3382、main.ts +2718、catEngine3d +3309…） |
+| 冲突热点 | `main.ts`、`menuMain.ts`、`catEngine3d.ts`、`lib.rs`、`menu.html`、`config.rs` —— 双方都重度修改 |
+| 移植方式 | 上游 v5.1.9 / v5.2.0 是 24k–37k 行的 squash 巨型提交，**无法 cherry-pick**，只能按文件手工移植 + 手工集成 |
+| 2D 引擎 | MoyuBox 已 3D-only（`b0590b0`），上游功能中所有 2D 分支（~8k 行）天然不适用，吸收范围相应缩小 |
+| 资产体积 | 上游 src/assets 共 0.77MB（含奶蛙 GLB ~0.6MB）；MoyuBox 2.58MB（自有素材更多） |
+
+工作区未提交改动已吸收：#161（macOS 内存/IPC/休眠冻结）、#212（HID 泄漏，**game_detect.rs 平板探测一小块漏移植**）、#214（离屏恢复）、#206（65 键键帽气泡）、#204（修饰键重映射）、#237（菜单右键屏蔽）、重负载 66ms 采样分支（与上游 main 一致）。
+
+## 1. 功能 A：桌面帆船钓鱼小游戏（v5.1.9）—— ⭐ 首推
+
+### 玩法
+- 猫在桌面场景钓鱼：3 场景（lotus 莲池 / boat 帆船 / ice 冰面）、4 种渔获（鸡腿 / 三文鱼 / 龙虾 / 皇冠）、收线两种模式（bar 拉杆 / wheel 转轮）、陪伴模式 / 手动模式。
+- **规则模式：casual（无限甩杆）/ focus（防摸鱼模式）—— 500 次键盘+鼠标输入 = 1 次甩杆**，把真实工作输入转化为钓鱼进度，咬口等待 casual 10–15s、focus 6–10s。
+- 渔获转化为零食原料（chicken / salmon / lobster 三味，接 `TREAT_FLAVORS` 喂猫体系）；皇冠解锁 +20 杆、金色鱼竿、渔获图鉴（dexCounts）。
+- 杆数是有限资源：初始 5 杆，皇冠奖励 +20。
+
+### 架构与依赖
+- 前端 3D：`fishingDesktop.ts`（6127 行，场景+交互+UI 画布）、`fishingCatches3d.ts`（1830）、`fishingTypes.ts`（310）。**渲染在宠物主窗口内，不新增窗口**。
+- 后端：`lib.rs` 4 个命令（`set_fishing_active` / `sync_fishing_state` / `get_fishing_state` / `fishing_command_from_menu`）+ AppState 2 字段（`fishing_active`、`fishing_snapshot`）+ Win7 ULW 捕获特例（`win7_layered::release_fishing_capture`）。状态经 `kuro-fishing-state` 事件下发。
+- MoyuBox 前置依赖核查：`TaperTube3D` ✅ 已有、`TREAT_FLAVORS` ✅ 已有、i18n `t()/onLocaleChange` ✅ 已有；`customCharacterTypes` 仅 **type-only** 依赖（多角色适配用，纯猫场景可用极小 shim 或随移植带上类型文件）；`isNonCatBreedId`（catSkins）缺失，一行可补。
+- 测试：`scripts/test-fishing-modes.mjs`（上游已带，可一并移植）。
+- i18n：+11 keys × 9 语言。
+
+### ⚠️ 命名冲突
+MoyuBox 已有 `isFishing` 概念（`src/moyu.ts`：存钱罐/咖啡摆件的「摸鱼状态」，触发 forcedIdle + 睡眠眼罩）。与上游钓鱼小游戏是两回事，移植时注意 `fishing*` 命名与摸鱼状态的语义区分，避免菜单/设置项混淆。
+
+### 工作量与价值
+- **工作量：中偏大，约 3–5 人日。** 3D 代码本体依赖基本齐全、可近乎原样移植；主要成本在 main.ts / menuMain.ts / catEngine3d.ts 的集成（上游此功能在这三个文件分别 +865 / +656 / +667 行，而 MoyuBox 已重度改造这三个文件，须手工合并）+ 菜单 UI + i18n 九语。
+- **价值：⭐⭐⭐⭐⭐。** 「focus 模式 = 一边干活一边摸鱼」与 MoyuBox「带薪摸鱼」品牌叙事天然契合；可把 MoyuBox 现有 `isFishing` 摸鱼状态升级成真实可玩玩法，并与零食/摆件体系联动。
+
+## 2. 功能 B：皮肤&角色广场 / 衣橱系统（v5.2.0 + v5.2.1）
+
+### 功能
+- 衣橱窗口（新增 `wardrobe.html` 独立窗口 + `menuInlineWardrobe.ts` 菜单内嵌入口）：饰件槽位 headTop / face / neck / headset、皮肤导入导出（KC-xxxxx 短码 codec）、缩略图渲染、删除清理（#242 修复须一并吸收）。
+- 广场开放角色 4 类：`parametric_cat` / `procedural_3d` / `sprite_2d` / `glb_3d`；广场默认地址 `https://kurocat.org/skins`（`open_plaza_url` 命令）。
+- 后端 `src-tauri/src/wardrobe.rs` 1210 行：存储、import/apply/delete 皮肤、饰件 CRUD、缩略图存取。
+- 前端 3D 部分 ≈ 7.5k 行：wardrobeParts3d（1742）、wardrobeAccessories（1871）、wardrobeCodec（652）、wardrobeMain（1710）、menuInlineWardrobe（960）、wardrobeTypes / ThumbRenderer / ThumbSvgs、plazaSeedPresets（326，离线兜底目录）、plazaCharacter3d（515）。2D 部分（wardrobeParts2d 2616 + plazaSprite2dRenderer 259）不适用。
+- i18n：+60 keys × 9 语言；测试 `test-v520-features.mjs`、`test-name-tag-3d.mjs`。
+
+### 工作量与价值
+- **工作量：大，约 8–12 人日（3D-only 版）。** 这是一个完整子系统：后端 + 独立窗口 + 菜单内嵌 + 编解码格式 + 广场生态。MoyuBox 的 menu.html / menuMain.ts 已分别分叉 +575 / +1040 行，内嵌衣橱入口冲突严重；广场官方站点指向 kurocat.org，MoyuBox 需自建广场或退化为纯本地导入/导出模式。
+- **价值：⭐⭐⭐。** UGC 生态是长期玩法，但需先决问题：
+  1. 与 MoyuBox 现有「摆件风格包」（v1.2.2 prop style packs）定位重叠，需先理清产品边界；
+  2. 社区皮肤内容的**授权模式**（类似 CC）需要明确，否则有合规风险；
+  3. 依赖功能 C 的 GLB 底座（开放角色 glb_3d 类型）。
+
+## 3. 功能 C：奶蛙（Naiwa）3D 角色（v5.2.0）
+
+### 内容
+- 角色适配框架：`customCharacterTypes.ts`（Character3DAdapter 接口）+ `glbCharacter3d.ts`（GLB 加载、骨骼 rig、双臂链、TwoBoneIK）+ `naiwaCharacter3d.ts`（102 行适配器）+ `naiwaDeskGlbDev.ts`（4139 行 GLB 桌面对象 rig）。
+- 资产：`naiwa.glb` 470KB + 眼部贴图 ~130KB + 笑声 mp3 22KB + eyeShell.json。
+- 本质：把引擎从「猫专用」泛化为「任意 3D 角色」——是广场 GLB 开放角色与钓鱼多角色适配的**底座**。
+
+### 工作量与价值
+- **工作量：大且风险高，约 5–8 人日 + 全量回归。** MoyuBox 的 catEngine3d.ts 已分叉 +2285 行（moyu skits、睡眠眼罩、摆件），引入适配器框架属引擎级重构，所有 moyu 特色功能都要回归验证。
+- **价值：⭐⭐。** 第二角色丰富玩法，但 MoyuBox 品牌以猫为核心；且该框架的主要价值是支撑广场生态——若不做功能 B，单独做 C 的理由不强。**B 与 C 应捆绑决策。**
+
+## 4. 功能 D：圣诞帽编织（v5.2.0）
+
+### 内容
+- `knittingState.ts`：猫在休息/睡眠时累计编织进度，**90 分钟解锁圣诞帽**；localStorage ~150B、30s 写节流、18 分钟单次会话上限（解锁后趣味编织）。
+- `knitting3d.ts`（907 行）：自发光毛绒材质 shader（零贴图零灯光）+ 编织动画；2D 部分不适用。
+- 集成点：挂在睡眠/doze skit 体系上，圣诞帽可作为饰件穿戴（与衣橱有交集，但可独立落地为「特殊帽子」）。
+
+### 工作量与价值
+- **工作量：小偏中，约 1.5–2.5 人日。** 自包含状态 + 独立 3D 组件，耦合低，只需在 MoyuBox 睡眠/skit 入口挂钩。
+- **价值：⭐⭐⭐。** 长期陪伴感（时间累积解锁）；**当下 12 月，圣诞内容正应季**；与 MoyuBox 睡眠眼罩/doze skit 主题呼应。需决策：90 分钟数值是否沿用、圣诞元素是否常年可见。
+
+## 5. 小项（建议直接吸收）
+
+| 项 | 内容 | 规模 | 建议 |
+| --- | --- | --- | --- |
+| #218 OBS 眼睛锚点 | `obsEyeAnchor.ts` 152 行 + obsMain +47 + 测试；直播时对齐猫视线与摄像头方位（9 个锚点） | 0.5–1 人日 | ✅ MoyuBox 有 OBS 直播窗口（obs.html/obsMain.ts），契合度高 |
+| #212 残留 | game_detect.rs 平板探测改用 `classify_hid_manager_open_result`（Karabiner 共存时平板不误判） | <0.5 人日 | ✅ 补全工作区已有移植 |
+| #185 CAD 钩子链 | Windows：CAD 后启动时把 WH_KEYBOARD_LL 移回钩子链头（game_detect +195 / input_hook +37） | 1–2 人日 | ✅ MoyuBox 有 Windows 安装包，CAD 用户受益 |
+| #211 悬停渐隐透明 | config `hover_fade_mode` + 引擎渐变 | 1–2 人日 | 🟡 体验优化，可选 |
+| f098d84 handover 右扩 | macOS handover 舞台向右扩展（handover_stage +131 / macos_window +45） | 1 人日 | 🟡 视 handover 使用度 |
+| #210/#208 Wayland | handover 基宽棘轮修复 + evdev | 1–2 人日 | 🟡 仅当继续维护 Linux/麒麟版 |
+
+## 6. 明确不吸收
+
+- **#199 键盘轴体音效**：上游自己已 revert（40958be）。
+- **全部 2D 引擎相关**：catEngine.ts、cat2dMath.ts、wardrobeParts2d、fishingDesktop2d、fishing2dCrown、plazaSprite2dRenderer、dafeiyuRenderer、catNameTag2d 等（MoyuBox 已 3D-only）。
+- **android/（Kotlin）与 src-kylin/（麒麟）**：MoyuBox 当前不维护这两端；若恢复麒麟版需另行评估（上游 src-kylin 已相当完整）。
+- **README/docs/FUNDING/SEO 脚本/CODE_SIGNING_POLICY**：品牌与治理差异，仅参考不照搬。
+
+## 7. 建议路线
+
+1. **第一批（低风险立即收益）**：#212 残留 + #218 OBS 眼睛锚点 + #185 CAD 钩子链。与工作区现有修复一起提交，形成「上游修复同步」提交。
+2. **第二批（主题契合）**：钓鱼小游戏（功能 A）——把 MoyuBox 的「摸鱼状态」升级为真实玩法，focus 模式即「带薪钓鱼」。
+3. **第三批（应季）**：圣诞帽编织（功能 D），12 月内上线正应季。
+4. **项目级决策（暂缓）**：衣橱广场（B）+ 奶蛙（C）捆绑评估——先定产品定位（自持玩法 vs UGC 生态）与内容授权模式，再决定是否投入 ~15–20 人日。
+
+## 附：冲突热点分叉规模（fork 点 → 各自 HEAD）
+
+| 文件 | MoyuBox | 上游 |
+| --- | --- | --- |
+| src/main.ts | ±804 | +2718 |
+| src/menuMain.ts | +1040 | +1054 |
+| src/catEngine3d.ts | +2285 | +3309 |
+| src/keyboard3d.ts | +451 | +399 |
+| src/obsMain.ts | ±140 | ±124 |
+| src-tauri/src/lib.rs | +592 | +2626 |
+| src-tauri/src/config.rs | +77 | +110 |
+| src-tauri/src/input_hook.rs | +308 | +3382 |
+| menu.html | +575 | +1325 |
+
+> 注：上游 input_hook/lib.rs 的大头（#161/#212 修复）工作区已移植，实际剩余冲突面小于表中数字。
