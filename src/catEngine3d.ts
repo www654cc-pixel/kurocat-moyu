@@ -7500,6 +7500,7 @@ export class KuroCatEngine3D {
     if (
       !this.idleAct &&
       !this.asleep &&
+      !this.knittingActive &&
       !this.privacyMode &&
       !scruffWanted &&
       !peekWanted &&
