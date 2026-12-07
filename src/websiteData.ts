@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.3',
-  releaseDate: '2026-12-04',
+  version: '1.2.4',
+  releaseDate: '2026-12-07',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -145,9 +145,21 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.4',
+    date: '2026.12.07',
+    label: '最新版本',
+    items: [
+      '新增「摸鱼钓鱼」小游戏：猫咪随时开竿，休闲 / 防摸鱼双模式，防摸鱼模式下键鼠操作攒竿数、上钩更快',
+      '休息时段猫咪会织圣诞帽：闲置一会儿它就掏出毛线开织，织好即可解锁帽子给猫咪戴上',
+      '新增 OBS / 直播眼神锚点：猫咪放在角落悬浮窗里，视线也会朝向直播画面',
+      '修复两处兼容问题：Windows 上 CAD / 三维大型软件在摸鱼盒之后启动时按键可能失灵；macOS 上 Karabiner 等改键软件运行时设备探测异常',
+      '同步上游稳定性修复（macOS 内存与 IPC、输入设备健壮性、离屏恢复），并完成一轮独立代码审查修复',
+    ],
+  },
+  {
     version: 'v1.2.3',
     date: '2026.12.04',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '「摸鱼小剧场」上线：打盹、掀眼罩偷瞄老板、举杯喝咖啡与梦话气泡随机轮播，九种语言说梦话',
       '新增 5 款眼罩（午夜好梦 / 樱花猫耳 / 奶油云朵 / 青蛙呱呱 / 赛博霓虹），松紧带真实环绕头侧，设置页与官网试玩均可切换',
