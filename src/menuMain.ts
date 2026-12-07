@@ -12,6 +12,17 @@ import {
   type NameTagMaterial,
 } from './catNameTag';
 import type { TreatFlavor } from './treatTypes';
+import {
+  DEFAULT_FISHING_SNAPSHOT,
+  KEYS_PER_FISHING_CAST,
+  cloneFishingSnapshot,
+  isFishingUnlimitedCasts,
+  normalizeFishingRuleMode,
+  normalizeFishingSceneId,
+  type FishingMenuCommand,
+  type FishingRuleMode,
+  type FishingSnapshot,
+} from './fishingTypes';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import {
   applyDomTranslations,
@@ -141,7 +152,7 @@ interface DisplaySelectorState {
 }
 
 type MenuTabId = 'appearance' | 'moyu' | 'interact' | 'system';
-type InteractSectionId = 'keyboard' | 'peripherals' | 'emotions' | 'companion';
+type InteractSectionId = 'keyboard' | 'peripherals' | 'fishing' | 'emotions' | 'companion';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'moyubox_breed_collapsed';
 const INTERACT_COLLAPSED_STORAGE_KEY = 'moyubox_interact_collapsed_v2';
@@ -149,6 +160,7 @@ const INTERACT_COLLAPSED_STORAGE_KEY = 'moyubox_interact_collapsed_v2';
 const DEFAULT_INTERACT_COLLAPSED: Record<InteractSectionId, boolean> = {
   keyboard: true,
   peripherals: true,
+  fishing: true,
   emotions: true,
   companion: false,
 };
@@ -1179,6 +1191,183 @@ function syncInteractCollapseUI(): void {
   });
 }
 
+// ---- Desktop fishing minigame menu wiring (#v5.1.9) ----
+let fishingState: FishingSnapshot = cloneFishingSnapshot(DEFAULT_FISHING_SNAPSHOT);
+
+function applyFishingSnapshot(raw: Partial<FishingSnapshot> | null | undefined): void {
+  if (!raw || typeof raw !== 'object') return;
+  const base = cloneFishingSnapshot(DEFAULT_FISHING_SNAPSHOT);
+  const legacyIngChicken = Math.max(0, Math.floor(Number(raw.ingredients?.chicken ?? 0) || 0));
+  const legacyIngSalmon = Math.max(0, Math.floor(Number(raw.ingredients?.salmon ?? 0) || 0));
+  const legacyIngLobster = Math.max(0, Math.floor(Number(raw.ingredients?.lobster ?? 0) || 0));
+  const ruleMode: FishingRuleMode = normalizeFishingRuleMode(raw.ruleMode, raw.typingCountEnabled);
+  const intAtLeast = (v: unknown, min: number): number =>
+    Math.max(min, Math.floor(Number(v ?? 0) || 0));
+  fishingState = {
+    ...base,
+    ...raw,
+    active: Boolean(raw.active),
+    ruleMode,
+    playMode: raw.playMode === 'manual' ? 'manual' : 'companion',
+    reelMode: raw.reelMode === 'wheel' ? 'wheel' : 'bar',
+    sceneId: normalizeFishingSceneId(raw.sceneId),
+    typingCountEnabled: ruleMode === 'focus',
+    keysPerCast: KEYS_PER_FISHING_CAST,
+    typingProgress:
+      typeof raw.typingProgress === 'number' && Number.isFinite(raw.typingProgress)
+        ? Math.max(0, Math.min(KEYS_PER_FISHING_CAST - 1, Math.floor(raw.typingProgress)))
+        : 0,
+    typingTotalKeys: intAtLeast(raw.typingTotalKeys, 0),
+    fishingCasts:
+      typeof raw.fishingCasts === 'number' && Number.isFinite(raw.fishingCasts)
+        ? Math.max(0, Math.floor(raw.fishingCasts))
+        : base.fishingCasts,
+    caughtCount: intAtLeast(raw.caughtCount, 0),
+    perfectCount: intAtLeast(raw.perfectCount, 0),
+    luckyCastsLeft: intAtLeast(raw.luckyCastsLeft, 0),
+    ingredients: {
+      chicken: 0,
+      salmon: 0,
+      lobster: 0,
+    },
+    treatBag: {
+      chicken:
+        Math.max(0, Math.floor(Number(raw.treatBag?.chicken ?? base.treatBag.chicken) || 0)) +
+        legacyIngChicken,
+      salmon:
+        Math.max(0, Math.floor(Number(raw.treatBag?.salmon ?? base.treatBag.salmon) || 0)) +
+        legacyIngSalmon,
+      lobster:
+        Math.max(0, Math.floor(Number(raw.treatBag?.lobster ?? base.treatBag.lobster) || 0)) +
+        legacyIngLobster,
+    },
+    crownUnlocked: Boolean(raw.crownUnlocked),
+    wearCrown: Boolean(raw.crownUnlocked && raw.wearCrown),
+    goldRodUnlocked: Boolean(raw.goldRodUnlocked || raw.crownUnlocked),
+    useGoldRod: Boolean(raw.goldRodUnlocked || raw.crownUnlocked)
+      ? typeof raw.useGoldRod === 'boolean'
+        ? raw.useGoldRod
+        : true
+      : false,
+    dexCounts: {
+      drumstick: intAtLeast(raw.dexCounts?.drumstick, 0),
+      salmon: intAtLeast(raw.dexCounts?.salmon, 0),
+      lobster: intAtLeast(raw.dexCounts?.lobster, 0),
+      crown: intAtLeast(raw.dexCounts?.crown, 0),
+    },
+  };
+}
+
+async function sendFishingCommand(cmd: FishingMenuCommand): Promise<void> {
+  try {
+    await invoke('fishing_command_from_menu', { cmd });
+  } catch (err) {
+    console.warn('Fishing command failed:', cmd, err);
+  }
+}
+
+function syncFishingMenuUI(): void {
+  const ruleMode: FishingRuleMode = normalizeFishingRuleMode(
+    fishingState.ruleMode,
+    fishingState.typingCountEnabled,
+  );
+  const isFocusMode = ruleMode === 'focus';
+  const isUnlimited = isFishingUnlimitedCasts({ ruleMode });
+  const keysPerCast = Math.max(1, Math.floor(fishingState.keysPerCast || KEYS_PER_FISHING_CAST));
+  const casts = Math.max(0, Math.floor(fishingState.fishingCasts));
+
+  const castsBadgeEl = document.getElementById('fishing-casts-badge');
+  if (castsBadgeEl) {
+    castsBadgeEl.textContent = isUnlimited
+      ? t('menu.fishing_casts_casual')
+      : t('menu.fishing_casts_left', { count: casts });
+    castsBadgeEl.classList.toggle('is-empty', !isUnlimited && casts <= 0);
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-fishrule]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.fishrule === ruleMode);
+  });
+  const hintEl = document.getElementById('fishing-mode-hint');
+  if (hintEl) {
+    hintEl.textContent = isFocusMode
+      ? t('menu.fishing_rule_focus_hint', { keys: keysPerCast })
+      : t('menu.fishing_rule_casual_hint');
+    hintEl.classList.toggle('hidden', !isFocusMode);
+  }
+
+  const progressBoxEl = document.getElementById('fishing-progress-box');
+  if (progressBoxEl) {
+    progressBoxEl.classList.toggle('hidden', !isFocusMode);
+  }
+  const prog = Math.max(0, Math.min(keysPerCast, Math.floor(fishingState.typingProgress)));
+  const fillEl = document.getElementById('menu-typing-fill');
+  if (fillEl) {
+    fillEl.style.width = `${Math.min(100, Math.max(0, (prog / keysPerCast) * 100)).toFixed(1)}%`;
+  }
+  const typingTextEl = document.getElementById('menu-typing-text');
+  if (typingTextEl) {
+    typingTextEl.textContent = t('menu.fishing_typing_progress', {
+      progress: prog,
+      total: keysPerCast,
+    });
+  }
+
+  const ctaEl = document.getElementById('btn-toggle-fishing');
+  if (ctaEl) {
+    ctaEl.classList.toggle('is-active', fishingState.active);
+    ctaEl.setAttribute('aria-pressed', fishingState.active ? 'true' : 'false');
+  }
+  const ctaLabelEl = document.getElementById('btn-toggle-fishing-label');
+  if (ctaLabelEl) {
+    ctaLabelEl.textContent = fishingState.active
+      ? t('menu.fishing_stop_btn')
+      : t('menu.fishing_start_btn');
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-fishplay]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.fishplay === fishingState.playMode);
+  });
+
+  const hasGoldRod = Boolean(fishingState.goldRodUnlocked || fishingState.crownUnlocked);
+  const goldRodRowEl = document.getElementById('gold-rod-fishing-row');
+  if (goldRodRowEl) {
+    goldRodRowEl.classList.toggle('hidden', !hasGoldRod);
+  }
+  setToggleSwitch('sw-use-gold-rod-fishing', hasGoldRod && Boolean(fishingState.useGoldRod));
+
+  const drumstickN = fishingState.dexCounts.drumstick;
+  const salmonN = fishingState.dexCounts.salmon;
+  const lobsterN = fishingState.dexCounts.lobster;
+  const dexDrumstickEl = document.getElementById('dex-pill-drumstick');
+  if (dexDrumstickEl) {
+    dexDrumstickEl.textContent = t('menu.fishing_dex_drumstick', { count: drumstickN });
+    dexDrumstickEl.classList.toggle('has-count', drumstickN > 0);
+  }
+  const dexSalmonEl = document.getElementById('dex-pill-salmon');
+  if (dexSalmonEl) {
+    dexSalmonEl.textContent = t('menu.fishing_dex_salmon', { count: salmonN });
+    dexSalmonEl.classList.toggle('has-count', salmonN > 0);
+  }
+  const dexLobsterEl = document.getElementById('dex-pill-lobster');
+  if (dexLobsterEl) {
+    dexLobsterEl.textContent = t('menu.fishing_dex_lobster', { count: lobsterN });
+    dexLobsterEl.classList.toggle('has-count', lobsterN > 0);
+  }
+  const dexStripEl = document.getElementById('menu-fish-dex-strip');
+  if (dexStripEl) {
+    dexStripEl.classList.toggle('has-crown', fishingState.crownUnlocked);
+  }
+  const dexCrownEl = document.getElementById('dex-pill-crown');
+  if (dexCrownEl) {
+    dexCrownEl.textContent = hasGoldRod
+      ? t('menu.fishing_dex_crown_rod')
+      : t('menu.fishing_dex_crown_owned');
+    dexCrownEl.title = hasGoldRod ? t('menu.fishing_dex_crown_rod_tip') : '';
+    dexCrownEl.classList.toggle('hidden', !fishingState.crownUnlocked);
+    dexCrownEl.classList.toggle('is-unlocked', fishingState.crownUnlocked);
+  }
+}
+
 function normalizeTreatFlavor(raw: string | undefined): TreatFlavor {
   if (raw === 'chicken' || raw === 'salmon' || raw === 'bonito') return raw;
   return 'tuna';
@@ -1449,6 +1638,7 @@ function syncUI(): void {
   }
 
   syncInteractCollapseUI();
+  syncFishingMenuUI();
 
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
@@ -1798,11 +1988,28 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishplay], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
     void initReadyPromise.then(() => {
+      const fishRuleAttr = target.dataset.fishrule;
+      if (fishRuleAttr === 'casual' || fishRuleAttr === 'focus') {
+        fishingState.ruleMode = fishRuleAttr;
+        fishingState.typingCountEnabled = fishRuleAttr === 'focus';
+        syncFishingMenuUI();
+        void sendFishingCommand({ action: 'set-rule-mode', mode: fishRuleAttr });
+        return;
+      }
+
+      const fishPlayAttr = target.dataset.fishplay;
+      if (fishPlayAttr === 'companion' || fishPlayAttr === 'manual') {
+        fishingState.playMode = fishPlayAttr;
+        syncFishingMenuUI();
+        void sendFishingCommand({ action: 'set-play-mode', mode: fishPlayAttr });
+        return;
+      }
+
       const treatFlavorAttr = target.dataset.treatflavor;
       if (
         treatFlavorAttr === 'tuna' ||
@@ -1938,6 +2145,19 @@ async function bootstrap(): Promise<void> {
       }
 
       switch (target.dataset.action) {
+        case 'toggle-fishing':
+          void sendFishingCommand({
+            action: fishingState.active ? 'stop' : 'start',
+          });
+          break;
+        case 'toggle-gold-rod': {
+          if (!fishingState.goldRodUnlocked && !fishingState.crownUnlocked) break;
+          const nextUse = !fishingState.useGoldRod;
+          fishingState.useGoldRod = nextUse;
+          syncFishingMenuUI();
+          void sendFishingCommand({ action: 'toggle-gold-rod', use: nextUse });
+          break;
+        }
         case 'toggle-privacy':
           void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
           break;
@@ -2461,6 +2681,8 @@ async function bootstrap(): Promise<void> {
   await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
   if (inTauri) {
     moyuSnap = await invoke<MoyuSnapshot>('get_moyu_state').catch(() => null);
+    const fishingRaw = await invoke<FishingSnapshot | null>('get_fishing_state').catch(() => null);
+    applyFishingSnapshot(fishingRaw);
   }
   onLocaleLoaded(() => {
     syncUI();
@@ -3089,6 +3311,11 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  await listen<FishingSnapshot>('kuro-fishing-state', (ev) => {
+    applyFishingSnapshot(ev.payload);
+    syncFishingMenuUI();
+  });
+
   await listen('kuro-menu-opened', async () => {
     try {
       const [
@@ -3100,6 +3327,7 @@ async function bootstrap(): Promise<void> {
         latestRuntime,
         latestDisplays,
         latestMoyu,
+        latestFishing,
       ] = await Promise.all([
         invoke<AppSettings>('get_settings'),
         invoke<CatSkinConfig[]>('get_cats'),
@@ -3111,11 +3339,13 @@ async function bootstrap(): Promise<void> {
           () => displaySelectorState,
         ),
         invoke<MoyuSnapshot>('get_moyu_state').catch(() => moyuSnap),
+        invoke<FishingSnapshot | null>('get_fishing_state').catch(() => null),
       ]);
       settings = { ...latestSettings, renderMode: '3d' };
       petRuntimeStatus = latestRuntime;
       displaySelectorState = latestDisplays;
       if (latestMoyu) moyuSnap = latestMoyu;
+      applyFishingSnapshot(latestFishing);
       moyuScheduleDirty = false;
       moyuResetArmed = false;
       recordingMoyuHotkey = null;

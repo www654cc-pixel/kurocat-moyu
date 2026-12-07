@@ -52,7 +52,7 @@ jobs:
         run: npx tsc --noEmit && npm run build
 
       - name: Run frontend unit tests
-        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs && node scripts/test-key-bubbles.mjs && node scripts/test-sleep-input.mjs && node scripts/test-typescript-suites.mjs && node scripts/test-obs-eye-anchor.mjs
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs && node scripts/test-key-bubbles.mjs && node scripts/test-sleep-input.mjs && node scripts/test-typescript-suites.mjs && node scripts/test-obs-eye-anchor.mjs && node scripts/test-fishing-modes.mjs
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
@@ -154,7 +154,7 @@ jobs:
         run: npx tsc --noEmit && npm run build
 
       - name: Run frontend unit tests
-        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs && node scripts/test-key-bubbles.mjs && node scripts/test-sleep-input.mjs && node scripts/test-typescript-suites.mjs && node scripts/test-obs-eye-anchor.mjs
+        run: node scripts/test-agent-companion-label.mjs && node scripts/test-cat3d-math.mjs && node scripts/test-handover-compat.mjs && node scripts/test-moyu-props.mjs && node scripts/test-update-manifest.mjs && node scripts/test-key-bubbles.mjs && node scripts/test-sleep-input.mjs && node scripts/test-typescript-suites.mjs && node scripts/test-obs-eye-anchor.mjs && node scripts/test-fishing-modes.mjs
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

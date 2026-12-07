@@ -747,6 +747,75 @@
           </section>
 
           <!-- Card 3: Feed Cat Treat (Compact interactive card with illustrated flavor selector) -->
+          <section class="menu-card collapsible-section is-collapsed" id="fishing-card" data-collapse-card="fishing">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="fishing"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_fishing">🎣 出海钓鱼</span>
+                <span class="fishing-casts-badge" id="fishing-casts-badge">∞</span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
+              <div class="setting-row fishing-setting-row">
+                <span class="setting-label" data-i18n="menu.fishing_rule_mode">钓鱼模式</span>
+                <div class="seg-control seg-2 seg-fishing">
+                  <button class="seg-btn active" data-fishrule="casual" id="btn-fishrule-casual" data-i18n="menu.fishing_rule_casual" type="button">☕ 休闲</button>
+                  <button class="seg-btn" data-fishrule="focus" id="btn-fishrule-focus" data-i18n="menu.fishing_rule_focus" type="button">⌨️ 防摸鱼</button>
+                </div>
+              </div>
+              <div class="fishing-mode-hint" id="fishing-mode-hint" data-i18n="menu.fishing_rule_casual_hint">不限次数，慢慢钓</div>
+              <div class="fishing-progress-box hidden" id="fishing-progress-box">
+                <div class="fishing-progress-track" aria-hidden="true">
+                  <div class="fishing-progress-fill" id="menu-typing-fill" style="width: 0%"></div>
+                </div>
+                <div class="fishing-progress-caption">
+                  <span id="menu-typing-text">键鼠进度 0 / 500 次</span>
+                  <span class="fishing-privacy-note" data-i18n="menu.fishing_typing_privacy">输密码不计数</span>
+                </div>
+              </div>
+              <button class="fishing-cta-btn" id="btn-toggle-fishing" data-action="toggle-fishing" type="button">
+                <span id="btn-toggle-fishing-label" data-i18n="menu.fishing_start_btn">🎣 开始钓鱼</span>
+              </button>
+              <div class="setting-row fishing-setting-row">
+                <span class="setting-label" data-i18n="menu.fishing_play_mode">玩法模式</span>
+                <div class="seg-control seg-2 seg-fishing">
+                  <button class="seg-btn active" data-fishplay="companion" id="btn-fishplay-companion" data-i18n="menu.fishing_play_companion" type="button">🐾 伴随</button>
+                  <button class="seg-btn" data-fishplay="manual" id="btn-fishplay-manual" data-i18n="menu.fishing_play_manual" type="button">🎣 手钓</button>
+                </div>
+              </div>
+              <div class="setting-row fishing-setting-row hidden" id="gold-rod-fishing-row" data-i18n-title="menu.fishing_dex_crown_rod_tip" title="控竿浮标条更大，钓所有鱼更轻松">
+                <span class="setting-label" data-i18n="menu.gold_rod_label">✨ 黄金鱼竿</span>
+                <button
+                  class="toggle-row sub-toggle-row"
+                  data-action="toggle-gold-rod"
+                  id="sw-use-gold-rod-fishing"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                >
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </button>
+              </div>
+              <div class="fishing-dex-strip" id="menu-fish-dex-strip" aria-label="Fishing catches">
+                <span class="fishing-dex-pill" id="dex-pill-drumstick">🍗 ×0</span>
+                <span class="fishing-dex-pill" id="dex-pill-salmon">🍣 ×0</span>
+                <span class="fishing-dex-pill" id="dex-pill-lobster">🦞 ×0</span>
+                <span class="fishing-dex-pill dex-crown hidden" id="dex-pill-crown">👑</span>
+              </div>
+            </div>
+          </section>
+
           <section class="menu-card treat-card" id="treat-card">
             <div class="card-head">
               <span class="card-title-group">
