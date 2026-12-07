@@ -194,6 +194,11 @@ export class AgentCompanionController {
     this.onLayoutChange?.();
   }
 
+  /** Re-sync synthetic typing immediately when entering/leaving fishing or treat feeding. */
+  public syncExternalActivityState(): void {
+    this.syncTyping();
+  }
+
   /** Pause synthetic coding keystrokes briefly so the user's real keyboard/mouse always wins. */
   public notifyRealUserInput(): void {
     if (!this.autoTyping) return;

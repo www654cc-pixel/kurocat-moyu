@@ -15,7 +15,7 @@ import {
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import {
   buildNameTagConfigForCat,
   isNameTagMaterial,
@@ -38,6 +38,25 @@ import type { HandoverStageGeometry, HandoverStageHost } from './handoverStage';
 import { initMoyuController, type MoyuController } from './moyu';
 import type { MoyuDeskPropId } from './moyuVisualTypes';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
+import type { DesktopFishingController } from './fishingDesktop';
+import {
+  cloneFishingSnapshot,
+  consumeFishingTreatOnSnapshot,
+  hasFishingTreatStock,
+  isModifierVk,
+  loadFishingSnapshot,
+  normalizeFishingRuleMode,
+  normalizeFishingTreatFlavor,
+  recordTypingKeyOnSnapshot,
+  saveFishingSnapshot,
+  type DesktopFishingCallbacks,
+  type DesktopFishingLike,
+  type FishingCatchId,
+  type FishingMenuCommand,
+  type FishingRuleMode,
+  type FishingSnapshot,
+  type FishingTreatFlavor,
+} from './fishingTypes';
 import {
   applyDomTranslations,
   isMacPlatform,
@@ -454,6 +473,7 @@ function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): 
   if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
     lastTreatFedCount3d = st.fedCount;
     void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
+    onDesktopTreatFinished(st.flavor);
   }
 
   if (source !== '3d') return;
@@ -472,7 +492,12 @@ function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): 
 }
 
 function startTreatModeDesktop(flavor?: string): void {
-  if (privacyActive || settings.catBreed === 'dafeiyu') {
+  const resolved = normalizeTreatFlavor(flavor ?? settings.treatFlavor);
+  if (
+    privacyActive ||
+    isNonCatBreedId(settings.catBreed) ||
+    !hasFishingTreatStock(fishingSnapshot, resolved)
+  ) {
     void invoke('set_treat_active', { active: false }).catch(() => {});
     return;
   }
@@ -484,7 +509,6 @@ function startTreatModeDesktop(flavor?: string): void {
     void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
   }
 
-  const resolved = normalizeTreatFlavor(flavor ?? settings.treatFlavor);
   treatActiveFlavor = resolved;
   treatModeActive = true;
   treatPointerDown = false;
@@ -498,6 +522,398 @@ function startTreatModeDesktop(flavor?: string): void {
   const activeTreatEngine = getActiveTreatEngine();
   if (activeTreatEngine) {
     renderTreatHud(activeTreatEngine.getTreatStatus());
+  }
+}
+
+// ---- Desktop 3D Fishing Mode & Typing-to-Cast Bridge (#v5.1.9, 3D-only port) ----
+const fishingHudCanvasEl = document.getElementById('fishing-hud-canvas') as HTMLCanvasElement | null;
+const fishingTopBarEl = document.getElementById('fishing-top-bar') as HTMLElement | null;
+const fishingCrownChoiceEl = document.getElementById('fishing-crown-choice') as HTMLElement | null;
+
+let fishingSnapshot: FishingSnapshot = loadFishingSnapshot();
+let fishingController: DesktopFishingLike | null = null;
+let fishingControllerEngine: KuroCatEngine3D | null = null;
+let fishingLoading3dPromise: Promise<DesktopFishingController | null> | null = null;
+let fishingPersistTimer: number | null = null;
+let fishingIdleDisposeTimer: number | null = null;
+let fishingPostTrimTimer: number | null = null;
+const IDLE_FISHING_DISPOSE_MS = 8000;
+let fishingPendingStart = false;
+let fishingPendingTestCatch: FishingCatchId | null = null;
+let requestFishingWindowDrag: (() => void) | null = null;
+
+function buildFishingCallbacks(): DesktopFishingCallbacks {
+  return {
+    onSnapshotChange(nextSnap) {
+      fishingSnapshot = cloneFishingSnapshot(nextSnap);
+      syncFishingSnapshotToBackend(true);
+    },
+    onStartTreatFeeding(flavor) {
+      stopFishingDesktop();
+      if (!isNonCatBreedId(settings.catBreed)) {
+        startTreatModeDesktop(flavor);
+      }
+    },
+    onExitRequested() {
+      stopFishingDesktop();
+    },
+    onWearCrownChange(wear) {
+      const visible = fishingSnapshot.crownUnlocked && wear;
+      fishingSnapshot.wearCrown = visible;
+      engine3d?.setCrownVisible(visible);
+      if (active3d && engine3d) syncEngine3DState();
+      syncFishingSnapshotToBackend(true);
+    },
+    onDragWindowRequested() {
+      requestFishingWindowDrag?.();
+    },
+    hasCustomHeadAccessory() {
+      // MoyuBox has no wardrobe/plaza head accessories yet; the straw hat never yields.
+      return false;
+    },
+    isSoundMuted() {
+      return Boolean(settings.soundMuted);
+    },
+    getSoundVolume() {
+      const v = settings.soundVolume;
+      if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+      return v > 1 ? Math.max(0, Math.min(1, v / 100)) : Math.max(0, Math.min(1, v));
+    },
+  };
+}
+
+function cancelPendingFishingDispose(): void {
+  if (fishingIdleDisposeTimer !== null) {
+    window.clearTimeout(fishingIdleDisposeTimer);
+    fishingIdleDisposeTimer = null;
+  }
+  if (fishingPostTrimTimer !== null) {
+    window.clearTimeout(fishingPostTrimTimer);
+    fishingPostTrimTimer = null;
+  }
+}
+
+function scheduleFishingIdleDispose(): void {
+  cancelPendingFishingDispose();
+  if (!fishingController || fishingSnapshot.active) return;
+  fishingIdleDisposeTimer = window.setTimeout(() => {
+    fishingIdleDisposeTimer = null;
+    if (!fishingSnapshot.active && fishingController) {
+      disposeFishingController();
+      void invoke('trim_idle_memory', { force: true }).catch(() => {});
+      // Follow-up OS working-set trim once V8 GC settles freed WebGL fishing buffers
+      fishingPostTrimTimer = window.setTimeout(() => {
+        fishingPostTrimTimer = null;
+        if (!fishingSnapshot.active && !fishingController) {
+          void invoke('trim_idle_memory', { force: true }).catch(() => {});
+        }
+      }, 1800);
+    }
+  }, IDLE_FISHING_DISPOSE_MS);
+}
+
+function syncFishingSnapshotToBackend(immediate = false): void {
+  const payload = cloneFishingSnapshot(fishingSnapshot);
+  if (isTauriRuntime) {
+    void invoke('sync_fishing_state', { snapshot: payload }).catch(() => {});
+  }
+  if (immediate) {
+    if (fishingPersistTimer !== null) {
+      window.clearTimeout(fishingPersistTimer);
+      fishingPersistTimer = null;
+    }
+    saveFishingSnapshot(fishingSnapshot);
+  } else if (fishingPersistTimer === null) {
+    fishingPersistTimer = window.setTimeout(() => {
+      fishingPersistTimer = null;
+      saveFishingSnapshot(fishingSnapshot);
+    }, 300);
+  }
+}
+
+function onDesktopTreatFinished(flavor?: string): void {
+  consumeFishingTreatOnSnapshot(fishingSnapshot, flavor ?? treatActiveFlavor);
+  fishingSnapshot.luckyCastsLeft = 3;
+  fishingController?.applySnapshotFromStore(fishingSnapshot);
+  fishingController?.onTreatFeedingFinished(true);
+  syncFishingSnapshotToBackend(true);
+}
+
+function disposeFishingController(): void {
+  cancelPendingFishingDispose();
+  if (fishingController) {
+    try {
+      fishingController.dispose();
+    } catch {
+      // ignore dispose errors
+    }
+    fishingController = null;
+    fishingControllerEngine = null;
+  }
+  engine3d?.setExternalRenderHook(null);
+  canvas3d.classList.remove('fishing-mode');
+  fishingPendingStart = false;
+  fishingPendingTestCatch = null;
+  if (fishingSnapshot.active) {
+    fishingSnapshot.active = false;
+    if (isTauriRuntime) {
+      void invoke('set_fishing_active', { active: false }).catch(() => {});
+    }
+    syncFishingSnapshotToBackend(true);
+  }
+  agentCompanion.syncExternalActivityState();
+}
+
+function stopFishingDesktop(): void {
+  fishingPendingStart = false;
+  fishingPendingTestCatch = null;
+  if (fishingController?.isActive()) {
+    fishingController.stop();
+  }
+  engine3d?.setExternalRenderHook(null);
+  canvas3d.classList.remove('fishing-mode');
+  if (fishingSnapshot.active) {
+    fishingSnapshot.active = false;
+  }
+  if (isTauriRuntime) {
+    void invoke('set_fishing_active', { active: false }).catch(() => {});
+  }
+  syncFishingSnapshotToBackend(true);
+  agentCompanion.syncExternalActivityState();
+  scheduleFishingIdleDispose();
+}
+
+async function ensureFishingController3D(): Promise<DesktopFishingController | null> {
+  if (!engine3d || !fishingHudCanvasEl || !fishingTopBarEl || !fishingCrownChoiceEl) {
+    return null;
+  }
+  if (fishingController && fishingControllerEngine === engine3d) {
+    return fishingController as DesktopFishingController;
+  }
+  if (fishingController) {
+    disposeFishingController();
+  }
+  if (!fishingLoading3dPromise) {
+    const targetEngine = engine3d;
+    fishingLoading3dPromise = import('./fishingDesktop')
+      .then(({ DesktopFishingController }) => {
+        if (!engine3d || engine3d !== targetEngine || engine3d.isContextLost()) {
+          return null;
+        }
+        const ctrl = new DesktopFishingController(
+          engine3d,
+          fishingHudCanvasEl,
+          fishingTopBarEl,
+          fishingCrownChoiceEl,
+          cloneFishingSnapshot(fishingSnapshot),
+          buildFishingCallbacks(),
+        );
+        fishingController = ctrl;
+        fishingControllerEngine = engine3d;
+        return ctrl;
+      })
+      .catch((err) => {
+        console.error('[MoyuBox-Fishing] failed to load 3D fishing module:', err);
+        return null;
+      })
+      .finally(() => {
+        fishingLoading3dPromise = null;
+      });
+  }
+  return await fishingLoading3dPromise;
+}
+
+async function startFishingDesktop(testCatchId?: FishingCatchId): Promise<void> {
+  cancelPendingFishingDispose();
+  if (privacyActive) {
+    void invoke('set_fishing_active', { active: false }).catch(() => {});
+    return;
+  }
+  closeContextMenu();
+  engine3d?.cancelHandover();
+  if (tailPickerOpen) closeTailPicker();
+  if (treatModeActive) cleanupTreatModeDesktop(true);
+  if (
+    currentPeekEdge !== 'none' ||
+    (engine3d?.getPeekEdge() ?? 'none') !== 'none'
+  ) {
+    setAllPeekEdge('none');
+    scheduleAgentBubbleLayout();
+    void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
+  }
+
+  if (!engine3d || !active3d) {
+    if (webgl3dUnavailable) {
+      // No WebGL at all (2D engine removed): fishing cannot run on this machine.
+      void invoke('set_fishing_active', { active: false }).catch(() => {});
+      return;
+    }
+    // Engine not ready yet: remember the request; activateRenderEngine() consumes it
+    // once the 3D engine is live (also after the async first load completes).
+    fishingPendingStart = true;
+    fishingPendingTestCatch = testCatchId ?? null;
+    activateRenderEngine();
+    return;
+  }
+  const ctrl = await ensureFishingController3D();
+  if (!ctrl || !engine3d || !active3d) {
+    void invoke('set_fishing_active', { active: false }).catch(() => {});
+    return;
+  }
+  ctrl.applySnapshotFromStore(fishingSnapshot);
+  engine3d.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
+  engine3d.setExternalRenderHook((dt) => {
+    ctrl.stepFrame(dt);
+  });
+  canvas3d.classList.add('fishing-mode');
+  ctrl.start();
+  if (testCatchId) {
+    ctrl.triggerBite(testCatchId);
+  } else if (import.meta.env.DEV && !isTauriRuntime) {
+    const q = new URLSearchParams(window.location.search);
+    const qPhase = q.get('fishingPhase');
+    const qCatch = q.get('catch') as FishingCatchId | null;
+    if (qPhase === 'reeling' || qPhase === 'caught') {
+      const catchId: FishingCatchId =
+        qCatch === 'drumstick' || qCatch === 'salmon' || qCatch === 'lobster' || qCatch === 'crown'
+          ? qCatch
+          : 'salmon';
+      ctrl.debugForcePhase(qPhase, catchId);
+    }
+  }
+  fishingSnapshot = cloneFishingSnapshot(ctrl.getSnapshot());
+  fishingSnapshot.active = true;
+  agentCompanion.syncExternalActivityState();
+  if (isTauriRuntime) {
+    void invoke('set_fishing_active', { active: true }).catch(() => {});
+  }
+  syncFishingSnapshotToBackend(true);
+}
+
+function recordFocusFishingInput(opts: {
+  kind: 'key' | 'mouse';
+  vk?: number;
+  repeat?: boolean;
+}): void {
+  if (
+    fishingSnapshot.ruleMode !== 'focus' ||
+    !fishingSnapshot.typingCountEnabled ||
+    privacyActive
+  ) {
+    return;
+  }
+  const prevTotal = fishingSnapshot.typingTotalKeys;
+  const gainedCasts = recordTypingKeyOnSnapshot(fishingSnapshot, {
+    ...opts,
+    privacyActive,
+  });
+  if (fishingSnapshot.typingTotalKeys === prevTotal && gainedCasts === 0) return;
+  if (fishingController) {
+    fishingController.applySnapshotFromStore(fishingSnapshot);
+    if (gainedCasts > 0) {
+      fishingController.notifyEarnedCast(gainedCasts);
+    }
+  }
+  syncFishingSnapshotToBackend(gainedCasts > 0);
+}
+
+function handleFishingMenuCommand(cmd: FishingMenuCommand): void {
+  if (!cmd || typeof cmd.action !== 'string') return;
+  switch (cmd.action) {
+    case 'start':
+      void startFishingDesktop();
+      break;
+    case 'stop':
+      stopFishingDesktop();
+      break;
+    case 'set-rule-mode': {
+      const nextMode: FishingRuleMode = normalizeFishingRuleMode(cmd.mode);
+      fishingSnapshot.ruleMode = nextMode;
+      fishingSnapshot.typingCountEnabled = nextMode === 'focus';
+      fishingController?.setRuleMode(nextMode);
+      syncFishingSnapshotToBackend(true);
+      break;
+    }
+    case 'set-reel-mode':
+      fishingSnapshot.reelMode = 'bar';
+      fishingController?.setReelMode('bar');
+      syncFishingSnapshotToBackend(true);
+      break;
+    case 'set-play-mode':
+      if (cmd.mode === 'companion' || cmd.mode === 'manual') {
+        fishingSnapshot.playMode = cmd.mode;
+        fishingController?.setPlayMode(cmd.mode);
+        syncFishingSnapshotToBackend(true);
+      }
+      break;
+    case 'set-scene':
+      fishingSnapshot.sceneId = 'boat';
+      fishingController?.setSceneId('boat');
+      syncFishingSnapshotToBackend(true);
+      break;
+    case 'set-typing-count': {
+      const nextMode: FishingRuleMode = cmd.enabled ? 'focus' : 'casual';
+      fishingSnapshot.ruleMode = nextMode;
+      fishingSnapshot.typingCountEnabled = nextMode === 'focus';
+      fishingController?.setRuleMode(nextMode);
+      syncFishingSnapshotToBackend(true);
+      break;
+    }
+    case 'exchange-treat': {
+      const flv: FishingTreatFlavor = normalizeFishingTreatFlavor(cmd.flavor);
+      if (fishingController) {
+        fishingController.exchangeTreat(flv);
+        fishingSnapshot = cloneFishingSnapshot(fishingController.getSnapshot());
+        syncFishingSnapshotToBackend(true);
+      } else if (fishingSnapshot.ingredients[flv] >= 1) {
+        fishingSnapshot.ingredients[flv] -= 1;
+        fishingSnapshot.treatBag[flv] += 1;
+        syncFishingSnapshotToBackend(true);
+      }
+      break;
+    }
+    case 'feed-treat': {
+      const flv: FishingTreatFlavor = normalizeFishingTreatFlavor(cmd.flavor);
+      if (
+        privacyActive ||
+        isNonCatBreedId(settings.catBreed) ||
+        !hasFishingTreatStock(fishingSnapshot, flv)
+      ) {
+        syncFishingSnapshotToBackend(true);
+        return;
+      }
+      // Do NOT deduct stock upfront (#239): consume 1 treat only in `onDesktopTreatFinished()`
+      // once the cat actually finishes eating!
+      if (fishingSnapshot.active) {
+        stopFishingDesktop();
+      }
+      startTreatModeDesktop(flv);
+      break;
+    }
+    case 'toggle-crown': {
+      if (!fishingSnapshot.crownUnlocked) return;
+      const nextWear = typeof cmd.wear === 'boolean' ? cmd.wear : !fishingSnapshot.wearCrown;
+      fishingSnapshot.wearCrown = nextWear;
+      engine3d?.setCrownVisible(nextWear);
+      if (fishingController) {
+        fishingController.setWearCrown(nextWear);
+      } else {
+        if (active3d && engine3d) syncEngine3DState();
+        syncFishingSnapshotToBackend(true);
+      }
+      break;
+    }
+    case 'toggle-gold-rod': {
+      if (!fishingSnapshot.goldRodUnlocked) return;
+      const nextUse = typeof cmd.use === 'boolean' ? cmd.use : !fishingSnapshot.useGoldRod;
+      fishingSnapshot.useGoldRod = nextUse;
+      fishingController?.setUseGoldRod(nextUse);
+      syncFishingSnapshotToBackend(true);
+      break;
+    }
+    case 'summon-test':
+      void startFishingDesktop(cmd.catchId);
+      break;
   }
 }
 
@@ -1076,6 +1492,12 @@ function activateRenderEngine(): void {
         suppressTreatEndSync = false;
         renderTreatHud(engine3d.getTreatStatus());
       }
+      if (fishingPendingStart) {
+        const pendingCatch = fishingPendingTestCatch ?? undefined;
+        fishingPendingStart = false;
+        fishingPendingTestCatch = null;
+        void startFishingDesktop(pendingCatch);
+      }
     }
     moyuController?.syncEngineProps();
     return;
@@ -1253,6 +1675,7 @@ let adminStatus: { supported: boolean; elevated: boolean } = { supported: false,
 
 function syncMenuUI(): void {
   setActiveLocale(settings.language, resolvedBackendLocale);
+  fishingController?.refreshLocale?.();
   applyDomTranslations();
   engine3d?.syncPrivacyLabel();
 
@@ -2540,7 +2963,17 @@ async function bootstrap(): Promise<void> {
   await listen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
     switch (p.kind) {
-      case 'keyDown':
+      case 'keyDown': {
+        const isFocusedFishingControl =
+          fishingSnapshot.active &&
+          document.hasFocus() &&
+          (p.vk === 27 || p.vk === 32 || p.vk === 38 || p.vk === 87);
+        if (!p.repeat && !isModifierVk(p.vk) && !isFocusedFishingControl) {
+          recordFocusFishingInput({ kind: 'key', vk: p.vk, repeat: p.repeat });
+        }
+        if (fishingSnapshot.active) {
+          break;
+        }
         agentCompanion.notifyRealUserInput();
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);
@@ -2560,7 +2993,11 @@ async function bootstrap(): Promise<void> {
         }
         if (active3d && engine3d) engine3d.onKeyDown(p.vk, p.repeat);
         break;
+      }
       case 'keyUp':
+        if (fishingSnapshot.active) {
+          break;
+        }
         if (!tailPickerOpen && settings.typingSoundEnabled) {
           catAudio.playKeyUp(p.vk, computeKeySoundPan(p.vk));
         }
@@ -2569,10 +3006,16 @@ async function bootstrap(): Promise<void> {
         }
         break;
       case 'trackpad':
+        if (fishingSnapshot.active) {
+          break;
+        }
         lastPadPoints = p.points;
         if (active3d && engine3d) engine3d.onTrackpad(p.points);
         break;
       case 'mouseMove': {
+        if (fishingSnapshot.active) {
+          break;
+        }
         const moveNow = performance.now();
         lastGlobalMouseMoveAt = moveNow;
         if (moveNow - lastAgentMouseInputAt >= 180) {
@@ -2599,7 +3042,15 @@ async function bootstrap(): Promise<void> {
         if (active3d && engine3d) engine3d.onGlobalMouseMove(p.nx, p.ny);
         break;
       }
-      case 'mouseDown':
+      case 'mouseDown': {
+        const isFishingSelfClick =
+          fishingSnapshot.active && (document.hasFocus() || lastPointerClientX !== -1);
+        if (!isFishingSelfClick) {
+          recordFocusFishingInput({ kind: 'mouse' });
+        }
+        if (fishingSnapshot.active) {
+          break;
+        }
         agentCompanion.notifyRealUserInput();
         if (
           p.button === 'left' &&
@@ -2615,6 +3066,7 @@ async function bootstrap(): Promise<void> {
         }
         if (active3d && engine3d) engine3d.onMouseDown(p.button, p.point);
         break;
+      }
       case 'mouseUp':
         if (p.button === 'left') {
           if (treatModeActive && treatPointerDown) {
@@ -2640,6 +3092,9 @@ async function bootstrap(): Promise<void> {
         if (active3d && engine3d) engine3d.onMouseUp(p.button);
         break;
       case 'mouseWheel':
+        if (fishingSnapshot.active) {
+          break;
+        }
         agentCompanion.notifyRealUserInput();
         if (active3d && engine3d) engine3d.onMouseWheel(p.delta);
         break;
@@ -2708,6 +3163,7 @@ async function bootstrap(): Promise<void> {
     const sleeping = Boolean(ev.payload);
     if (displaySleeping === sleeping) return;
     displaySleeping = sleeping;
+    fishingController?.onDisplaySleep?.(sleeping);
     if (active3d && engine3d) {
       if (sleeping) {
         engine3d.stop();
@@ -2721,6 +3177,10 @@ async function bootstrap(): Promise<void> {
   });
 
   displaySleeping = await invoke<boolean>('get_display_sleeping').catch(() => false);
+
+  await listen<FishingMenuCommand>('kuro-fishing-cmd', (ev) => {
+    handleFishingMenuCommand(ev.payload);
+  });
   if (active3d && engine3d) {
     if (displaySleeping) {
       engine3d.stop();
@@ -3109,8 +3569,11 @@ async function bootstrap(): Promise<void> {
       setAllPeekEdge('none');
       scheduleAgentBubbleLayout();
     }
-    if (active3d && engine3d) engine3d.setDragging(true);
-    if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
+    const isFishingDrag = fishingSnapshot.active;
+    if (!isFishingDrag) {
+      if (active3d && engine3d) engine3d.setDragging(true);
+      if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
+    }
     let usedFallbackDrag = false;
     try {
       if (usesNativeDrag) {
@@ -3149,29 +3612,42 @@ async function bootstrap(): Promise<void> {
       lastDragGlobalX = null;
       lastDragGlobalY = null;
       canvas3d.classList.remove('pet-dragging');
-      engine3d?.setDragging(false);
-      engine3d?.onMouseUp('left');
-      syncPetInteractionToLive({ kind: 'drag', active: false });
+      if (!isFishingDrag) {
+        engine3d?.setDragging(false);
+        engine3d?.onMouseUp('left');
+        syncPetInteractionToLive({ kind: 'drag', active: false });
+      }
       if (usedFallbackDrag) {
         void invoke('set_dragging', { dragging: false });
       }
-      void invoke<string>('sync_peek_edge_after_drag')
-        .then((raw) => {
-          const edge: PeekEdge = raw === 'left' || raw === 'right' ? raw : 'none';
-          setAllPeekEdge(edge);
-          scheduleAgentBubbleLayout();
-          return invoke('save_window_pos');
-        })
-        .catch(() => {
-          scheduleAgentBubbleLayout();
-          void invoke('save_window_pos').catch(() => {});
-        });
+      if (isFishingDrag || fishingSnapshot.active) {
+        // Fishing owns the window: no Edge-Peek snap-back, just park and save.
+        setAllPeekEdge('none');
+        scheduleAgentBubbleLayout();
+        void invoke('save_window_pos').catch(() => {});
+      } else {
+        void invoke<string>('sync_peek_edge_after_drag')
+          .then((raw) => {
+            const edge: PeekEdge = raw === 'left' || raw === 'right' ? raw : 'none';
+            setAllPeekEdge(edge);
+            scheduleAgentBubbleLayout();
+            return invoke('save_window_pos');
+          })
+          .catch(() => {
+            scheduleAgentBubbleLayout();
+            void invoke('save_window_pos').catch(() => {});
+          });
+      }
     }
+  };
+  requestFishingWindowDrag = () => {
+    void runPetWindowDrag();
   };
 
   const handleCanvasMouseDown = async (e: MouseEvent) => {
     if (e.button !== 0) return;
     closeContextMenu();
+    if (fishingSnapshot.active) return;
     if (treatModeActive) {
       e.preventDefault();
       e.stopPropagation();
