@@ -43,6 +43,17 @@ const FLAT_CATALOGS: Partial<Record<ShippedLocale, Record<string, string>>> = {
 
 const inflightLoads = new Map<ShippedLocale, Promise<void>>();
 const localeLoadedListeners = new Set<(locale: ShippedLocale) => void>();
+const localeChangeListeners = new Set<(locale: ShippedLocale) => void>();
+
+function notifyLocaleChange(locale: ShippedLocale): void {
+  for (const cb of localeChangeListeners) {
+    try {
+      cb(locale);
+    } catch {
+      /* ignore listener error */
+    }
+  }
+}
 
 function flatten(prefix: string, obj: Record<string, unknown>, out: Record<string, string>): void {
   for (const [k, v] of Object.entries(obj)) {
@@ -70,6 +81,13 @@ export function onLocaleLoaded(cb: (locale: ShippedLocale) => void): () => void 
   localeLoadedListeners.add(cb);
   return () => {
     localeLoadedListeners.delete(cb);
+  };
+}
+
+export function onLocaleChange(cb: (locale: ShippedLocale) => void): () => void {
+  localeChangeListeners.add(cb);
+  return () => {
+    localeChangeListeners.delete(cb);
   };
 }
 
@@ -156,6 +174,7 @@ export function isWindowsPlatform(): boolean {
 }
 
 export function setActiveLocale(setting?: string | null, backendResolved?: string | null): ShippedLocale {
+  const prevLocale = activeLocale;
   const norm = normalizeLanguageSetting(setting);
   if (norm === 'auto') {
     activeLocale = backendResolved ? resolveLocaleTag(backendResolved) : detectBrowserLocale();
@@ -166,6 +185,9 @@ export function setActiveLocale(setting?: string | null, backendResolved?: strin
     document.documentElement.lang = activeLocale;
   }
   void ensureLocaleLoaded(activeLocale);
+  if (activeLocale !== prevLocale) {
+    notifyLocaleChange(activeLocale);
+  }
   return activeLocale;
 }
 

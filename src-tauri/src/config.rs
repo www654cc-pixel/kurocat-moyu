@@ -516,6 +516,7 @@ pub fn normalize_treat_flavor(raw: &str) -> String {
         "chicken" => "chicken".to_string(),
         "salmon" => "salmon".to_string(),
         "bonito" => "bonito".to_string(),
+        "lobster" => "lobster".to_string(),
         _ => "tuna".to_string(),
     }
 }
@@ -1321,6 +1322,8 @@ mod tests {
         assert_eq!(normalize_treat_flavor("CHICKEN"), "chicken");
         assert_eq!(normalize_treat_flavor(" salmon "), "salmon");
         assert_eq!(normalize_treat_flavor("bonito"), "bonito");
+        assert_eq!(normalize_treat_flavor("lobster"), "lobster");
+        assert_eq!(normalize_treat_flavor(" LOBSTER "), "lobster");
         assert_eq!(normalize_treat_flavor("invalid"), "tuna");
 
         let legacy = r#"{

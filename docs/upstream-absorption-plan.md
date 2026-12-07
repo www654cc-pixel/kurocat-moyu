@@ -6,9 +6,9 @@
 
 ## 阶段 1：小修复（低风险）
 
-- [ ] 1a. #212 残留：`game_detect.rs` 平板探测改用 `classify_hid_manager_open_result`，Karabiner 共存时平板不误判（<0.5 人日）
-- [ ] 1b. #185：Windows CAD 钩子链——`CadKeyboardRehookGuard`（game_detect.rs）+ input_hook.rs 集成，CAD 后启动时 WH_KEYBOARD_LL 移回链头（1–2 人日）
-- [ ] 1c. #218：OBS 眼睛锚点——`obsEyeAnchor.ts`、obsMain 集成、config `obs_eye_anchor` 字段、i18n、`test-obs-eye-anchor.mjs` 接入 CI（0.5–1 人日）
+- [x] 1a. #212 残留：`game_detect.rs` 平板探测改用 `classify_hid_manager_open_result`（提交 13b341f）
+- [x] 1b. #185：Windows CAD 钩子链——`CadKeyboardRehookGuard` + input_hook 集成（提交 694517d）
+- [x] 1c. #218：OBS 眼睛锚点——obsEyeAnchor.ts、obsMain/catEngine3d/menu/MCP/config/i18n 九语、CI 接入（提交 cb8dcc7；原生托盘子菜单未移植，MoyuBox 托盘无 OBS 区）
 
 验证：`npx tsc --noEmit`、`cargo test`、相关测试脚本、CI 工作流。
 

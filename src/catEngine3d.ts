@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  isNonCatBreedId,
   resolveCatContour,
   type CatContourResolved,
   type CatEarShape,
@@ -1908,6 +1909,11 @@ export class KuroCatEngine3D {
   private gpInputLive = false;
   private fpsCap = 0;
   private sleepTrimSent = false;
+  // External 3D fishing mode: while set, the desktop fishing controller owns rendering & input (#v5.1.9)
+  private externalRenderHook: ((dt: number) => void) | null = null;
+  private crownGroup: THREE.Group | null = null;
+  private crownLoading = false;
+  private crownVisible = false;
   public onDeepSleep: (() => void) | null = null;
   public onInteractionSync: ((ev: PetInteractionEvent) => void) | null = null;
   public onTreatUpdate: ((status: TreatStatusSnapshot) => void) | null = null;
@@ -3671,6 +3677,93 @@ export class KuroCatEngine3D {
     this.wakeRendering();
   }
 
+  // ---- External 3D Fishing Mode Hook & Wearable Golden Crown (#v5.1.9) ----
+
+  /// While a hook is set, the external controller (DesktopFishingController) owns the frame
+  /// and all desk/pet input is suppressed; clearing it restores normal interaction.
+  public setExternalRenderHook(hook: ((dt: number) => void) | null): void {
+    this.externalRenderHook = hook;
+    if (hook) {
+      this.petting = false;
+      this.petUntil = -100;
+      this.chinUntil = -100;
+      this.boopUntil = -100;
+      this.idleAct = null;
+      this.paws.L.down = false;
+      this.paws.L.keyId = null;
+      this.paws.R.down = false;
+      this.paws.R.keyId = null;
+      this.tailTap.down = false;
+      this.tailTap.reach = 0;
+      this.tailTap.keyId = null;
+      this.leftMouseDown = false;
+      this.rightMouseDown = false;
+      this.lastKey = -100;
+      this.lastMouse = -100;
+      this.sShift.x = 0;
+      this.sShift.v = 0;
+      this.sHunch.x = 0;
+      this.sHunch.v = 0;
+      for (const popup of this.popups) {
+        this.scene.remove(popup.sprite);
+        popup.sprite.material.dispose();
+      }
+      this.popups.length = 0;
+      this.resetPetRub();
+      this.wake('gentle');
+      this.wakeRendering();
+    } else {
+      this.wakeRendering();
+    }
+  }
+
+  private syncCrownMount(): void {
+    if (!this.crownGroup) return;
+    if (this.crownGroup.parent !== this.headMount) {
+      this.headMount.add(this.crownGroup);
+    }
+    this.crownGroup.visible = this.crownVisible && !isNonCatBreedId(this.currentSkin?.id);
+  }
+
+  public setCrownVisible(visible: boolean): void {
+    this.crownVisible = visible;
+    if (visible && !this.crownGroup && !this.crownLoading) {
+      this.crownLoading = true;
+      void import('./fishingCatches3d')
+        .then(({ buildRoyalCrown3D, WEARABLE_CROWN_CALIBRATION }) => {
+          this.crownLoading = false;
+          if (this.disposed || this.crownGroup || !this.crownVisible) return;
+          const crown = buildRoyalCrown3D(WEARABLE_CROWN_CALIBRATION.scale);
+          crown.position.set(...WEARABLE_CROWN_CALIBRATION.position);
+          crown.rotation.set(...WEARABLE_CROWN_CALIBRATION.rotation);
+          this.headMount.add(crown);
+          this.crownGroup = crown;
+          this.syncCrownMount();
+          this.wakeRendering();
+        })
+        .catch(() => {
+          this.crownLoading = false;
+        });
+    }
+    this.syncCrownMount();
+    this.wakeRendering();
+  }
+
+  /// Releases render lists & cached resources after the external fishing overlay disposes so
+  /// V8 GC and the GPU process reclaim freed buffers promptly (#v5.1.9 idle memory).
+  public onExternalResourcesDisposed(): void {
+    if (this.disposed) return;
+    try {
+      this.renderer.renderLists.dispose();
+    } catch {
+      // ignore on context loss
+    }
+    this.releaseCachedResources();
+    if (!this.isContextLost()) {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   public isContextLost(): boolean {
     if (this.disposed) return true;
     try {
@@ -3797,6 +3890,11 @@ export class KuroCatEngine3D {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.update(dt);
+    this.externalRenderHook?.(dt);
+    if (this.externalRenderHook && !this.privacyMode && !this.treatActive) {
+      this.updateNameTag3D(dt);
+      this.catRoot.updateMatrixWorld(true);
+    }
     this.renderer.render(this.scene, this.camera);
 
     if (this.rafId !== frameId) return;
@@ -3837,6 +3935,7 @@ export class KuroCatEngine3D {
       this.tailRecoil > 0.02 ||
       this.isHandoverActive() ||
       this.treatActive ||
+      Boolean(this.externalRenderHook) ||
       this.treatPopScale > 0.01 ||
       this.treatLickAmt > 0.01 ||
       this.treatBlissAmt > 0.01 ||
@@ -3931,6 +4030,7 @@ export class KuroCatEngine3D {
       return;
     }
     this.applyContourGeometry(skin);
+    this.syncCrownMount();
     const p = resolveFurPalette3D(skin, this.renderStyle);
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
@@ -4930,6 +5030,7 @@ export class KuroCatEngine3D {
   }
 
   public onTrackpad(points: readonly PadPoint[]): void {
+    if (this.externalRenderHook) return;
     if (!this.desk.pad.enabled) return;
     if (points.length > 0 && this.ignoreDeskInputWhileSleeping('abrupt')) return;
     this.desk.setContacts(points);
@@ -5602,6 +5703,7 @@ export class KuroCatEngine3D {
   }
 
   public onCatTapAtClientPoint(clientX: number, clientY: number): CatHitZone {
+    if (this.externalRenderHook) return null;
     const zone = this.hitTestCatZoneAtClientPoint(clientX, clientY);
     if (!zone || this.privacyMode) return zone;
     this.applyRemoteTap(zone);
@@ -5609,7 +5711,7 @@ export class KuroCatEngine3D {
   }
 
   public applyRemoteTap(zone: PetTapZone): void {
-    if (!zone || this.privacyMode) return;
+    if (!zone || this.privacyMode || this.externalRenderHook) return;
     if (zone === 'tail') {
       this.triggerTailPokeDemo();
     } else if (zone === 'nose' || zone === 'head' || zone === 'chin') {
@@ -5623,7 +5725,7 @@ export class KuroCatEngine3D {
   }
 
   public applyRemotePet(zone: 'head' | 'chin', petX = 0): void {
-    if (this.privacyMode) return;
+    if (this.privacyMode || this.externalRenderHook) return;
     if (zone === 'chin') {
       this.chinUntil = Math.max(this.chinUntil, this.elapsed + 0.62);
       this.nextHeartAt = Math.min(this.nextHeartAt, this.elapsed + 0.14);
@@ -5664,6 +5766,7 @@ export class KuroCatEngine3D {
   }
 
   public onKeyDown(vk: number, repeat = false, fromDirectClick = false): void {
+    if (this.externalRenderHook) return;
     if (this.privacyMode) {
       if (!repeat) {
         this.sSquash.kick(0.25);
@@ -5726,6 +5829,7 @@ export class KuroCatEngine3D {
   }
 
   public onKeyUp(vk: number): void {
+    if (this.externalRenderHook) return;
     const k = this.desk.resolveKey(vk);
     if (!k) return;
     if (this.tailTap.keyId === k.spec.id) {
@@ -5741,6 +5845,7 @@ export class KuroCatEngine3D {
   }
 
   public onGlobalMouseMove(nx: number, ny: number): void {
+    if (this.externalRenderHook) return;
     if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     if (!this.embedded) {
       this.hasGlobalScreenCursor = true;
@@ -5856,6 +5961,7 @@ export class KuroCatEngine3D {
     if (
       overCat &&
       !this.privacyMode &&
+      !this.externalRenderHook &&
       !this.leftMouseDown &&
       !this.rightMouseDown &&
       this.elapsed >= this.boopUntil &&
@@ -5886,6 +5992,7 @@ export class KuroCatEngine3D {
   }
 
   public onMouseDown(btn: string, point?: PadPoint): void {
+    if (this.externalRenderHook) return;
     if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     if (this.desk.pad.enabled) this.desk.pad.press(point);
     this.wake('abrupt');
@@ -5899,11 +6006,13 @@ export class KuroCatEngine3D {
   }
 
   public onMouseUp(btn: string): void {
+    if (this.externalRenderHook) return;
     if (btn === 'left') this.leftMouseDown = false;
     if (btn === 'right') this.rightMouseDown = false;
   }
 
   public onMouseWheel(delta = 0): void {
+    if (this.externalRenderHook) return;
     if (this.ignoreDeskInputWhileSleeping('abrupt')) return;
     this.wake('abrupt');
     this.lastMouse = this.elapsed;
@@ -5956,6 +6065,7 @@ export class KuroCatEngine3D {
     if (
       insideCanvas &&
       allowPetting &&
+      !this.externalRenderHook &&
       !this.leftMouseDown &&
       !this.rightMouseDown &&
       !this.isDragging
@@ -7554,7 +7664,9 @@ export class KuroCatEngine3D {
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
     this.placeHeadAndCollar();
-    this.updateNameTag3D(dt);
+    if (!this.externalRenderHook || this.privacyMode || this.treatActive) {
+      this.updateNameTag3D(dt);
+    }
 
     // Sync 3D yawn & angry "老吴~" feline "ω"-lipped yowl mouth (wide open on "老", pursing into rounded "O" on "吴~").
     // Note: tailYowlAmt NEVER closes the eyes so angry V-eyes stay fierce & wide open.

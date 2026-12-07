@@ -284,6 +284,11 @@ export function isLightColor(hex: string): boolean {
   return parseHexLuminance(hex) > 0.48;
 }
 
+/** Breeds that are not standard cats (non-cat characters skip cat-only UI like fishing crowns). */
+export function isNonCatBreedId(id: string | null | undefined): boolean {
+  return id === 'dafeiyu' || id === 'naiwa';
+}
+
 export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   const fur = raw.furColor || '#f2a452';
   const darkBase = !isLightColor(fur);
