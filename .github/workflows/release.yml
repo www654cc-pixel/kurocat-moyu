@@ -248,6 +248,13 @@ jobs:
           fi
           TAG="${GITHUB_REF_NAME}"
           NOTES="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | head -c 1000 || true)"
+          # git's %(contents) falls back to the commit message for lightweight tags —
+          # never ship that as release notes (happened on v1.2.4 after a tag move).
+          COMMIT_MSG="$(git log -1 --format=%B 2>/dev/null | head -c 1000 || true)"
+          if [ -z "$NOTES" ] || [ "$NOTES" = "$COMMIT_MSG" ]; then
+            echo "::warning::Tag $TAG has no usable annotation; shipping empty release notes."
+            NOTES=""
+          fi
           node scripts/update-manifest.mjs generate \
             --version "$TAG" \
             --artifacts-dir release-artifacts \
