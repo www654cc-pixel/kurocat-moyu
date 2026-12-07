@@ -1405,9 +1405,10 @@ fn win_trim_process_tree_working_set(force: bool) {
 }
 
 #[tauri::command]
-async fn trim_idle_memory(app: AppHandle) {
+async fn trim_idle_memory(app: AppHandle, force: Option<bool>) {
+    let force = force.unwrap_or(false);
     let _ = tauri::async_runtime::spawn_blocking(move || {
-        trim_os_idle_memory(&app, false);
+        trim_os_idle_memory(&app, force);
     })
     .await;
 }

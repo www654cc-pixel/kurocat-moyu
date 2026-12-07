@@ -41,6 +41,7 @@ import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './tre
 import type { DesktopFishingController } from './fishingDesktop';
 import {
   loadKnittingPersisted,
+  mergeKnittingPersisted,
   saveKnittingPersisted,
   type KnittingPersistedState,
 } from './knittingState';
@@ -546,6 +547,9 @@ const IDLE_FISHING_DISPOSE_MS = 8000;
 let fishingPendingStart = false;
 let fishingPendingTestCatch: FishingCatchId | null = null;
 let requestFishingWindowDrag: (() => void) | null = null;
+// Bumped by every stop/dispose: in-flight async starts that observe a change abort cleanly
+// (prevents stop-during-load being overridden and controllers reviving after dispose).
+let fishingStartGen = 0;
 
 function buildFishingCallbacks(): DesktopFishingCallbacks {
   return {
@@ -652,6 +656,7 @@ function onDesktopTreatFinished(flavor?: string): void {
 
 function disposeFishingController(): void {
   cancelPendingFishingDispose();
+  fishingStartGen += 1;
   if (fishingController) {
     try {
       fishingController.dispose();
@@ -662,6 +667,8 @@ function disposeFishingController(): void {
     fishingControllerEngine = null;
   }
   engine3d?.setExternalRenderHook(null);
+  // Free render lists & cached resources now that the fishing overlay released its GPU buffers.
+  engine3d?.onExternalResourcesDisposed();
   canvas3d.classList.remove('fishing-mode');
   fishingPendingStart = false;
   fishingPendingTestCatch = null;
@@ -679,8 +686,13 @@ function disposeFishingController(): void {
 function stopFishingDesktop(): void {
   fishingPendingStart = false;
   fishingPendingTestCatch = null;
+  fishingStartGen += 1;
   if (fishingController?.isActive()) {
-    fishingController.stop();
+    try {
+      fishingController.stop();
+    } catch {
+      // ignore stop errors from a dead engine (e.g. WebGL context lost)
+    }
   }
   engine3d?.setExternalRenderHook(null);
   canvas3d.classList.remove('fishing-mode');
@@ -708,6 +720,7 @@ async function ensureFishingController3D(): Promise<DesktopFishingController | n
   }
   if (!fishingLoading3dPromise) {
     const targetEngine = engine3d;
+    const loadGen = fishingStartGen;
     fishingLoading3dPromise = import('./fishingDesktop')
       .then(({ DesktopFishingController }) => {
         if (!engine3d || engine3d !== targetEngine || engine3d.isContextLost()) {
@@ -721,6 +734,15 @@ async function ensureFishingController3D(): Promise<DesktopFishingController | n
           cloneFishingSnapshot(fishingSnapshot),
           buildFishingCallbacks(),
         );
+        if (loadGen !== fishingStartGen) {
+          // A stop/dispose happened while the module was loading: drop it instead of reviving.
+          try {
+            ctrl.dispose();
+          } catch {
+            // ignore dispose errors
+          }
+          return null;
+        }
         fishingController = ctrl;
         fishingControllerEngine = engine3d;
         return ctrl;
@@ -768,7 +790,12 @@ async function startFishingDesktop(testCatchId?: FishingCatchId): Promise<void> 
     activateRenderEngine();
     return;
   }
+  const startGen = fishingStartGen;
   const ctrl = await ensureFishingController3D();
+  if (startGen !== fishingStartGen) {
+    // Stop/dispose landed while the module was loading: the controller was dropped; stay stopped.
+    return;
+  }
   if (!ctrl || !engine3d || !active3d) {
     void invoke('set_fishing_active', { active: false }).catch(() => {});
     return;
@@ -1004,9 +1031,10 @@ btnSantaHatBubbleCloseEl?.addEventListener('click', dismissSantaHatBubble);
 
 if (knittingChannel) {
   knittingChannel.onmessage = (ev) => {
-    const data = ev?.data as { type?: string; state?: KnittingPersistedState } | null;
+    const data = ev?.data as { type?: string; state?: unknown } | null;
     if (!data || data.type !== 'set-state' || !data.state) return;
-    knittingPersisted = { ...knittingPersisted, ...data.state };
+    // Merge through the normalizer so a crafted cross-window message cannot inject raw state.
+    knittingPersisted = mergeKnittingPersisted(knittingPersisted, data.state);
     engine3d?.setKnittingState(knittingPersisted);
     syncSantaHatBubbleUI();
   };
@@ -1381,6 +1409,12 @@ function bindCanvas3dListeners(el: HTMLCanvasElement): void {
       const dead = engine3d;
       engine3d = null;
       dead.stop();
+      if (fishingSnapshot.active || fishingController) {
+        // Fishing owns the dead engine's render hook: release it here so global input is not
+        // locked out (kuro-input interception) and the fishing GPU buffers can be reclaimed.
+        stopFishingDesktop();
+        disposeFishingController();
+      }
       if (active3d) {
         active3d = false;
         canvas3d.classList.add('hidden');
@@ -1655,6 +1689,13 @@ function activateRenderEngine(): void {
             sessionsCount: snap.sessionsCount,
           };
           persistKnittingState(reason !== 'progress');
+          if (knittingPersisted.wearSantaHat && fishingSnapshot.wearCrown) {
+            // The engine hid the crown when the hat went on: mirror it in the fishing snapshot
+            // so the menu/next start do not re-equip the crown and pop the hat off again.
+            fishingSnapshot.wearCrown = false;
+            fishingController?.setWearCrown(false);
+            syncFishingSnapshotToBackend(true);
+          }
           syncSantaHatBubbleUI();
         };
         engine3d.onMoyuDream = setMoyuDreamBubble;
@@ -1669,6 +1710,8 @@ function activateRenderEngine(): void {
         }
         console.error('[MoyuBox-3D] WebGL unavailable:', err);
         webgl3dUnavailable = true;
+        fishingPendingStart = false;
+        fishingPendingTestCatch = null;
         active3d = false;
         replaceCanvas3d();
         canvas3d.classList.remove('webgl-probe-init');
@@ -3289,6 +3332,15 @@ async function bootstrap(): Promise<void> {
   await listen<FishingMenuCommand>('kuro-fishing-cmd', (ev) => {
     handleFishingMenuCommand(ev.payload);
   });
+
+  if (isTauriRuntime) {
+    // Reconcile backend fishing state after a webview reload: fishing cannot survive a reload,
+    // so the backend must not keep suppressing Edge-Peek for a session that no longer exists.
+    void invoke('set_fishing_active', { active: false }).catch(() => {});
+    void invoke('sync_fishing_state', { snapshot: cloneFishingSnapshot(fishingSnapshot) }).catch(
+      () => {},
+    );
+  }
   if (active3d && engine3d) {
     if (displaySleeping) {
       engine3d.stop();
@@ -4057,6 +4109,8 @@ async function bootstrap(): Promise<void> {
     openContextMenu(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
+  // The fishing HUD canvas covers the pet canvas while fishing: keep the context menu reachable.
+  fishingHudCanvasEl?.addEventListener('contextmenu', handleCanvasContextMenu);
   const handleCanvasDblClick = () => {
     if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
       setAllPeekEdge('none');

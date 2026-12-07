@@ -7349,6 +7349,7 @@ export class KuroCatEngine3D {
     const blockingKnit =
       blockingSleep ||
       this.privacyMode ||
+      this.moyuForcedIdle ||
       !this.canActiveBreedKnit() ||
       Boolean(this.externalRenderHook);
 
