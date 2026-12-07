@@ -1627,3 +1627,7 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 .santa-hat-bubble[data-peek='right'] {
   animation-name: agentBubbleIn;
 }
+
+.webgl-unavailable.hidden {
+  display: none !important;
+}

@@ -67,6 +67,15 @@ function writeStorageJson(key: string, value: unknown): void {
 function loadWebSettings(): WebAppSettings {
   const defaults = createDefaultWebSettings(isMacPlatform());
   const saved = readStorageJson<Partial<WebAppSettings>>(SETTINGS_STORAGE_KEY);
+  if (saved && saved.eyeGazeModeV2 !== true) {
+    const migrated = mergeWebSettings(defaults, {
+      ...saved,
+      eyeGazeMode: 'window',
+      eyeGazeModeV2: true,
+    });
+    writeStorageJson(SETTINGS_STORAGE_KEY, migrated);
+    return migrated;
+  }
   return mergeWebSettings(defaults, saved);
 }
 
@@ -388,7 +397,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return BUILTIN_WEB_CATS.map((c) => ({ ...c })) as unknown as T;
 
     case 'get_app_version':
-      return '1.2.2' as unknown as T;
+      return '1.2.3' as unknown as T;
 
     case 'get_resolved_locale': {
       const loc =
@@ -405,8 +414,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'check_for_update':
       return {
-        currentVersion: '1.2.2',
-        latestVersion: '1.2.2',
+        currentVersion: '1.2.3',
+        latestVersion: '1.2.3',
         hasUpdate: false,
         releaseUrl: 'https://moyu.wangchangyu.cn/',
         assetName: null,

@@ -188,7 +188,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '1.2.2';
+let appVersion = '1.2.3';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -251,7 +251,7 @@ let settings: AppSettings = {
   headphoneMode: 'off',
   tabletMode: 'auto',
   gamepadMode: 'auto',
-  eyeGazeMode: 'screen',
+  eyeGazeMode: 'window',
   fpsCap: 0,
   language: 'auto',
   treatFlavor: 'tuna',
@@ -1556,7 +1556,7 @@ function syncEngine3DState(): void {
   engine3d.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
   engine3d.setTailKeyConfig(tailMode, tailIds);
   engine3d.setPrivacyMode(privacyActive);
-  engine3d.setEyeGazeMode(settings.eyeGazeMode === 'window' ? 'window' : 'screen');
+  engine3d.setEyeGazeMode(settings.eyeGazeMode === 'screen' ? 'screen' : 'window');
   engine3d.setFpsCap(settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0);
   engine3d.setPeekEdge(currentPeekEdge);
   engine3d.setPeekPreview(currentPeekPreviewEdge);
@@ -1852,7 +1852,7 @@ function syncMenuUI(): void {
       ? settings.collarColor
       : 'none';
   const isDafeiyu = settings.catBreed === 'dafeiyu';
-  const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
+  const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'screen' ? 'screen' : 'window';
   if (isDafeiyu && treatModeActive) {
     cleanupTreatModeDesktop(true);
   }
@@ -3579,14 +3579,13 @@ async function bootstrap(): Promise<void> {
       engine3d?.onNameTagPointerMove(-9999, -9999);
     }
 
-    // In default 'screen' eye-gaze mode, `kuro-input` mouseMove already drives global eye gaze
-    // once the cursor is outside the pet's local-gaze blend halo (dist > 0.82). Skip redundant
-    // `onWindowCursor` calls & wakeRendering() while drafting/working far away from the pet (#152),
-    // unless global `mouseMove` is silent (> 1.5s, e.g. missing XRecord) so eye tracking stays live.
+    // In default 'window' mode, always forward pet-relative `kuro-cursor` so the cat tracks the
+    // actual physical cursor direction from wherever the pet window sits on screen.
+    // In opt-in 'screen' mode, skip distant off-pet updates unless global `mouseMove` is silent.
     const nearLocalGaze = Math.hypot(c.relX - 0.5, c.relY - 0.42) <= 0.9;
     const globalMouseSilent = performance.now() - lastGlobalMouseMoveAt > 1500;
     const needsWindowCursor =
-      settings.eyeGazeMode === 'window' ||
+      settings.eyeGazeMode !== 'screen' ||
       globalMouseSilent ||
       c.insideWindow ||
       prevInsideWindow ||
@@ -3632,9 +3631,14 @@ async function bootstrap(): Promise<void> {
         canvas3d.classList.toggle('pet-hover', overCat);
       }
     });
-    window.addEventListener('mouseleave', () => {
+    window.addEventListener('mouseleave', (e) => {
       if (performance.now() - lastBackendCursorAt < 500) return;
-      if (active3d && engine3d) engine3d.onWindowCursor(-1, -1, false);
+      const rect = canvas3d.getBoundingClientRect();
+      if (active3d && engine3d && rect.width >= 4 && rect.height >= 4) {
+        const relX = (e.clientX - rect.left) / rect.width;
+        const relY = (e.clientY - rect.top) / rect.height;
+        engine3d.onWindowCursor(relX, relY, false);
+      }
       if (lastPetHover) {
         lastPetHover = false;
         canvas3d.classList.remove('pet-hover');

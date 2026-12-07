@@ -1817,17 +1817,17 @@ export class KeyboardAndMouse3D {
     this.coffeeCup.setState(scale, steamingAmt, hoverAmt, bounceOffset);
   }
 
-  /** Moyu skit: raise the cup toward the cat's mouth and tilt it for a sip. */
+  /** Moyu skit: lift and tilt the cup vessel toward the cat's mouth while keeping coasters grounded. */
   public setCoffeeCupSip(sip: number, tilt: number, mouthWorld: THREE.Vector3 | null): void {
-    const g = this.coffeeCup.group;
-    if (sip <= 0.001 || !mouthWorld) {
-      g.rotation.z = 0;
-      return; // home position is already restored by setCoffeeCupState each frame
-    }
-    this.deskGroup.updateWorldMatrix(true, false);
-    const local = this.deskGroup.worldToLocal(mouthWorld.clone());
-    g.position.copy(this.coffeeCupHome).lerp(local, sip);
-    g.rotation.z = -tilt * 0.55;
+    this.coffeeCup.setSipTransform(sip, tilt, mouthWorld);
+  }
+
+  public getCoffeeCupGripWorld(
+    outPos: THREE.Vector3,
+    outNormal: THREE.Vector3,
+    padOffset = 0.066,
+  ): THREE.Vector3 {
+    return this.coffeeCup.getGripWorld(outPos, outNormal, padOffset);
   }
 
   public getCoffeeCupTopWorld(out: THREE.Vector3): THREE.Vector3 {

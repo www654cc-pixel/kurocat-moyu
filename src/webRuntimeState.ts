@@ -59,6 +59,7 @@ export interface WebAppSettings {
   tabletMode?: 'auto' | 'mouse' | 'tablet';
   gamepadMode?: 'auto' | 'off' | 'on';
   eyeGazeMode?: 'screen' | 'window';
+  eyeGazeModeV2?: boolean;
   fpsCap?: number;
   language?: string;
   treatFlavor?: TreatFlavor;
@@ -166,7 +167,8 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     headphoneMode: 'off',
     tabletMode: 'auto',
     gamepadMode: 'auto',
-    eyeGazeMode: 'screen',
+    eyeGazeMode: 'window',
+    eyeGazeModeV2: true,
     fpsCap: 0,
     language: 'auto',
     treatFlavor: 'tuna',
@@ -210,6 +212,12 @@ export function mergeWebSettings(
     typeof merged.treatFedCount === 'number' && Number.isFinite(merged.treatFedCount)
       ? Math.max(0, Math.floor(merged.treatFedCount))
       : 0;
+  if (patch.eyeGazeMode === 'screen' || patch.eyeGazeMode === 'window') {
+    merged.eyeGazeMode = patch.eyeGazeMode;
+  } else if (merged.eyeGazeMode !== 'screen' && merged.eyeGazeMode !== 'window') {
+    merged.eyeGazeMode = 'window';
+  }
+  merged.eyeGazeModeV2 = true;
   return merged;
 }
 

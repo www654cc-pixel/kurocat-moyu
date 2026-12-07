@@ -2,7 +2,7 @@
  * Display-name rules for AI companion status bubbles.
  *
  * Kept free of DOM/runtime imports so `scripts/test-agent-companion-label.mjs` can load it
- * directly under Node (same arrangement as `src/cat2dMath.ts`).
+ * directly under Node.
  */
 
 /** Detect opaque hex/UUID/thread identifiers so bubbles display a clean client name instead of raw IDs. */

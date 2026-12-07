@@ -481,13 +481,13 @@ pub fn normalize_gamepad_mode(raw: &str) -> String {
 }
 
 pub fn default_eye_gaze_mode() -> String {
-    "screen".to_string()
+    "window".to_string()
 }
 
 pub fn normalize_eye_gaze_mode(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "window" => "window".to_string(),
-        _ => "screen".to_string(),
+        "screen" => "screen".to_string(),
+        _ => "window".to_string(),
     }
 }
 
@@ -690,6 +690,8 @@ pub struct AppSettings {
     pub gamepad_mode: String,
     #[serde(default = "default_eye_gaze_mode")]
     pub eye_gaze_mode: String,
+    #[serde(default)]
+    pub eye_gaze_mode_v2: bool,
     #[serde(default = "default_fps_cap")]
     pub fps_cap: u16,
     #[serde(default = "default_language")]
@@ -757,6 +759,7 @@ impl Default for AppSettings {
             tablet_mode: default_tablet_mode(),
             gamepad_mode: default_gamepad_mode(),
             eye_gaze_mode: default_eye_gaze_mode(),
+            eye_gaze_mode_v2: true,
             fps_cap: default_fps_cap(),
             language: default_language(),
             treat_flavor: default_treat_flavor(),
@@ -823,7 +826,12 @@ pub fn load_settings() -> AppSettings {
             parsed.headphone_mode = normalize_headphone_mode(&parsed.headphone_mode);
             parsed.tablet_mode = normalize_tablet_mode(&parsed.tablet_mode);
             parsed.gamepad_mode = normalize_gamepad_mode(&parsed.gamepad_mode);
-            parsed.eye_gaze_mode = normalize_eye_gaze_mode(&parsed.eye_gaze_mode);
+            if !parsed.eye_gaze_mode_v2 {
+                parsed.eye_gaze_mode = default_eye_gaze_mode();
+                parsed.eye_gaze_mode_v2 = true;
+            } else {
+                parsed.eye_gaze_mode = normalize_eye_gaze_mode(&parsed.eye_gaze_mode);
+            }
             parsed.fps_cap = normalize_fps_cap(parsed.fps_cap);
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
@@ -1409,20 +1417,35 @@ mod tests {
     }
 
     #[test]
-    fn eye_gaze_mode_defaults_screen_and_round_trips() {
-        assert_eq!(default_eye_gaze_mode(), "screen");
+    fn eye_gaze_mode_defaults_window_and_round_trips() {
+        assert_eq!(default_eye_gaze_mode(), "window");
         assert_eq!(normalize_eye_gaze_mode("window"), "window");
-        assert_eq!(normalize_eye_gaze_mode(" WINDOW "), "window");
+        assert_eq!(normalize_eye_gaze_mode(" SCREEN "), "screen");
         assert_eq!(normalize_eye_gaze_mode("screen"), "screen");
-        assert_eq!(normalize_eye_gaze_mode("unknown"), "screen");
+        assert_eq!(normalize_eye_gaze_mode("unknown"), "window");
 
         let mut s = AppSettings::default();
-        assert_eq!(s.eye_gaze_mode, "screen");
-        s.eye_gaze_mode = normalize_eye_gaze_mode("window");
+        assert_eq!(s.eye_gaze_mode, "window");
+        assert!(s.eye_gaze_mode_v2);
+        s.eye_gaze_mode = normalize_eye_gaze_mode("screen");
         let saved = serde_json::to_value(&s).unwrap();
-        assert_eq!(saved["eyeGazeMode"].as_str(), Some("window"));
+        assert_eq!(saved["eyeGazeMode"].as_str(), Some("screen"));
+        assert_eq!(saved["eyeGazeModeV2"].as_bool(), Some(true));
         let back: AppSettings = serde_json::from_value(saved).unwrap();
-        assert_eq!(back.eye_gaze_mode, "window");
+        assert_eq!(back.eye_gaze_mode, "screen");
+        assert!(back.eye_gaze_mode_v2);
+
+        // Legacy saved config without eyeGazeModeV2 deserializes with flag false so load_settings migrates it once
+        let legacy: AppSettings = serde_json::from_value(serde_json::json!({
+            "scale": 1.0,
+            "alwaysOnTop": true,
+            "clickThroughLocked": false,
+            "showKeyBubbles": true,
+            "soundEnabled": true,
+            "eyeGazeMode": "screen"
+        }))
+        .unwrap();
+        assert!(!legacy.eye_gaze_mode_v2);
     }
 
     #[test]

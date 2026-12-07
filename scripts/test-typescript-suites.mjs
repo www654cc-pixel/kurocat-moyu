@@ -9,5 +9,6 @@ const vite = await createServer({
 await Promise.all([
   vite.ssrLoadModule('/src/moyuSkits.test.ts'),
   vite.ssrLoadModule('/src/webRuntimeState.test.ts'),
+  vite.ssrLoadModule('/src/eyeGaze.test.ts'),
 ]);
 await vite.close();

@@ -1775,6 +1775,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.tablet_mode = config::normalize_tablet_mode(&patch.tablet_mode);
         patch.gamepad_mode = config::normalize_gamepad_mode(&patch.gamepad_mode);
         patch.eye_gaze_mode = config::normalize_eye_gaze_mode(&patch.eye_gaze_mode);
+        patch.eye_gaze_mode_v2 = true;
         patch.fps_cap = config::normalize_fps_cap(patch.fps_cap);
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
@@ -7306,6 +7307,7 @@ fn start_hit_test_loop(
         #[cfg(not(target_os = "linux"))]
         let mut last_ignore: Option<bool> = None;
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
+        let mut last_pet_origin: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_over_cat = false;
         let mut last_inside_pet = false;
         let mut last_alt_override = false;
@@ -8350,6 +8352,9 @@ fn start_hit_test_loop(
             let cursor_moved = last_cursor.0 == i32::MIN
                 || (cx - last_cursor.0).abs() > 1
                 || (cy - last_cursor.1).abs() > 1;
+            let pet_moved = last_pet_origin.0 == i32::MIN
+                || (pet_x - last_pet_origin.0).abs() > 1
+                || (pet_y - last_pet_origin.1).abs() > 1;
             let game_now = game_detect::is_heavy_gpu_app_active();
             let min_emit_gap = if inside_pet {
                 Duration::from_millis(30)
@@ -8370,7 +8375,7 @@ fn start_hit_test_loop(
                 input_hook::linux_hook::emit_polled_mouse_move(cx, cy);
             }
 
-            if should_emit_kuro_cursor(
+            if (pet_moved && gap_elapsed) || should_emit_kuro_cursor(
                 state_changed,
                 cursor_moved,
                 gap_elapsed,
@@ -8386,6 +8391,7 @@ fn start_hit_test_loop(
                 has_recent_global_mouse,
             ) {
                 last_cursor = (cx, cy);
+                last_pet_origin = (pet_x, pet_y);
                 last_over_cat = over_cat;
                 last_inside_pet = inside_pet;
                 last_alt_override = alt_override;

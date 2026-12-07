@@ -76,7 +76,7 @@
     "eye_gaze_screen": "自然置中",
     "eye_gaze_window": "直視滑鼠",
     "eye_gaze_screen_title": "以螢幕中心為基準跟隨滑鼠，放角落不翻白眼；滑鼠靠近小貓時自動對視",
-    "eye_gaze_window_title": "以小貓自身為起點直視滑鼠實際方位（原版精準追蹤，適合放螢幕置中）",
+    "eye_gaze_window_title": "根據小貓在螢幕上的實際位置，直視滑鼠真實方位（預設）",
     "toggle_privacy": "輸入密碼自動閉眼防偷窺",
     "toggle_bubbles": "懸浮按鍵氣泡",
     "toggle_lock_windows": "鎖定滑鼠穿透（Alt 解鎖）",
