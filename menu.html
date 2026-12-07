@@ -1184,6 +1184,23 @@
                 <span class="toggle-label" data-i18n="menu.obs_hide_pet">仅 OBS 显示（隐藏桌面猫）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
+              <div class="setting-row" data-i18n-title="menu.obs_eye_anchor_title" title="按猫咪在 OBS / 直播画面中的摆放位置调整视线方向（也可在 URL 附加 ?anchor=bottom-left）">
+                <label class="setting-label" for="obs-eye-anchor-select" data-i18n="menu.obs_eye_anchor_label">画面位置</label>
+                <div class="select-wrap">
+                  <select class="lang-select" id="obs-eye-anchor-select" data-obs-eye-anchor-select>
+                    <option value="center" data-i18n="menu.obs_eye_anchor_center">居中对称</option>
+                    <option value="bottom-left" data-i18n="menu.obs_eye_anchor_bottom_left">左下角</option>
+                    <option value="bottom-right" data-i18n="menu.obs_eye_anchor_bottom_right">右下角</option>
+                    <option value="top-left" data-i18n="menu.obs_eye_anchor_top_left">左上角</option>
+                    <option value="top-right" data-i18n="menu.obs_eye_anchor_top_right">右上角</option>
+                    <option value="left" data-i18n="menu.obs_eye_anchor_left">左侧居中</option>
+                    <option value="right" data-i18n="menu.obs_eye_anchor_right">右侧居中</option>
+                  </select>
+                  <svg class="select-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6"></path>
+                  </svg>
+                </div>
+              </div>
               <div class="live-guide-hint" id="obs-sync-hint" data-i18n="menu.obs_sync_hint">桌面撸猫/戳猫与 Alt+Shift+1~6 同步至 OBS</div>
             </div>
           </section>

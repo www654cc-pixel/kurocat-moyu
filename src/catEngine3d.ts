@@ -15,6 +15,7 @@ import { CastHandover, disposeSharedActorLayer } from './siameseHandover';
 import { castContact, isCastSkin } from './handoverLite/cast';
 import siameseYowl from './handoverLite/yowl.json';
 import { HandoverStage, type HandoverStageHost } from './handoverStage';
+import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import {
   FurShaderSystem,
@@ -1767,6 +1768,7 @@ export class KuroCatEngine3D {
   private rightMouseDown = false;
   private cursorNdc = new THREE.Vector2(0, 0);
   private cursorActiveAt = -100;
+  private screenGazeAnchor: ScreenGazeAnchorPoint | null = null;
   private pointerSamples: Array<{ t: number; dist: number }> = [];
   private lastSampleX: number | null = null;
   private lastSampleY: number | null = null;
@@ -3649,6 +3651,24 @@ export class KuroCatEngine3D {
       this.cursorActiveAt = this.elapsed;
       this.wakeRendering();
     }
+  }
+
+  /// #218: OBS / Live screen anchor — where the cat sits in the stream scene, so gaze is
+  /// computed relative to the anchor instead of the raw screen center (corner overlays can
+  /// look into the game instead of off the nearest border).
+  public setScreenGazeAnchor(anchor: ScreenGazeAnchorPoint | null): void {
+    const next = anchor
+      ? {
+          x: clamp(Number.isFinite(anchor.x) ? anchor.x : 0.5, 0, 1),
+          y: clamp(Number.isFinite(anchor.y) ? anchor.y : 0.5, 0, 1),
+        }
+      : null;
+    if (this.screenGazeAnchor?.x === next?.x && this.screenGazeAnchor?.y === next?.y) {
+      return;
+    }
+    this.screenGazeAnchor = next;
+    this.cursorActiveAt = this.elapsed;
+    this.wakeRendering();
   }
 
   public isContextLost(): boolean {
@@ -7341,16 +7361,26 @@ export class KuroCatEngine3D {
     let gx = localGx;
     let gy = localGy;
     if (this.eyeGazeMode === 'screen' && this.hasGlobalScreenCursor && !this.embedded) {
-      const screenDx = clamp((this.lastMouseNX - 0.5) * 2, -1, 1);
-      // 3D gaze +Y is UP, whereas lastMouseNY is Y-down (0 = top edge, 1 = bottom edge)
-      const screenDyUp = clamp((0.5 - this.lastMouseNY) * 2, -1, 1);
-      const screenGx = Math.tanh(screenDx * 1.15);
-      // Keep upward gaze gentle so working near the top of the screen never looks like rolling eyes back
-      const screenGy = Math.tanh(screenDyUp * (screenDyUp > 0 ? 0.82 : 1.05));
-      const localDist = Math.hypot(this.lastCursorRelX - 0.49, this.lastCursorRelY - 0.37);
-      const localBlend = this.cursorOverCat ? 1 : 1 - smoothstep(0.38, 0.82, localDist);
-      gx = mix(screenGx, localGx, localBlend);
-      gy = mix(screenGy, localGy, localBlend);
+      if (this.screenGazeAnchor) {
+        const anchored = computeAnchoredScreenGaze(
+          this.lastMouseNX,
+          this.lastMouseNY,
+          this.screenGazeAnchor,
+        );
+        gx = anchored.gx;
+        gy = anchored.gyUp;
+      } else {
+        const screenDx = clamp((this.lastMouseNX - 0.5) * 2, -1, 1);
+        // 3D gaze +Y is UP, whereas lastMouseNY is Y-down (0 = top edge, 1 = bottom edge)
+        const screenDyUp = clamp((0.5 - this.lastMouseNY) * 2, -1, 1);
+        const screenGx = Math.tanh(screenDx * 1.15);
+        // Keep upward gaze gentle so working near the top of the screen never looks like rolling eyes back
+        const screenGy = Math.tanh(screenDyUp * (screenDyUp > 0 ? 0.82 : 1.05));
+        const localDist = Math.hypot(this.lastCursorRelX - 0.49, this.lastCursorRelY - 0.37);
+        const localBlend = this.cursorOverCat ? 1 : 1 - smoothstep(0.38, 0.82, localDist);
+        gx = mix(screenGx, localGx, localBlend);
+        gy = mix(screenGy, localGy, localBlend);
+      }
     }
     const lookCursor = t - this.cursorActiveAt < 2.5;
 

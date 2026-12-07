@@ -21,6 +21,13 @@ import {
   type NameTagMaterial,
 } from './catNameTag';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
+import {
+  mapScreenCursorToAnchoredRel,
+  normalizeObsEyeAnchor,
+  obsEyeAnchorCoords,
+  parseObsEyeAnchor,
+  type ObsEyeAnchor,
+} from './obsEyeAnchor';
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
@@ -62,6 +69,7 @@ interface ObsAppSettings {
   gamepadMode?: 'auto' | 'off' | 'on';
   liveChromaColor?: LiveChromaColor;
   language?: string;
+  obsEyeAnchor?: string;
 }
 
 type InputEvent =
@@ -147,10 +155,15 @@ window.addEventListener('resize', () => requestAnimationFrame(syncObsAgentBubble
 catAudio.setEnabled(false);
 catAudio.setTypingSoundEnabled(false);
 
-// Optional query overrides for streamers (e.g. /obs?collar=red&scale=1.15&bubbles=0&breed=ragdoll&layout=108&orient=viewer&bg=blue)
+// Optional query overrides for streamers (e.g. /obs?collar=red&scale=1.15&bubbles=0&breed=ragdoll&layout=108&orient=viewer&bg=blue&anchor=bottom-left)
 const params = new URLSearchParams(window.location.search);
 const isLiveMode = params.get('live') === '1' || params.get('live') === 'true';
 const isTauriRuntime = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+// #218: streamer eye-anchor overrides so a corner-placed overlay cat looks into the scene.
+const overrideEyeAnchor: ObsEyeAnchor | null =
+  parseObsEyeAnchor(params.get('anchor')) ??
+  parseObsEyeAnchor(params.get('pos')) ??
+  parseObsEyeAnchor(params.get('eyeAnchor'));
 const overrideBg = parseChromaColor(params.get('bg'));
 const overrideBreed = params.get('breed')?.trim() || null;
 const overrideCollarRaw = params.get('collar')?.trim().toLowerCase() || null;
@@ -201,6 +214,9 @@ let activeChromaColor: LiveChromaColor = overrideBg ?? 'blue';
 let hasLocalChromaOverride = overrideBg !== null;
 let fullSettings: Record<string, unknown> | null = null;
 let settingsPatchSeq = 0;
+// Last global cursor position (screen-normalized), re-mapped through the active eye anchor (#218).
+let lastObsMouseNX: number | null = null;
+let lastObsMouseNY: number | null = null;
 
 let tauriInvokeFn: (<T>(cmd: string, args?: Record<string, unknown>) => Promise<T>) | null = null;
 let tauriCloseFallbackFn: (() => Promise<void>) | null = null;
@@ -227,6 +243,10 @@ let currentSettings: ObsAppSettings = {
   liveChromaColor: 'blue',
   language: 'auto',
 };
+
+function resolveActiveObsEyeAnchor(): ObsEyeAnchor {
+  return overrideEyeAnchor ?? normalizeObsEyeAnchor(currentSettings.obsEyeAnchor);
+}
 
 function getActiveChromaHex(): string | null {
   if (isLiveMode) {
@@ -398,6 +418,7 @@ function syncObs3D(
     engine3d.setRenderScale(overrideScale ?? 1.0);
     engine3d.setPrivacyMode(privacyActive);
     engine3d.setGameActive(gameActive || gpuEcoActive);
+    engine3d.setScreenGazeAnchor(obsEyeAnchorCoords(resolveActiveObsEyeAnchor()));
     engine3d.setChromaKeyBg(getActiveChromaHex());
     if (!active3d) {
       canvas3d.classList.remove('hidden');
@@ -495,6 +516,14 @@ function applyState(): void {
   appliedObsCatId = nextObsId;
   appliedObsCatSkin = activeCat ? { ...activeCat } : null;
 
+  if (lastObsMouseNX !== null && lastObsMouseNY !== null) {
+    const anchoredRel = mapScreenCursorToAnchoredRel(
+      lastObsMouseNX,
+      lastObsMouseNY,
+      obsEyeAnchorCoords(resolveActiveObsEyeAnchor()),
+    );
+    engine3d?.onWindowCursor(anchoredRel.relX, anchoredRel.relY, false);
+  }
   syncObs3D(activeCat, resolvedTagCollar, nameTagCfg, layout, orient, tailMode, tailIds, showBubbles);
   requestAnimationFrame(syncObsAgentBubbleLayout);
 }
@@ -516,12 +545,20 @@ function handleInput(p: InputEvent): void {
     case 'keyUp':
       engine3d?.onKeyUp(p.vk);
       break;
-    case 'mouseMove':
+    case 'mouseMove': {
+      lastObsMouseNX = p.nx;
+      lastObsMouseNY = p.ny;
       if (engine3d) {
         engine3d.onGlobalMouseMove(p.nx, p.ny);
-        engine3d.onWindowCursor(p.nx, p.ny, false);
+        const anchoredRel = mapScreenCursorToAnchoredRel(
+          p.nx,
+          p.ny,
+          obsEyeAnchorCoords(resolveActiveObsEyeAnchor()),
+        );
+        engine3d.onWindowCursor(anchoredRel.relX, anchoredRel.relY, false);
       }
       break;
+    }
     case 'trackpad':
       lastPadPoints = p.points;
       engine3d?.onTrackpad(p.points);

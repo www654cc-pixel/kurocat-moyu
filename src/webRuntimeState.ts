@@ -48,6 +48,7 @@ export interface WebAppSettings {
   obsEnabled?: boolean;
   obsPort?: number;
   obsHidePet?: boolean;
+  obsEyeAnchor?: string;
   liveCaptureEnabled?: boolean;
   liveChromaColor?: 'blue' | 'green' | 'magenta';
   liveHidePet?: boolean;
@@ -155,6 +156,7 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     obsEnabled: false,
     obsPort: 27421,
     obsHidePet: false,
+    obsEyeAnchor: 'center',
     liveCaptureEnabled: false,
     liveChromaColor: 'blue',
     liveHidePet: false,

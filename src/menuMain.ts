@@ -1,4 +1,5 @@
 import { syncDeskOptions } from './deskOptions';
+import { normalizeObsEyeAnchor, type ObsEyeAnchor } from './obsEyeAnchor';
 import { invoke, listen } from './tauriBridge';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
@@ -73,6 +74,7 @@ interface AppSettings {
   obsEnabled: boolean;
   obsPort: number;
   obsHidePet: boolean;
+  obsEyeAnchor?: ObsEyeAnchor;
   liveCaptureEnabled?: boolean;
   liveChromaColor?: 'blue' | 'green' | 'magenta';
   liveHidePet?: boolean;
@@ -224,6 +226,7 @@ let settings: AppSettings = {
   obsEnabled: false,
   obsPort: 27421,
   obsHidePet: false,
+  obsEyeAnchor: 'center',
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
@@ -1359,6 +1362,10 @@ function syncUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-livechroma]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.livechroma === liveChromaColor);
   });
+  const obsEyeAnchor = normalizeObsEyeAnchor(settings.obsEyeAnchor);
+  document.querySelectorAll<HTMLSelectElement>('[data-obs-eye-anchor-select]').forEach((sel) => {
+    sel.value = obsEyeAnchor;
+  });
 
   const obsHint = document.getElementById('obs-copy-hint');
   if (obsHint && !obsHint.classList.contains('copied')) {
@@ -2132,6 +2139,14 @@ async function bootstrap(): Promise<void> {
       });
     });
   }
+
+  document.querySelectorAll<HTMLSelectElement>('[data-obs-eye-anchor-select]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      void initReadyPromise.then(() => {
+        void applySettingsPatch({ obsEyeAnchor: normalizeObsEyeAnchor(sel.value) });
+      });
+    });
+  });
 
   if (displaySelectEl) {
     displaySelectEl.addEventListener('change', () => {

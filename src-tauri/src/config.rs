@@ -247,6 +247,37 @@ fn default_obs_hide_pet() -> bool {
     false
 }
 
+/// #218: screen anchor used for OBS / Live eye-tracking so a corner-placed overlay cat can
+/// look into the game/scene instead of off the nearest border.
+pub fn default_obs_eye_anchor() -> String {
+    "center".to_string()
+}
+
+pub fn normalize_obs_eye_anchor(raw: &str) -> String {
+    let norm: String = raw
+        .trim()
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+        .replace('_', "-");
+    match norm.as_str() {
+        "bottom-left" | "bottomleft" | "lower-left" | "lowerleft" | "bl" => {
+            "bottom-left".to_string()
+        }
+        "bottom-right" | "bottomright" | "lower-right" | "lowerright" | "br" => {
+            "bottom-right".to_string()
+        }
+        "top-left" | "topleft" | "upper-left" | "upperleft" | "tl" => "top-left".to_string(),
+        "top-right" | "topright" | "upper-right" | "upperright" | "tr" => "top-right".to_string(),
+        "left" | "mid-left" | "middle-left" | "l" => "left".to_string(),
+        "right" | "mid-right" | "middle-right" | "r" => "right".to_string(),
+        "top" | "top-center" | "top-middle" | "t" => "top".to_string(),
+        "bottom" | "bottom-center" | "bottom-middle" | "b" => "bottom".to_string(),
+        _ => "center".to_string(),
+    }
+}
+
 pub fn default_opacity() -> f64 {
     1.0
 }
@@ -636,6 +667,8 @@ pub struct AppSettings {
     pub obs_port: u16,
     #[serde(default = "default_obs_hide_pet")]
     pub obs_hide_pet: bool,
+    #[serde(default = "default_obs_eye_anchor")]
+    pub obs_eye_anchor: String,
     #[serde(default)]
     pub live_capture_enabled: bool,
     #[serde(default = "default_live_chroma_color")]
@@ -712,6 +745,7 @@ impl Default for AppSettings {
             obs_enabled: default_obs_enabled(),
             obs_port: default_obs_port(),
             obs_hide_pet: default_obs_hide_pet(),
+            obs_eye_anchor: default_obs_eye_anchor(),
             live_capture_enabled: false,
             live_chroma_color: default_live_chroma_color(),
             live_hide_pet: false,

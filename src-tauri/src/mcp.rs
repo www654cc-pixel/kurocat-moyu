@@ -2036,7 +2036,8 @@ fn tool_definitions() -> Value {
                     "language": { "type": "string", "enum": ["auto", "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR", "es-ES", "pt-BR", "ru-RU", "de-DE"] },
                     "liveCaptureEnabled": { "type": "boolean", "description": "Enable/open the borderless chroma-key capture window ('MoyuBox Live') for Live Companion Window Capture." },
                     "liveChromaColor": { "type": "string", "enum": ["blue", "green", "magenta"], "description": "Chroma-key background color for the MoyuBox Live capture window ('blue', 'green', or 'magenta')." },
-                    "liveHidePet": { "type": "boolean", "description": "Hide the desktop pet while the MoyuBox Live capture window is active." }
+                    "liveHidePet": { "type": "boolean", "description": "Hide the desktop pet while the MoyuBox Live capture window is active." },
+                    "obsEyeAnchor": { "type": "string", "enum": ["center", "bottom-left", "bottom-right", "top-left", "top-right", "left", "right", "top", "bottom"], "description": "Screen anchor used for eye-tracking in OBS Browser Source and MoyuBox Live capture window (default: 'center'; e.g. 'bottom-left' makes a bottom-left overlay look right into the game/scene)." }
                 }
             }
         },
@@ -2388,6 +2389,9 @@ fn execute_tool(
             }
             if let Some(b) = args.get("liveHidePet").and_then(|v| v.as_bool()) {
                 s.live_hide_pet = s.live_capture_enabled && b;
+            }
+            if let Some(anchor) = args.get("obsEyeAnchor").and_then(|v| v.as_str()) {
+                s.obs_eye_anchor = crate::config::normalize_obs_eye_anchor(anchor);
             }
             save_settings(&s);
             on_change();
