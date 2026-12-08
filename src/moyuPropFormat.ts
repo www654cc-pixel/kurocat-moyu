@@ -1,5 +1,22 @@
 import type { MoyuPiggyDisplayState } from './moyuVisualTypes';
 
+function formatCompactCountdown(totalSeconds: number): string {
+  const sec = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0
+    ? `${h}h${String(m).padStart(2, '0')}m`
+    : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatMinSec(totalSeconds: number): string {
+  const sec = Math.max(0, Math.ceil(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export interface PiggyScreenDisplay {
   primary: string;
   sub: string;
@@ -40,6 +57,82 @@ export function formatPiggyScreenDisplay(
     };
   }
 
+  const screenMode = state.screenMode ?? 'earnings';
+  const activeBreakSec =
+    typeof state.breakRemainingSec === 'number' && state.breakRemainingSec > 0
+      ? Math.ceil(state.breakRemainingSec)
+      : 0;
+
+  const en = Boolean(state.isEnglish);
+
+  if (screenMode === 'offwork') {
+    const phase = state.offWorkPhase ?? 'working';
+    if (phase === 'offwork') {
+      return {
+        primary: en ? 'Off Work!' : '下班啦!',
+        sub: compact ? '' : en ? '🎉 Log Off' : '🎉 准点撤退',
+        mode: 'milestone',
+        workPct: 100,
+        fishPct: 0,
+        compact,
+      };
+    }
+    const rem = Math.max(0, state.offWorkRemainingSec ?? 0);
+    const primary = formatCompactCountdown(rem);
+    const sub = compact
+      ? ''
+      : activeBreakSec > 0
+        ? en
+          ? `☕ Break ${formatMinSec(activeBreakSec)}`
+          : `☕ 休息 ${formatMinSec(activeBreakSec)}`
+        : phase === 'pre_offwork'
+          ? en
+            ? '⏰ Almost!'
+            : '⏰ 准备撤退!'
+          : phase === 'lunch'
+            ? en
+              ? '🍱 Lunch'
+              : '🍱 午休中'
+            : phase === 'before_work'
+              ? en
+                ? '🌅 Pre-Shift'
+                : '🌅 距上班'
+              : en
+                ? '⏳ Off-Work'
+                : '⏳ 距下班';
+    return {
+      primary,
+      sub,
+      mode: phase === 'pre_offwork' || state.isFishing ? 'fishing' : phase === 'before_work' ? 'idle' : 'working',
+      workPct,
+      fishPct,
+      compact,
+    };
+  }
+
+  if (screenMode === 'payday') {
+    const paydayDay = state.paydayDay ?? 15;
+    if (state.paydayIsToday) {
+      return {
+        primary: en ? 'Payday!' : '发薪日!',
+        sub: compact ? '' : en ? '💸 Cha-ching' : '💸 快乐到账',
+        mode: 'milestone',
+        workPct,
+        fishPct,
+        compact,
+      };
+    }
+    const daysLeft = Math.max(0, Math.floor(state.paydayDaysLeft ?? 0));
+    return {
+      primary: compact ? `${daysLeft}d` : en ? `${daysLeft} Days` : `剩 ${daysLeft} 天`,
+      sub: compact ? '' : en ? `💳 Day ${paydayDay}` : `💳 ${paydayDay}日发薪`,
+      mode: state.isFishing ? 'fishing' : 'working',
+      workPct,
+      fishPct,
+      compact,
+    };
+  }
+
   if (!state.hasSalary) {
     return {
       primary: (state.setupLabel || '设年薪').trim(),
@@ -70,7 +163,9 @@ export function formatPiggyScreenDisplay(
     } else {
       primary = `¥${earnedYuan.toFixed(2)}`;
     }
-    if (state.isFishing) {
+    if (activeBreakSec > 0) {
+      sub = `☕ ${formatMinSec(activeBreakSec)}`;
+    } else if (state.isFishing) {
       sub = `🐟 ¥${fishYuan.toFixed(2)}`;
     } else if (state.fishEarnedCents > 0) {
       sub = `🐟 ¥${fishYuan.toFixed(1)}`;

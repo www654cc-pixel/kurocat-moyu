@@ -1,3 +1,5 @@
+import type { MoyuPiggyScreenMode } from './moyuCountdown';
+
 export type MoyuDeskPropId = 'piggy' | 'coffee';
 
 export const MOYU_COFFEE_CUP_STYLES = [
@@ -73,6 +75,14 @@ export interface MoyuPiggyDisplayState {
   progressFishPct: number;
   setupLabel?: string;
   milestoneFlashText?: string | null;
+  screenMode?: MoyuPiggyScreenMode;
+  offWorkRemainingSec?: number | null;
+  offWorkPhase?: 'before_work' | 'working' | 'lunch' | 'pre_offwork' | 'offwork';
+  paydayDaysLeft?: number;
+  paydayDay?: number;
+  paydayIsToday?: boolean;
+  breakRemainingSec?: number | null;
+  isEnglish?: boolean;
 }
 
 export interface MoyuVisualOptions {

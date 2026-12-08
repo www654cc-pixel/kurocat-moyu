@@ -9630,19 +9630,19 @@ export class KuroCatEngine {
     const earMountX =
       (33 * (0.45 + 0.55 * hwScale) +
         jawSq * 5.0 +
-        (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
+        (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : earShape === 'capybara' ? 4.5 : 0)) *
       contour.earSpacing;
     const earMountY =
       -28 -
       jawSq * 2.5 -
       (isOval ? 3.5 : 0) +
-      (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : 0);
+      (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : earShape === 'capybara' ? 3.5 : 0);
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
       ctx.translate(sideSign * (earMountX + airplaneSpread) + this.faceTurnX * 0.18, earMountY + airplaneDrop);
       const baseEarRot =
-        earShape === 'wide' ? 0.28 : earShape === 'folded' ? 0.34 : earShape === 'floppy' ? 0.14 : 0.08;
+        earShape === 'wide' ? 0.28 : earShape === 'folded' ? 0.34 : earShape === 'floppy' ? 0.14 : earShape === 'capybara' ? 0.26 : 0.08;
       ctx.rotate(sideSign * (baseEarRot + contour.earTilt - earPerk + twitch));
       ctx.scale(earScale, earScale);
 
@@ -9652,6 +9652,11 @@ export class KuroCatEngine {
           // Tiger / bear / panda rounded semicircular ear
           const r = 17.5;
           ctx.arc(sideSign * 1, -2, r, Math.PI * 0.92, Math.PI * 2.08);
+          if (!strokeOnly) ctx.closePath();
+        } else if (earShape === 'capybara') {
+          // Compact rounded side-set capybara ear
+          const r = 13.5;
+          ctx.arc(sideSign * 1.5, -1, r, Math.PI * 0.88, Math.PI * 2.12);
           if (!strokeOnly) ctx.closePath();
         } else if (earShape === 'tall') {
           // Fox / bunny / corgi tall alert pointed ear
@@ -9734,6 +9739,8 @@ export class KuroCatEngine {
         ctx.beginPath();
         if (earShape === 'round') {
           ctx.arc(sideSign * 1, -1, 10.2, Math.PI * 0.95, Math.PI * 2.05);
+        } else if (earShape === 'capybara') {
+          ctx.arc(sideSign * 1.5, -0.5, 7.6, Math.PI * 0.92, Math.PI * 2.08);
         } else if (earShape === 'tall') {
           ctx.moveTo(sideSign * 9, 9);
           ctx.bezierCurveTo(sideSign * 10, -8, sideSign * 6, -24, sideSign * 1.5, -23);
@@ -9826,6 +9833,23 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.ellipse(-1.8, -1.0, 1.8, 0.85, -0.2, 0, Math.PI * 2);
         ctx.fill();
+      } else if (contour.noseShape === 'capybara') {
+        // Wide blunt dark leather capybara snout nose with lateral nostril dimples
+        ctx.moveTo(-7.2, -1.9);
+        ctx.quadraticCurveTo(0, -3.1, 7.2, -1.9);
+        ctx.quadraticCurveTo(6.4, 2.8, 0, 3.2);
+        ctx.quadraticCurveTo(-6.4, 2.8, -7.2, -1.9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(20, 12, 8, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(-3.6, 0.4, 1.35, 0.72, -0.18, 0, Math.PI * 2);
+        ctx.ellipse(3.6, 0.4, 1.35, 0.72, 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(-1.6, -1.1, 2.1, 0.75, -0.12, 0, Math.PI * 2);
+        ctx.fill();
       } else if (contour.noseShape === 'small') {
         ctx.ellipse(0, 0, 2.6, 2.0, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -9869,6 +9893,22 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.moveTo(-5.8, 0.6);
         ctx.quadraticCurveTo(0, 0.2, 5.8, 0.6);
+        ctx.stroke();
+      } else if (contour.mouthShape === 'capybara') {
+        // Calm vertical philtrum cleft + gentle inverted-Y rodent smile
+        const philtrumTopY = Math.max(-5.4, (noseBaseY + 2.4 * nScale - mouthBaseY) / Math.max(0.25, mScale));
+        if (philtrumTopY < -0.4) {
+          ctx.lineWidth = 1.15 / Math.max(0.75, Math.sqrt(mScale));
+          ctx.beginPath();
+          ctx.moveTo(0, philtrumTopY);
+          ctx.lineTo(0, -0.4);
+          ctx.stroke();
+          ctx.lineWidth = 1.35 / Math.max(0.75, Math.sqrt(mScale));
+        }
+        ctx.beginPath();
+        ctx.moveTo(-6.0, 2.2);
+        ctx.quadraticCurveTo(-2.8, 1.0, 0, -0.4);
+        ctx.quadraticCurveTo(2.8, 1.0, 6.0, 2.2);
         ctx.stroke();
       } else if (contour.mouthShape === 'open') {
         ctx.fillStyle = '#c85b6f';

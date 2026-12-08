@@ -1742,6 +1742,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         let state = app.state::<AppState>();
         patch.scale = patch.scale.clamp(0.20, 1.50);
         patch.opacity = config::normalize_opacity(patch.opacity);
+        patch.hover_fade_opacity = config::normalize_hover_fade_opacity(patch.hover_fade_opacity);
         patch.sound_volume = config::normalize_sound_volume(patch.sound_volume);
         let clean_breed = sanitize_cat_id(&patch.cat_breed);
         patch.cat_breed = if cat_exists(&clean_breed) {
@@ -7322,6 +7323,7 @@ fn start_hit_test_loop(
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_pet_origin: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_over_cat = false;
+        let mut last_hover_faded = false;
         let mut last_inside_pet = false;
         let mut last_alt_override = false;
         let mut last_effective_locked = false;
@@ -7766,6 +7768,7 @@ fn start_hit_test_loop(
             let inside = rx >= 0.0 && rx <= 1.0 && ry >= 0.0 && ry <= 1.0;
             let (
                 locked,
+                hover_fade_enabled,
                 always_on_top,
                 yield_on_fullscreen,
                 layout_str,
@@ -7782,6 +7785,7 @@ fn start_hit_test_loop(
                 let use_2d = is_win7_ulw || s.cat_breed == "dafeiyu";
                 (
                     s.click_through_locked,
+                    s.hover_fade_enabled,
                     s.always_on_top,
                     s.yield_on_fullscreen,
                     layout,
@@ -8123,11 +8127,32 @@ fn start_hit_test_loop(
             #[cfg(target_os = "linux")]
             let _ = over_interactive;
             let over_moyu_ui = inside && (is_moyu_report || moyu_bounds_contains(&hud_bounds, rx, ry));
+            #[cfg(not(target_os = "linux"))]
+            let over_banner = is_banner && inside && ry <= banner_hit_ry_limit(win_log_h);
+            // The picker lives inside the pet window, unlike the separate side menu.
+            #[cfg(not(target_os = "linux"))]
+            let over_tail_picker =
+                inside && tail_picker_captures_cursor(picker_bounds, rx, ry, !is_win7_ulw);
+            #[cfg(not(target_os = "linux"))]
+            let hover_fade_bypass_extra = is_treat || over_banner || over_tail_picker;
             #[cfg(target_os = "linux")]
-            let _ = over_moyu_ui;
-            // While click-through is locked (and Alt is not held), suppress petting hover so users
+            let hover_fade_bypass_extra = false;
+            let hover_fade_active = hover_fade_enabled
+                && inside
+                && !alt_override
+                && !is_drag
+                && !is_menu
+                && !is_moyu_report
+                && picker_bounds.is_none()
+                && !over_moyu_ui
+                && !hover_fade_bypass_extra;
+            if hover_fade_active != last_hover_faded {
+                last_hover_faded = hover_fade_active;
+                let _ = app.emit_to("main", "kuro-hover-fade", hover_fade_active);
+            }
+            // While click-through is locked or hover-faded (and Alt is not held), suppress petting hover so users
             // aren't misled by squinting eyes when the cat is intentionally click-through.
-            let over_cat = if effective_locked || over_moyu_ui {
+            let over_cat = if effective_locked || hover_fade_active || over_moyu_ui {
                 false
             } else {
                 raw_over_cat
@@ -8137,13 +8162,6 @@ fn start_hit_test_loop(
             if is_win7_ulw {
                 win7_layered::set_over_cat(over_cat);
             }
-
-            #[cfg(not(target_os = "linux"))]
-            let over_banner = is_banner && inside && ry <= banner_hit_ry_limit(win_log_h);
-            // The picker lives inside the pet window, unlike the separate side menu.
-            #[cfg(not(target_os = "linux"))]
-            let over_tail_picker =
-                inside && tail_picker_captures_cursor(picker_bounds, rx, ry, !is_win7_ulw);
 
             // Windows unfocused / swallowed-mousedown drag fallback (#87, #26):
             // 1. Keep `WS_EX_TRANSPARENT` cleared while the user is holding the primary button
@@ -8160,6 +8178,7 @@ fn start_hit_test_loop(
                 if is_drag
                     || is_win7_ulw
                     || effective_locked
+                    || hover_fade_active
                     || is_menu
                     || is_banner
                     || is_treat
@@ -8234,7 +8253,7 @@ fn start_hit_test_loop(
             #[cfg(not(target_os = "linux"))]
             let should_ignore = if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat || is_moyu_report {
                 false
-            } else if effective_locked {
+            } else if effective_locked || hover_fade_active {
                 true
             } else if is_win7_ulw {
                 false
@@ -8298,6 +8317,7 @@ fn start_hit_test_loop(
                 let lbtn = input_hook::macos_hook::is_left_mouse_down();
                 if is_drag
                     || effective_locked
+                    || hover_fade_active
                     || is_menu
                     || is_banner
                     || is_treat
@@ -9906,9 +9926,11 @@ pub fn run() {
             moyu::trigger_moyu_boss_key,
             moyu::set_moyu_boss_concealed,
             moyu::get_moyu_daily_report,
+            moyu::get_moyu_history_reports,
             moyu::list_moyu_history_dates,
             moyu::reset_moyu_today,
             moyu::open_moyu_report_from_menu,
+            moyu::trigger_wellness_break_from_menu,
             moyu::save_moyu_report_png,
             quit_app,
         ])

@@ -3668,3 +3668,109 @@ html.win7-ulw-mode .onboarding-overlay {
   line-height: 1;
   flex-shrink: 0;
 }
+
+/* Moyu countdown, anchor equivalence, period report & wellness controls */
+.moyu-countdown-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.moyu-countdown-chip {
+  display: block;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(10, 11, 16, 0.42);
+  border: 1px solid rgba(242, 207, 124, 0.14);
+  color: #e6dfd0;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.moyu-anchor-strip {
+  margin-top: 5px;
+  padding: 4.5px 8px;
+  border-radius: 7px;
+  background: rgba(243, 203, 106, 0.09);
+  border: 1px dashed rgba(243, 203, 106, 0.28);
+  color: #fae096;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.moyu-period-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.moyu-mini-btn {
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 242, 214, 0.14);
+  background: rgba(255, 248, 236, 0.05);
+  color: #dfd8ca;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.moyu-mini-btn:hover {
+  background: rgba(243, 203, 106, 0.15);
+  border-color: rgba(243, 203, 106, 0.42);
+  color: #fff6e0;
+}
+
+.moyu-mini-btn.accent {
+  background: rgba(143, 224, 106, 0.14);
+  border-color: rgba(143, 224, 106, 0.34);
+  color: #b5f39b;
+}
+
+.moyu-mini-btn.accent:hover {
+  background: rgba(143, 224, 106, 0.24);
+  border-color: rgba(143, 224, 106, 0.56);
+  color: #e4ffd6;
+}
+
+.moyu-input-sm {
+  width: 62px !important;
+  text-align: center;
+}
+
+.moyu-custom-anchor-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.moyu-custom-anchor-row.hidden,
+#hover-fade-opacity-row.hidden {
+  display: none !important;
+}
+
+#moyu-wellness-config-row.is-disabled,
+#moyu-piggy-screen-row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+

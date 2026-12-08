@@ -13,6 +13,9 @@ import {
   normalizePiggyBankStyle,
   normalizeSleepMaskStyle,
 } from './moyuVisualTypes';
+import { normalizePaydayDay, normalizePiggyScreenMode } from './moyuCountdown';
+import { normalizePriceAnchorId } from './moyuSummary';
+import { DEFAULT_HOVER_FADE_OPACITY, normalizeHoverFadeOpacity } from './hoverFade';
 
 export interface WebAppSettings {
   x: number | null;
@@ -21,6 +24,8 @@ export interface WebAppSettings {
   windowsDisplayId?: string | null;
   scale: number;
   opacity?: number;
+  hoverFadeEnabled?: boolean;
+  hoverFadeOpacity?: number;
   alwaysOnTop: boolean;
   yieldOnFullscreen?: boolean;
   clickThroughLocked: boolean;
@@ -114,6 +119,15 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
   sleepMaskStyle: 'classic',
+  piggyScreenMode: 'earnings',
+  paydayDay: 15,
+  offWorkCelebrationEnabled: true,
+  priceAnchorId: 'americano',
+  customAnchorName: '',
+  customAnchorPriceYuan: 20,
+  wellnessEnabled: true,
+  wellnessIntervalMinutes: 45,
+  wellnessBreakMinutes: 5,
 };
 
 export const WEB_DEMO_MOYU_SETTINGS: MoyuSettings = {
@@ -129,6 +143,8 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     windowsDisplayId: null,
     scale: 1,
     opacity: 1,
+    hoverFadeEnabled: false,
+    hoverFadeOpacity: DEFAULT_HOVER_FADE_OPACITY,
     alwaysOnTop: true,
     yieldOnFullscreen: false,
     clickThroughLocked: false,
@@ -193,6 +209,8 @@ export function mergeWebSettings(
     typeof merged.opacity === 'number' && Number.isFinite(merged.opacity)
       ? Math.max(0.2, Math.min(1.0, merged.opacity > 1 ? merged.opacity / 100 : merged.opacity))
       : 1;
+  merged.hoverFadeEnabled = Boolean(merged.hoverFadeEnabled);
+  merged.hoverFadeOpacity = normalizeHoverFadeOpacity(merged.hoverFadeOpacity);
   merged.soundVolume =
     typeof merged.soundVolume === 'number' && Number.isFinite(merged.soundVolume)
       ? Math.max(0, Math.min(1, merged.soundVolume > 1 ? merged.soundVolume / 100 : merged.soundVolume))
@@ -256,6 +274,20 @@ export function normalizeMoyuSettings(
     coffeeCupStyle: normalizeCoffeeCupStyle(s.coffeeCupStyle),
     piggyBankStyle: normalizePiggyBankStyle(s.piggyBankStyle),
     sleepMaskStyle: normalizeSleepMaskStyle(s.sleepMaskStyle),
+    piggyScreenMode: normalizePiggyScreenMode(s.piggyScreenMode),
+    paydayDay: normalizePaydayDay(s.paydayDay, base.paydayDay),
+    offWorkCelebrationEnabled:
+      s.offWorkCelebrationEnabled === undefined
+        ? base.offWorkCelebrationEnabled
+        : Boolean(s.offWorkCelebrationEnabled),
+    priceAnchorId: normalizePriceAnchorId(s.priceAnchorId),
+    customAnchorName:
+      typeof s.customAnchorName === 'string' ? s.customAnchorName.trim().slice(0, 12) : base.customAnchorName,
+    customAnchorPriceYuan: clampInt(s.customAnchorPriceYuan, 1, 100_000, base.customAnchorPriceYuan),
+    wellnessEnabled:
+      s.wellnessEnabled === undefined ? base.wellnessEnabled : Boolean(s.wellnessEnabled),
+    wellnessIntervalMinutes: clampInt(s.wellnessIntervalMinutes, 15, 120, base.wellnessIntervalMinutes),
+    wellnessBreakMinutes: clampInt(s.wellnessBreakMinutes, 1, 15, base.wellnessBreakMinutes),
   };
 }
 
@@ -290,6 +322,39 @@ export function createWebDemoMoyuDayRecord(date: string, settings: MoyuSettings)
     rec.fishSeconds = fishSeconds;
   }
   return rec;
+}
+
+/**
+ * Seeds deterministic recent demo days for the browser playground so Weekly / Monthly
+ * thermal receipts showcase streak, best-fishing-day, and daily breakdown bars right away.
+ */
+export function createWebDemoMoyuHistory(
+  now: Date,
+  settings: MoyuSettings,
+): Record<string, MoyuDayRecord> {
+  const out: Record<string, MoyuDayRecord> = {};
+  const todayIso = formatLocalDateISO(now);
+  out[todayIso] = createWebDemoMoyuDayRecord(todayIso, settings);
+  if (settings.annualSalaryCents <= 0) return out;
+
+  const samples: ReadonlyArray<{ daysAgo: number; workFrac: number; fishFrac: number }> = [
+    { daysAgo: 1, workFrac: 0.72, fishFrac: 0.28 },
+    { daysAgo: 2, workFrac: 0.58, fishFrac: 0.42 },
+    { daysAgo: 3, workFrac: 0.81, fishFrac: 0.19 },
+    { daysAgo: 4, workFrac: 0.65, fishFrac: 0.35 },
+    { daysAgo: 5, workFrac: 0.76, fishFrac: 0.24 },
+  ];
+  for (const s of samples) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - s.daysAgo);
+    const iso = formatLocalDateISO(d);
+    const rec = createMoyuDayRecord(iso, settings);
+    const std = rec.rate.dailyStandardSeconds;
+    rec.workSeconds = Math.round(std * s.workFrac);
+    rec.fishSeconds = Math.max(0, Math.min(std - rec.workSeconds, Math.round(std * s.fishFrac)));
+    rec.dayCompleteEmitted = true;
+    out[iso] = rec;
+  }
+  return out;
 }
 
 export function paidSegments(settings: MoyuSettings): Array<[number, number]> {

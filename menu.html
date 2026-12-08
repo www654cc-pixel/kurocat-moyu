@@ -387,10 +387,20 @@
               <span class="moyu-progress-work" id="moyu-menu-bar-work"></span>
               <span class="moyu-progress-fish" id="moyu-menu-bar-fish"></span>
             </div>
+            <div class="moyu-countdown-strip" id="moyu-menu-countdown-strip">
+              <span class="moyu-countdown-chip" id="moyu-menu-offwork">🕒 --:--:--</span>
+              <span class="moyu-countdown-chip" id="moyu-menu-payday">📅 --</span>
+            </div>
+            <div class="moyu-anchor-strip" id="moyu-menu-anchor">☕ 摸鱼战果 ≈ 0.0 杯冰美式</div>
             <div class="moyu-quick-actions">
               <button class="moyu-action-btn primary" id="btn-moyu-menu-toggle" type="button" data-i18n="moyu.btn_start_fish">开始摸鱼</button>
               <button class="moyu-action-btn" id="btn-moyu-menu-boss" type="button" data-i18n="moyu.btn_boss_hide">老板键隐蔽</button>
               <button class="moyu-action-btn" id="btn-moyu-menu-report" type="button" data-i18n="moyu.btn_open_report">今日战报</button>
+            </div>
+            <div class="moyu-period-actions">
+              <button class="moyu-mini-btn" id="btn-moyu-menu-week-report" type="button" data-i18n="moyu.btn_week_report">周报</button>
+              <button class="moyu-mini-btn" id="btn-moyu-menu-month-report" type="button" data-i18n="moyu.btn_month_report">月报</button>
+              <button class="moyu-mini-btn accent" id="btn-moyu-menu-wellness-break" type="button" data-i18n="moyu.btn_wellness_now">☕ 合法摸鱼休息</button>
             </div>
           </section>
 
@@ -458,6 +468,19 @@
               </div>
             </div>
 
+            <div class="setting-row">
+              <label class="setting-label" for="moyu-payday-day" data-i18n="moyu.label_payday_day">每月发薪日</label>
+              <div class="moyu-inline-input">
+                <input class="moyu-input moyu-input-sm" id="moyu-payday-day" type="number" min="1" max="31" step="1" value="15" />
+                <span class="moyu-unit" data-i18n="moyu.label_payday_unit">号</span>
+              </div>
+            </div>
+
+            <button class="toggle-row" id="sw-moyu-offwork-celebrate" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_offwork_celebrate">下班准点撤退仪式（倒计时提醒 + 彩带庆祝）</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
             <div class="moyu-rate-preview" id="moyu-rate-preview">¥0.00/日</div>
             <div class="moyu-hint-warn hidden" id="moyu-mismatch-hint"></div>
             <div class="moyu-hint-warn hidden" id="moyu-pending-hint" data-i18n="moyu.rate_pending_hint">新薪资将于明日生效（勾选「立即应用到今日」可重算今日）</div>
@@ -504,6 +527,15 @@
                   <span class="moyu-prop-swatch piggy-cyber" aria-hidden="true"></span>
                   <span data-i18n="moyu.piggy_style_cyber">赛博金库</span>
                 </button>
+              </div>
+            </div>
+
+            <div class="setting-row sub-setting-indent" id="moyu-piggy-screen-row">
+              <span class="setting-label" data-i18n="moyu.label_piggy_screen">存钱罐显示屏</span>
+              <div class="seg-control seg-3" role="group" aria-label="Piggy Screen Mode">
+                <button class="seg-btn active" type="button" data-piggyscreen="earnings" data-i18n="moyu.piggy_mode_earnings">今日收益</button>
+                <button class="seg-btn" type="button" data-piggyscreen="offwork" data-i18n="moyu.piggy_mode_offwork">下班倒计时</button>
+                <button class="seg-btn" type="button" data-piggyscreen="payday" data-i18n="moyu.piggy_mode_payday">发薪日</button>
               </div>
             </div>
 
@@ -626,6 +658,50 @@
             <div class="hotkey-status-hint hidden" id="moyu-boss-hotkey-hint"></div>
 
             <button class="sub-action-btn moyu-reset-btn" id="btn-moyu-reset-today" type="button" data-i18n="moyu.btn_reset_today">重置今日记录</button>
+          </section>
+
+          <!-- Card 4: Price Anchor & Legit-Slack Wellness Timer -->
+          <section class="menu-card" id="moyu-rituals-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="moyu.section_wellness_anchor">健康摸鱼与趣味换算</span>
+            </div>
+
+            <div class="moyu-prop-style-row" id="moyu-price-anchor-row">
+              <span class="moyu-prop-style-label" data-i18n="moyu.label_price_anchor">战报物价换算</span>
+              <div class="moyu-prop-style-chips" role="group" aria-label="Price Anchor">
+                <button class="moyu-prop-style-chip active" type="button" data-priceanchor="americano" aria-pressed="true" data-i18n="moyu.anchor_americano_chip">☕ 冰美式 ¥18</button>
+                <button class="moyu-prop-style-chip" type="button" data-priceanchor="milktea" aria-pressed="false" data-i18n="moyu.anchor_milktea_chip">🧋 奶茶 ¥22</button>
+                <button class="moyu-prop-style-chip" type="button" data-priceanchor="kfc" aria-pressed="false" data-i18n="moyu.anchor_kfc_chip">🍗 疯四 ¥50</button>
+                <button class="moyu-prop-style-chip" type="button" data-priceanchor="blindbox" aria-pressed="false" data-i18n="moyu.anchor_blindbox_chip">🎁 盲盒 ¥69</button>
+                <button class="moyu-prop-style-chip" type="button" data-priceanchor="custom" aria-pressed="false" data-i18n="moyu.anchor_custom_chip">🏷️ 自定义</button>
+              </div>
+            </div>
+
+            <div class="moyu-custom-anchor-row hidden" id="moyu-custom-anchor-row">
+              <input class="moyu-input" id="moyu-custom-anchor-name" type="text" maxlength="16" placeholder="心愿单名称（如 拿铁）" />
+              <div class="moyu-inline-input">
+                <input class="moyu-input moyu-input-sm" id="moyu-custom-anchor-price" type="number" min="1" max="100000" step="1" value="35" />
+                <span class="moyu-unit">¥</span>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <button class="toggle-row" id="sw-moyu-wellness" type="button" role="switch" aria-checked="true">
+              <span class="toggle-label" data-i18n="moyu.label_wellness_enabled">「合法摸鱼」健康提醒（喝水 / 护眼 / 拉伸）</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+
+            <div class="moyu-two-col sub-setting-indent" id="moyu-wellness-config-row">
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_wellness_interval">专注提醒间隔（分）</span>
+                <input class="moyu-input" id="moyu-wellness-interval" type="number" min="15" max="120" step="5" value="45" />
+              </label>
+              <label class="moyu-field">
+                <span class="setting-label" data-i18n="moyu.label_wellness_break">合法摸鱼时长（分）</span>
+                <input class="moyu-input" id="moyu-wellness-break" type="number" min="1" max="15" step="1" value="5" />
+              </label>
+            </div>
           </section>
         </div>
 
@@ -1048,6 +1124,23 @@
                 </span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
+
+              <button class="toggle-row" data-action="toggle-hover-fade" type="button" role="switch" aria-checked="false" id="sw-hover-fade">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="menu.toggle_hover_fade">鼠标悬停渐隐穿透</span>
+                  <kbd class="kbd-chip" id="hover-fade-kbd">Alt</kbd>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
+              <div class="setting-row sub-setting-indent hidden" id="hover-fade-opacity-row">
+                <span class="setting-label" data-i18n="menu.hover_fade_opacity_label">悬停渐隐透明度</span>
+                <div class="seg-control seg-3" role="group" aria-label="Hover Fade Opacity">
+                  <button class="seg-btn" data-hoverfadeopacity="0.40" type="button" data-i18n="menu.hover_fade_soft">轻度 40%</button>
+                  <button class="seg-btn active" data-hoverfadeopacity="0.22" type="button" data-i18n="menu.hover_fade_std">标准 22%</button>
+                  <button class="seg-btn" data-hoverfadeopacity="0.12" type="button" data-i18n="menu.hover_fade_ghost">极淡 12%</button>
+                </div>
+              </div>
             </div>
           </section>
         </div>

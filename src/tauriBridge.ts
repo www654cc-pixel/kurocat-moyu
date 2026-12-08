@@ -13,6 +13,7 @@ import {
   createDefaultWebSettings,
   createMoyuDayRecord,
   createWebDemoMoyuDayRecord,
+  createWebDemoMoyuHistory,
   formatLocalDateISO,
   mapDomCodeToVk,
   mergeWebSettings,
@@ -122,7 +123,12 @@ function saveMoyuSettings(next: MoyuSettings): void {
 
 function loadMoyuDays(): Record<string, MoyuDayRecord> {
   const saved = readStorageJson<Record<string, MoyuDayRecord>>(MOYU_DAYS_STORAGE_KEY);
-  return saved && typeof saved === 'object' ? saved : {};
+  if (saved && typeof saved === 'object' && Object.keys(saved).length > 0) {
+    return saved;
+  }
+  const seeded = createWebDemoMoyuHistory(new Date(), moyuSettings);
+  writeStorageJson(MOYU_DAYS_STORAGE_KEY, seeded);
+  return seeded;
 }
 
 function saveMoyuDays(): void {
@@ -241,7 +247,7 @@ function isUiOverlayTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      '#context-menu, #moyu-prop-tooltip, #moyu-report-modal, #tail-picker-bar, #update-toast, button, input, select, textarea',
+      '#context-menu, #moyu-prop-tooltip, #moyu-report-modal, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
     ),
   );
 }
@@ -569,7 +575,15 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return undefined as unknown as T;
 
     case 'open_moyu_report_from_menu':
-      emitWebEvent('kuro-moyu-open-report', undefined);
+      emitWebEvent('kuro-moyu-open-report', {
+        period: typeof args?.period === 'string' ? args.period : 'day',
+      });
+      return undefined as unknown as T;
+
+    case 'trigger_wellness_break_from_menu':
+      emitWebEvent('kuro-moyu-wellness-action', {
+        action: typeof args?.action === 'string' ? args.action : 'start_break',
+      });
       return undefined as unknown as T;
 
     case 'get_moyu_state':
@@ -600,6 +614,22 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       moyuDays = loadMoyuDays();
       moyuBossConcealed = false;
       moyuMode = moyuMode === 'working' ? 'fishing_manual' : 'working';
+      saveMoyuMode();
+      const snap = currentMoyuSnapshot();
+      emitWebEvent('kuro-moyu-state', snap);
+      return snap as unknown as T;
+    }
+
+    case 'set_moyu_mode': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
+      const fishing = Boolean(args?.fishing);
+      if (fishing) {
+        moyuBossConcealed = false;
+        moyuMode = 'fishing_manual';
+      } else {
+        moyuMode = 'working';
+      }
       saveMoyuMode();
       const snap = currentMoyuSnapshot();
       emitWebEvent('kuro-moyu-state', snap);
@@ -660,6 +690,21 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       const reqDate = typeof args?.date === 'string' && args.date.trim() ? args.date.trim() : todayRec.date;
       const targetRec = moyuDays[reqDate] ?? todayRec;
       return buildMoyuDailyReport(targetRec, 0) as unknown as T;
+    }
+
+    case 'get_moyu_history_reports': {
+      moyuSettings = loadMoyuSettings();
+      moyuDays = loadMoyuDays();
+      ensureTodayMoyuRecord();
+      const requested = Array.isArray(args?.dates)
+        ? (args.dates.filter((d): d is string => typeof d === 'string' && d.trim().length > 0))
+        : null;
+      const targetDates = requested ?? Object.keys(moyuDays).sort((a, b) => b.localeCompare(a));
+      const reports = targetDates
+        .map((d) => moyuDays[d])
+        .filter((rec): rec is MoyuDayRecord => Boolean(rec))
+        .map((rec) => buildMoyuDailyReport(rec, 0));
+      return reports as unknown as T;
     }
 
     case 'save_moyu_report_png': {

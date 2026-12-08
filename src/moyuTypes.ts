@@ -3,6 +3,8 @@ import badgePunctualUrl from './assets/moyu/badge-punctual.png';
 import badgeRollKingUrl from './assets/moyu/badge-roll-king.png';
 import badgeWellnessUrl from './assets/moyu/badge-wellness.png';
 import type { MoyuCoffeeCupStyle, MoyuPiggyBankStyle, MoyuSleepMaskStyle } from './moyuVisualTypes';
+import type { MoyuPiggyScreenMode } from './moyuCountdown';
+import type { MoyuPriceAnchorId } from './moyuSummary';
 
 export type MoyuMode = 'working' | 'fishing_manual' | 'fishing_auto';
 export type MoyuSalaryBasis = 'pre_tax' | 'post_tax';
@@ -32,6 +34,15 @@ export interface MoyuSettings {
   coffeeCupStyle: MoyuCoffeeCupStyle;
   piggyBankStyle: MoyuPiggyBankStyle;
   sleepMaskStyle: MoyuSleepMaskStyle;
+  piggyScreenMode: MoyuPiggyScreenMode;
+  paydayDay: number;
+  offWorkCelebrationEnabled: boolean;
+  priceAnchorId: MoyuPriceAnchorId;
+  customAnchorName: string;
+  customAnchorPriceYuan: number;
+  wellnessEnabled: boolean;
+  wellnessIntervalMinutes: number;
+  wellnessBreakMinutes: number;
 }
 
 export interface MoyuSnapshot {
@@ -113,6 +124,15 @@ export const DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
   sleepMaskStyle: 'classic',
+  piggyScreenMode: 'earnings',
+  paydayDay: 15,
+  offWorkCelebrationEnabled: true,
+  priceAnchorId: 'americano',
+  customAnchorName: '',
+  customAnchorPriceYuan: 20,
+  wellnessEnabled: true,
+  wellnessIntervalMinutes: 45,
+  wellnessBreakMinutes: 5,
 };
 
 export function rankBadgeUrl(rankId: string): string {

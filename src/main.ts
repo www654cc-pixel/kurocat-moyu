@@ -37,6 +37,11 @@ import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { HandoverStageGeometry, HandoverStageHost } from './handoverStage';
 import { initMoyuController, type MoyuController } from './moyu';
 import type { MoyuDeskPropId } from './moyuVisualTypes';
+import {
+  computeHoverFadeState,
+  DEFAULT_HOVER_FADE_OPACITY,
+  normalizeHoverFadeOpacity,
+} from './hoverFade';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import type { DesktopFishingController } from './fishingDesktop';
 import {
@@ -85,6 +90,8 @@ interface AppSettings {
   alwaysOnTop: boolean;
   yieldOnFullscreen?: boolean;
   clickThroughLocked: boolean;
+  hoverFadeEnabled?: boolean;
+  hoverFadeOpacity?: number;
   showKeyBubbles: boolean;
   soundEnabled: boolean;
   idlePurrEnabled?: boolean;
@@ -219,6 +226,8 @@ let settings: AppSettings = {
   alwaysOnTop: true,
   yieldOnFullscreen: false,
   clickThroughLocked: false,
+  hoverFadeEnabled: false,
+  hoverFadeOpacity: DEFAULT_HOVER_FADE_OPACITY,
   showKeyBubbles: true,
   soundEnabled: true,
   idlePurrEnabled: false,
@@ -1811,12 +1820,53 @@ function updateVolumeSliderVisual(volumeVal: number | undefined, mutedFlag: bool
   }
 }
 
-function applyPetOpacity(opacityVal: number | undefined): void {
-  const clamped = normalizeOpacity(opacityVal);
+let hoverFadeCursorInside = false;
+let backendHoverFaded = false;
+let domAltHeld = false;
+
+function computeEffectivePetOpacity(baseOpacity: number | undefined): {
+  opacity: number;
+  faded: boolean;
+} {
+  const base = normalizeOpacity(baseOpacity);
+  const inlineMenuOpen = Boolean(menuEl && menuEl.classList.contains('open'));
+  const interactiveBypass =
+    canvas3d.classList.contains('pet-dragging') ||
+    treatModeActive ||
+    tailPickerOpen ||
+    fishingSnapshot.active ||
+    inlineMenuOpen ||
+    Boolean(moyuController?.hasInteractiveOverlay());
+  const state = computeHoverFadeState({
+    baseOpacity: base,
+    hoverFadeEnabled: Boolean(settings.hoverFadeEnabled),
+    hoverFadeOpacity: normalizeHoverFadeOpacity(settings.hoverFadeOpacity),
+    isCursorOverPet: hoverFadeCursorInside || backendHoverFaded,
+    altHeld: altOverride || domAltHeld,
+    interactiveBypass,
+  });
+  return {
+    opacity: state.effectiveOpacity,
+    faded: state.faded,
+  };
+}
+
+function applyPetOpacity(opacityVal: number | undefined, ignoreHoverFade = false): void {
+  const res = ignoreHoverFade
+    ? { opacity: normalizeOpacity(opacityVal), faded: false }
+    : computeEffectivePetOpacity(opacityVal);
   // On Win7/8 ULW mode, transparency is composited natively via UpdateLayeredWindow
   // SourceConstantAlpha, so keep the offscreen 2D canvas opaque to preserve alpha precision.
-  const cssOpacity = isWin7Ulw ? '1' : clamped.toFixed(3);
+  const cssOpacity = isWin7Ulw ? '1' : res.opacity.toFixed(3);
   canvas3d.style.opacity = cssOpacity;
+  if (petStageEl) {
+    petStageEl.dataset.hoverFaded = res.faded ? 'true' : 'false';
+  }
+}
+
+function syncHoverFadeOpacity(): void {
+  if (opacitySliderDragging) return;
+  applyPetOpacity(settings.opacity);
 }
 
 let adminStatus: { supported: boolean; elevated: boolean } = { supported: false, elevated: false };
@@ -2907,7 +2957,31 @@ async function bootstrap(): Promise<void> {
 
   await listen<number>('kuro-opacity-preview', (ev) => {
     if (typeof ev.payload === 'number' && Number.isFinite(ev.payload)) {
-      applyPetOpacity(ev.payload);
+      applyPetOpacity(ev.payload, true);
+    }
+  });
+
+  await listen<boolean>('kuro-hover-fade', (ev) => {
+    backendHoverFaded = Boolean(ev.payload);
+    syncHoverFadeOpacity();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt' && !domAltHeld) {
+      domAltHeld = true;
+      syncHoverFadeOpacity();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt' && domAltHeld) {
+      domAltHeld = false;
+      syncHoverFadeOpacity();
+    }
+  });
+  window.addEventListener('blur', () => {
+    if (domAltHeld) {
+      domAltHeld = false;
+      syncHoverFadeOpacity();
     }
   });
 
@@ -3592,6 +3666,10 @@ async function bootstrap(): Promise<void> {
       lastPetHover = petHover;
       canvas3d.classList.toggle('pet-hover', petHover);
     }
+    if (hoverFadeCursorInside !== Boolean(c.insideWindow) || altChanged) {
+      hoverFadeCursorInside = Boolean(c.insideWindow);
+      syncHoverFadeOpacity();
+    }
   });
 
   // Pure-Wayland / XWayland local pointer fallback: when backend global cursor polling
@@ -3612,6 +3690,11 @@ async function bootstrap(): Promise<void> {
         lastPetHover = overCat;
         canvas3d.classList.toggle('pet-hover', overCat);
       }
+      if (!hoverFadeCursorInside || domAltHeld !== e.altKey) {
+        hoverFadeCursorInside = true;
+        domAltHeld = e.altKey;
+        syncHoverFadeOpacity();
+      }
     });
     window.addEventListener('mouseleave', (e) => {
       if (performance.now() - lastBackendCursorAt < 500) return;
@@ -3624,6 +3707,10 @@ async function bootstrap(): Promise<void> {
       if (lastPetHover) {
         lastPetHover = false;
         canvas3d.classList.remove('pet-hover');
+      }
+      if (hoverFadeCursorInside) {
+        hoverFadeCursorInside = false;
+        syncHoverFadeOpacity();
       }
     });
   }
@@ -3818,6 +3905,7 @@ async function bootstrap(): Promise<void> {
 
     const downX = e.clientX;
     const downY = e.clientY;
+    const downShiftKey = e.shiftKey;
     const downAt = performance.now();
 
     const clickedProp = hitTestClickableMoyuProp(downX, downY, e.altKey);
@@ -3835,7 +3923,7 @@ async function bootstrap(): Promise<void> {
       };
       const triggerProp = () => {
         lastMoyuPropClickAt = performance.now();
-        moyuController?.handlePropClick(clickedProp);
+        moyuController?.handlePropClick(clickedProp, { shiftKey: downShiftKey });
       };
       const onPropMove = (ev: MouseEvent) => {
         if (settled) return;
@@ -4552,6 +4640,7 @@ async function bootstrap(): Promise<void> {
     },
     onWin7OverlayChange: () => {
       syncWin7OverlayFn?.(false);
+      syncHoverFadeOpacity();
     },
     openSalarySettings: () => {
       // Panel window opens on the "moyu" tab with the salary field focused.

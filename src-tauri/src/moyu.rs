@@ -98,6 +98,62 @@ fn normalize_piggy_bank_style(raw: &str) -> String {
     }
 }
 
+fn normalize_sleep_mask_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "sakura" => "sakura".to_string(),
+        "cloud" => "cloud".to_string(),
+        "frog" => "frog".to_string(),
+        "cyber" => "cyber".to_string(),
+        _ => "classic".to_string(),
+    }
+}
+
+fn default_piggy_screen_mode() -> String {
+    "earnings".to_string()
+}
+
+fn normalize_piggy_screen_mode(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "offwork" => "offwork".to_string(),
+        "payday" => "payday".to_string(),
+        _ => "earnings".to_string(),
+    }
+}
+
+fn default_payday_day() -> u8 {
+    15
+}
+
+fn default_price_anchor_id() -> String {
+    "americano".to_string()
+}
+
+fn normalize_price_anchor_id(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "milktea" => "milktea".to_string(),
+        "kfc" => "kfc".to_string(),
+        "blindbox" => "blindbox".to_string(),
+        "custom" => "custom".to_string(),
+        _ => "americano".to_string(),
+    }
+}
+
+fn default_custom_anchor_name() -> String {
+    "拿铁".to_string()
+}
+
+fn default_custom_anchor_price_yuan() -> u32 {
+    35
+}
+
+fn default_wellness_interval_minutes() -> u16 {
+    45
+}
+
+fn default_wellness_break_minutes() -> u16 {
+    5
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MoyuSettings {
@@ -147,6 +203,26 @@ pub struct MoyuSettings {
     pub coffee_cup_style: String,
     #[serde(default = "default_prop_style")]
     pub piggy_bank_style: String,
+    #[serde(default = "default_prop_style")]
+    pub sleep_mask_style: String,
+    #[serde(default = "default_piggy_screen_mode")]
+    pub piggy_screen_mode: String,
+    #[serde(default = "default_payday_day")]
+    pub payday_day: u8,
+    #[serde(default = "default_true")]
+    pub off_work_celebration_enabled: bool,
+    #[serde(default = "default_price_anchor_id")]
+    pub price_anchor_id: String,
+    #[serde(default = "default_custom_anchor_name")]
+    pub custom_anchor_name: String,
+    #[serde(default = "default_custom_anchor_price_yuan")]
+    pub custom_anchor_price_yuan: u32,
+    #[serde(default = "default_true")]
+    pub wellness_enabled: bool,
+    #[serde(default = "default_wellness_interval_minutes")]
+    pub wellness_interval_minutes: u16,
+    #[serde(default = "default_wellness_break_minutes")]
+    pub wellness_break_minutes: u16,
 }
 
 impl Default for MoyuSettings {
@@ -175,6 +251,16 @@ impl Default for MoyuSettings {
             hud_visible: true,
             coffee_cup_style: default_prop_style(),
             piggy_bank_style: default_prop_style(),
+            sleep_mask_style: default_prop_style(),
+            piggy_screen_mode: default_piggy_screen_mode(),
+            payday_day: default_payday_day(),
+            off_work_celebration_enabled: true,
+            price_anchor_id: default_price_anchor_id(),
+            custom_anchor_name: default_custom_anchor_name(),
+            custom_anchor_price_yuan: default_custom_anchor_price_yuan(),
+            wellness_enabled: true,
+            wellness_interval_minutes: default_wellness_interval_minutes(),
+            wellness_break_minutes: default_wellness_break_minutes(),
         }
     }
 }
@@ -199,6 +285,19 @@ impl MoyuSettings {
         self.milestone_yuan = self.milestone_yuan.clamp(1, 1000);
         self.coffee_cup_style = normalize_coffee_cup_style(&self.coffee_cup_style);
         self.piggy_bank_style = normalize_piggy_bank_style(&self.piggy_bank_style);
+        self.sleep_mask_style = normalize_sleep_mask_style(&self.sleep_mask_style);
+        self.piggy_screen_mode = normalize_piggy_screen_mode(&self.piggy_screen_mode);
+        self.payday_day = self.payday_day.clamp(1, 31);
+        self.price_anchor_id = normalize_price_anchor_id(&self.price_anchor_id);
+        let trimmed_anchor: String = self.custom_anchor_name.trim().chars().take(16).collect();
+        self.custom_anchor_name = if trimmed_anchor.is_empty() {
+            default_custom_anchor_name()
+        } else {
+            trimmed_anchor
+        };
+        self.custom_anchor_price_yuan = self.custom_anchor_price_yuan.clamp(1, 100_000);
+        self.wellness_interval_minutes = self.wellness_interval_minutes.clamp(15, 120);
+        self.wellness_break_minutes = self.wellness_break_minutes.clamp(1, 15);
         self
     }
 }
@@ -1239,8 +1338,62 @@ pub fn reset_moyu_today(app: AppHandle) -> Result<MoyuSnapshot, String> {
 }
 
 #[tauri::command]
-pub fn open_moyu_report_from_menu(app: AppHandle) {
-    let _ = app.emit("kuro-moyu-open-report", ());
+pub fn get_moyu_history_reports(dates: Option<Vec<String>>) -> Vec<MoyuDailyReport> {
+    let (_, sec_of_day) = local_date_and_sec();
+    let requested = dates.unwrap_or_else(list_moyu_history_dates);
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    let (live_day, live_settings) = {
+        let guard = engine().lock().unwrap();
+        (guard.day.clone(), guard.settings.clone())
+    };
+    for raw_date in requested.into_iter().take(62) {
+        if !is_valid_date_str(&raw_date) || !seen.insert(raw_date.clone()) {
+            continue;
+        }
+        if raw_date == live_day.date {
+            out.push(MoyuEngine::build_report_for_record(
+                &live_day,
+                true,
+                sec_of_day,
+                &live_settings,
+            ));
+            continue;
+        }
+        if let Some(path) = day_path(&raw_date) {
+            if let Ok(raw) = fs::read_to_string(path) {
+                if let Ok(record) = serde_json::from_str::<MoyuDayRecord>(&raw) {
+                    out.push(MoyuEngine::build_report_for_record(
+                        &record,
+                        false,
+                        0,
+                        &live_settings,
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub fn open_moyu_report_from_menu(app: AppHandle, period: Option<String>) {
+    let p = match period.as_deref() {
+        Some("week") => "week",
+        Some("month") => "month",
+        _ => "day",
+    };
+    let _ = app.emit("kuro-moyu-open-report", serde_json::json!({ "period": p }));
+}
+
+#[tauri::command]
+pub fn trigger_wellness_break_from_menu(app: AppHandle, action: Option<String>) {
+    let act = match action.as_deref() {
+        Some("prompt") => "prompt",
+        Some("offwork_celebrate") => "offwork_celebrate",
+        _ => "start_break",
+    };
+    let _ = app.emit("kuro-moyu-wellness-action", serde_json::json!({ "action": act }));
 }
 
 #[tauri::command]

@@ -85,24 +85,66 @@
 
     <div id="moyu-prop-tooltip" class="moyu-prop-tooltip hidden" role="tooltip" aria-hidden="true"></div>
 
+    <!-- Wellness Reminder Interactive Bubble (#4) -->
+    <div id="moyu-wellness-bubble" class="moyu-wellness-bubble hidden" role="dialog" aria-label="Wellness Break Reminder">
+      <div class="moyu-wellness-head">
+        <span class="moyu-wellness-title" id="moyu-wellness-title">💧 喝口水啦</span>
+        <button class="moyu-wellness-close" id="btn-moyu-wellness-dismiss" type="button" title="关闭" aria-label="Dismiss reminder">×</button>
+      </div>
+      <p class="moyu-wellness-body" id="moyu-wellness-body">主人，去接杯水吧！顺便合法摸鱼 5 分钟</p>
+      <div class="moyu-wellness-actions">
+        <button class="moyu-wellness-btn primary" id="btn-moyu-wellness-start" type="button">☕ 合法摸鱼 5m</button>
+        <button class="moyu-wellness-btn secondary" id="btn-moyu-wellness-snooze" type="button">延后 10m</button>
+      </div>
+    </div>
+
+    <!-- Active Timed Break Countdown Pill (#4) -->
+    <div id="moyu-break-pill" class="moyu-break-pill hidden" role="status" aria-live="polite">
+      <span class="moyu-break-dot" aria-hidden="true"></span>
+      <span class="moyu-break-text" id="moyu-break-text">☕ 合法摸鱼中 · 05:00</span>
+      <button class="moyu-break-end-btn" id="btn-moyu-break-end" type="button" data-i18n="moyu.wellness_end_early">提前结束</button>
+    </div>
+
+    <!-- Off-Work Clock-out Celebration Ritual Banner (#3) -->
+    <div id="moyu-offwork-banner" class="moyu-offwork-banner hidden" role="status" aria-live="polite">
+      <span class="moyu-offwork-text" id="moyu-offwork-text">🎉 今日工钱已满，准点撤退！</span>
+      <button class="moyu-offwork-btn primary" id="btn-moyu-offwork-receipt" type="button" data-i18n="moyu.offwork_open_receipt">看今日小票</button>
+      <button class="moyu-offwork-close" id="btn-moyu-offwork-close" type="button" title="关闭" aria-label="Close off-work notice">×</button>
+    </div>
+
     <div id="moyu-report-modal" class="moyu-report-modal hidden" role="dialog" aria-modal="true" aria-labelledby="moyu-report-title">
       <div class="moyu-receipt-card" id="moyu-receipt-card">
         <div class="moyu-receipt-top">
           <div class="moyu-receipt-brand">MOYUBOX · MOYU LEDGER</div>
           <button class="moyu-receipt-close" id="btn-moyu-report-close" type="button" title="关闭" aria-label="Close">×</button>
         </div>
+        <div class="moyu-receipt-period-tabs" role="tablist" aria-label="Receipt period">
+          <button class="moyu-receipt-period-tab active" data-reportperiod="day" type="button" role="tab" aria-selected="true" data-i18n="moyu.period_day">日报</button>
+          <button class="moyu-receipt-period-tab" data-reportperiod="week" type="button" role="tab" aria-selected="false" data-i18n="moyu.period_week">周报</button>
+          <button class="moyu-receipt-period-tab" data-reportperiod="month" type="button" role="tab" aria-selected="false" data-i18n="moyu.period_month">月报</button>
+        </div>
         <h2 class="moyu-receipt-title" id="moyu-report-title" data-i18n="moyu.report_title">带薪摸鱼日报小票</h2>
         <div class="moyu-receipt-sub">
           <span class="moyu-receipt-code" id="moyu-report-code">#MC</span>
+          <span class="moyu-receipt-range hidden" id="moyu-report-range"></span>
           <select class="moyu-receipt-date-select" id="moyu-report-date-select" aria-label="History date"></select>
         </div>
         <div class="moyu-receipt-divider"></div>
         <div class="moyu-receipt-hero">
-          <span class="moyu-receipt-hero-label" data-i18n="moyu.report_earned_total">今日累计到账</span>
+          <span class="moyu-receipt-hero-label" id="moyu-report-hero-label" data-i18n="moyu.report_earned_total">今日累计到账</span>
           <span class="moyu-receipt-hero-value" id="moyu-report-earned">¥0.00</span>
           <div class="moyu-receipt-bar" aria-hidden="true">
             <span class="moyu-receipt-bar-work" id="moyu-report-bar-work"></span>
             <span class="moyu-receipt-bar-fish" id="moyu-report-bar-fish"></span>
+          </div>
+          <div class="moyu-receipt-anchor-box">
+            <span class="moyu-receipt-anchor-text" id="moyu-report-anchor-text">☕ 已摸出 0.0 杯冰美式</span>
+            <div class="moyu-receipt-anchor-chips" role="group" aria-label="Price anchor">
+              <button class="moyu-anchor-mini active" data-receiptanchor="americano" type="button" title="冰美式 ¥18">☕</button>
+              <button class="moyu-anchor-mini" data-receiptanchor="milktea" type="button" title="奶茶 ¥22">🧋</button>
+              <button class="moyu-anchor-mini" data-receiptanchor="kfc" type="button" title="疯狂星期四 ¥50">🍗</button>
+              <button class="moyu-anchor-mini" data-receiptanchor="blindbox" type="button" title="潮玩盲盒 ¥69">🎁</button>
+            </div>
           </div>
         </div>
         <div class="moyu-receipt-divider"></div>
@@ -116,18 +158,27 @@
             <span class="moyu-receipt-val fish" id="moyu-report-fish">¥0.00 (0m)</span>
           </div>
           <div class="moyu-receipt-row">
-            <span data-i18n="moyu.report_daily_salary">今日目标日薪</span>
+            <span id="moyu-report-target-label" data-i18n="moyu.report_daily_salary">今日目标日薪</span>
             <span class="moyu-receipt-val" id="moyu-report-daily">¥0.00</span>
           </div>
           <div class="moyu-receipt-row">
             <span data-i18n="moyu.report_fish_ratio">摸鱼含金量占比</span>
             <span class="moyu-receipt-val fish" id="moyu-report-ratio">0.0%</span>
           </div>
+          <div class="moyu-receipt-row hidden" id="moyu-report-days-row">
+            <span data-i18n="moyu.report_active_streak">出勤 / 连续摸鱼</span>
+            <span class="moyu-receipt-val" id="moyu-report-days">0 天 · 连摸 0 天</span>
+          </div>
+          <div class="moyu-receipt-row hidden" id="moyu-report-best-row">
+            <span data-i18n="moyu.report_best_fish_day">最佳摸鱼日</span>
+            <span class="moyu-receipt-val fish" id="moyu-report-best">—</span>
+          </div>
           <div class="moyu-receipt-row hidden" id="moyu-report-unlogged-row">
             <span data-i18n="moyu.report_unlogged">未在线/锁屏空档</span>
             <span class="moyu-receipt-val" id="moyu-report-unlogged">0m</span>
           </div>
         </div>
+        <div class="moyu-receipt-chart hidden" id="moyu-report-chart" aria-label="Period daily breakdown"></div>
         <div class="moyu-receipt-divider"></div>
         <div class="moyu-receipt-rank-box">
           <div class="moyu-receipt-badge-wrap">

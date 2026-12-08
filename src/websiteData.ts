@@ -51,6 +51,14 @@ export const SHOWCASE_CATS: ShowcaseCat[] = [
     tagDefault: '蓝胖',
   },
   {
+    id: 'capybara',
+    name: '卡皮巴拉',
+    subtitle: '头顶橘子 · 情绪稳定',
+    coatHex: '#a67b51',
+    eyeHex: '#5c3a22',
+    tagDefault: '卡皮',
+  },
+  {
     id: 'black',
     name: '小黑猫',
     subtitle: '哑光曜黑 · 荧光柠眼',

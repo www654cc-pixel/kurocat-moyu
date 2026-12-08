@@ -57,6 +57,19 @@ import {
   normalizePiggyBankStyle,
   normalizeSleepMaskStyle,
 } from './moyuVisualTypes';
+import {
+  computeOffWorkCountdown,
+  computePaydayCountdown,
+  normalizePiggyScreenMode,
+} from './moyuCountdown';
+import {
+  computePriceAnchorEquivalence,
+  normalizePriceAnchorId,
+} from './moyuSummary';
+import {
+  DEFAULT_HOVER_FADE_OPACITY,
+  normalizeHoverFadeOpacity,
+} from './hoverFade';
 
 interface AppSettings {
   x: number | null;
@@ -68,6 +81,8 @@ interface AppSettings {
   alwaysOnTop: boolean;
   yieldOnFullscreen?: boolean;
   clickThroughLocked: boolean;
+  hoverFadeEnabled?: boolean;
+  hoverFadeOpacity?: number;
   showKeyBubbles: boolean;
   soundEnabled: boolean;
   idlePurrEnabled?: boolean;
@@ -220,6 +235,8 @@ let settings: AppSettings = {
   alwaysOnTop: true,
   yieldOnFullscreen: false,
   clickThroughLocked: false,
+  hoverFadeEnabled: false,
+  hoverFadeOpacity: DEFAULT_HOVER_FADE_OPACITY,
   showKeyBubbles: true,
   soundEnabled: true,
   idlePurrEnabled: false,
@@ -371,6 +388,12 @@ const moyuBarFishEl = document.getElementById('moyu-menu-bar-fish') as HTMLSpanE
 const btnMoyuMenuToggleEl = document.getElementById('btn-moyu-menu-toggle') as HTMLButtonElement | null;
 const btnMoyuMenuBossEl = document.getElementById('btn-moyu-menu-boss') as HTMLButtonElement | null;
 const btnMoyuMenuReportEl = document.getElementById('btn-moyu-menu-report') as HTMLButtonElement | null;
+const btnMoyuMenuWeekReportEl = document.getElementById('btn-moyu-menu-week-report') as HTMLButtonElement | null;
+const btnMoyuMenuMonthReportEl = document.getElementById('btn-moyu-menu-month-report') as HTMLButtonElement | null;
+const btnMoyuMenuWellnessBreakEl = document.getElementById('btn-moyu-menu-wellness-break') as HTMLButtonElement | null;
+const moyuMenuOffworkEl = document.getElementById('moyu-menu-offwork') as HTMLSpanElement | null;
+const moyuMenuPaydayEl = document.getElementById('moyu-menu-payday') as HTMLSpanElement | null;
+const moyuMenuAnchorEl = document.getElementById('moyu-menu-anchor') as HTMLDivElement | null;
 const moyuAnnualSalaryEl = document.getElementById('moyu-annual-salary') as HTMLInputElement | null;
 const moyuMonthlyDaysEl = document.getElementById('moyu-monthly-days') as HTMLInputElement | null;
 const moyuDailyHoursEl = document.getElementById('moyu-daily-hours') as HTMLInputElement | null;
@@ -380,6 +403,8 @@ const swMoyuLunchEl = document.getElementById('sw-moyu-lunch') as HTMLButtonElem
 const moyuLunchRowEl = document.getElementById('moyu-lunch-window-row') as HTMLDivElement | null;
 const moyuLunchStartEl = document.getElementById('moyu-lunch-start') as HTMLInputElement | null;
 const moyuLunchEndEl = document.getElementById('moyu-lunch-end') as HTMLInputElement | null;
+const moyuPaydayDayEl = document.getElementById('moyu-payday-day') as HTMLInputElement | null;
+const swMoyuOffworkCelebrateEl = document.getElementById('sw-moyu-offwork-celebrate') as HTMLButtonElement | null;
 const moyuRatePreviewEl = document.getElementById('moyu-rate-preview') as HTMLDivElement | null;
 const moyuMismatchHintEl = document.getElementById('moyu-mismatch-hint') as HTMLDivElement | null;
 const moyuPendingHintEl = document.getElementById('moyu-pending-hint') as HTMLDivElement | null;
@@ -387,6 +412,7 @@ const chkMoyuApplyTodayEl = document.getElementById('chk-moyu-apply-today') as H
 const btnMoyuSaveScheduleEl = document.getElementById('btn-moyu-save-schedule') as HTMLButtonElement | null;
 const swMoyuHudEl = document.getElementById('sw-moyu-hud') as HTMLButtonElement | null;
 const moyuPiggyStyleRowEl = document.getElementById('moyu-piggy-style-row') as HTMLDivElement | null;
+const moyuPiggyScreenRowEl = document.getElementById('moyu-piggy-screen-row') as HTMLDivElement | null;
 const swMoyuMaskEl = document.getElementById('sw-moyu-mask') as HTMLButtonElement | null;
 const moyuMaskStyleRowEl = document.getElementById('moyu-mask-style-row') as HTMLDivElement | null;
 const swMoyuCoffeeEl = document.getElementById('sw-moyu-coffee') as HTMLButtonElement | null;
@@ -405,6 +431,15 @@ const btnMoyuBossHotkeyEl = document.getElementById('btn-moyu-boss-hotkey') as H
 const btnMoyuBossHotkeyClearEl = document.getElementById('btn-moyu-boss-hotkey-clear') as HTMLButtonElement | null;
 const moyuBossHotkeyHintEl = document.getElementById('moyu-boss-hotkey-hint') as HTMLDivElement | null;
 const btnMoyuResetTodayEl = document.getElementById('btn-moyu-reset-today') as HTMLButtonElement | null;
+const moyuCustomAnchorRowEl = document.getElementById('moyu-custom-anchor-row') as HTMLDivElement | null;
+const moyuCustomAnchorNameEl = document.getElementById('moyu-custom-anchor-name') as HTMLInputElement | null;
+const moyuCustomAnchorPriceEl = document.getElementById('moyu-custom-anchor-price') as HTMLInputElement | null;
+const swMoyuWellnessEl = document.getElementById('sw-moyu-wellness') as HTMLButtonElement | null;
+const moyuWellnessConfigRowEl = document.getElementById('moyu-wellness-config-row') as HTMLDivElement | null;
+const moyuWellnessIntervalEl = document.getElementById('moyu-wellness-interval') as HTMLInputElement | null;
+const moyuWellnessBreakEl = document.getElementById('moyu-wellness-break') as HTMLInputElement | null;
+const hoverFadeKbdEl = document.getElementById('hover-fade-kbd') as HTMLElement | null;
+const hoverFadeOpacityRowEl = document.getElementById('hover-fade-opacity-row') as HTMLDivElement | null;
 
 let moyuDraftBasis: MoyuSalaryBasis = 'pre_tax';
 let moyuDraftLunchEnabled = true;
@@ -849,9 +884,51 @@ function isMoyuScheduleInputFocused(): boolean {
     active === moyuWorkEndEl ||
     active === moyuLunchStartEl ||
     active === moyuLunchEndEl ||
+    active === moyuPaydayDayEl ||
     active === moyuAutoIdleMinsEl ||
-    active === moyuMilestoneYuanEl
+    active === moyuMilestoneYuanEl ||
+    active === moyuCustomAnchorNameEl ||
+    active === moyuCustomAnchorPriceEl ||
+    active === moyuWellnessIntervalEl ||
+    active === moyuWellnessBreakEl
   );
+}
+
+function renderMoyuCountdownAndAnchor(): void {
+  const snap = moyuSnap;
+  if (!snap) return;
+  const s = snap.settings;
+  const now = new Date();
+  const secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const offwork = computeOffWorkCountdown({
+    secOfDay,
+    workStartMinute: s.workStartMinute,
+    workEndMinute: s.workEndMinute,
+    lunchEnabled: s.lunchEnabled,
+    lunchStartMinute: s.lunchStartMinute,
+    lunchEndMinute: s.lunchEndMinute,
+  });
+  const payday = computePaydayCountdown(now, s.paydayDay ?? 15);
+  if (moyuMenuOffworkEl) {
+    moyuMenuOffworkEl.textContent = offwork.isOffWork
+      ? `🎉 ${t('moyu.countdown_offwork_done')}`
+      : `🕒 ${t('moyu.countdown_offwork_short', { time: offwork.formattedFull })}`;
+  }
+  if (moyuMenuPaydayEl) {
+    moyuMenuPaydayEl.textContent = payday.isPaydayToday
+      ? `💰 ${t('moyu.countdown_payday_today')}`
+      : `📅 ${t('moyu.countdown_payday_short', { days: payday.daysLeft })}`;
+  }
+  if (moyuMenuAnchorEl) {
+    const anchor = computePriceAnchorEquivalence({
+      cents: snap.fishEarnedCents > 0 ? snap.fishEarnedCents : snap.earnedTotalCents,
+      anchorId: normalizePriceAnchorId(s.priceAnchorId),
+      customName: s.customAnchorName,
+      customPriceYuan: s.customAnchorPriceYuan,
+      locale: settings.language === 'auto' ? resolvedBackendLocale ?? 'zh-CN' : settings.language,
+    });
+    moyuMenuAnchorEl.textContent = anchor.summaryText;
+  }
 }
 
 function renderMoyuUI(): void {
@@ -924,10 +1001,16 @@ function renderMoyuUI(): void {
     if (moyuLunchRowEl) moyuLunchRowEl.classList.toggle('hidden', !moyuDraftLunchEnabled);
     if (moyuLunchStartEl) moyuLunchStartEl.value = minutesToHHMM(s.lunchStartMinute);
     if (moyuLunchEndEl) moyuLunchEndEl.value = minutesToHHMM(s.lunchEndMinute);
+    if (moyuPaydayDayEl) moyuPaydayDayEl.value = String(s.paydayDay ?? 15);
     if (moyuAutoIdleMinsEl) moyuAutoIdleMinsEl.value = String(s.autoIdleMinutes);
     if (moyuMilestoneYuanEl) moyuMilestoneYuanEl.value = String(s.milestoneYuan);
+    if (moyuCustomAnchorNameEl) moyuCustomAnchorNameEl.value = s.customAnchorName ?? '拿铁';
+    if (moyuCustomAnchorPriceEl) moyuCustomAnchorPriceEl.value = String(s.customAnchorPriceYuan ?? 35);
+    if (moyuWellnessIntervalEl) moyuWellnessIntervalEl.value = String(s.wellnessIntervalMinutes ?? 45);
+    if (moyuWellnessBreakEl) moyuWellnessBreakEl.value = String(s.wellnessBreakMinutes ?? 5);
   }
 
+  renderMoyuCountdownAndAnchor();
   updateMoyuRatePreview();
 
   if (moyuMismatchHintEl) {
@@ -941,6 +1024,7 @@ function renderMoyuUI(): void {
     moyuPendingHintEl.classList.toggle('hidden', !snap.ratePendingNextDay);
   }
 
+  setToggleSwitch('sw-moyu-offwork-celebrate', s.offWorkCelebrationEnabled !== false);
   setToggleSwitch('sw-moyu-hud', s.hudVisible);
   setToggleSwitch('sw-moyu-mask', s.propSleepMask);
   setToggleSwitch('sw-moyu-coffee', s.propCoffeeCup);
@@ -949,15 +1033,27 @@ function renderMoyuUI(): void {
   setToggleSwitch('sw-moyu-sfx', s.sfxEnabled);
   setToggleSwitch('sw-moyu-sfx-milestone', s.sfxMilestoneEnabled);
   setToggleSwitch('sw-moyu-auto-idle', s.autoIdleEnabled);
+  setToggleSwitch('sw-moyu-wellness', s.wellnessEnabled !== false);
 
   const activePiggyStyle = normalizePiggyBankStyle(s.piggyBankStyle);
+  const activePiggyScreen = normalizePiggyScreenMode(s.piggyScreenMode);
   const activeCoffeeStyle = normalizeCoffeeCupStyle(s.coffeeCupStyle);
   const activeMaskStyle = normalizeSleepMaskStyle(s.sleepMaskStyle);
+  const activeAnchorId = normalizePriceAnchorId(s.priceAnchorId);
   moyuPiggyStyleRowEl?.classList.toggle('is-disabled', !s.hudVisible);
+  moyuPiggyScreenRowEl?.classList.toggle('is-disabled', !s.hudVisible);
   moyuCoffeeStyleRowEl?.classList.toggle('is-disabled', !s.propCoffeeCup);
   moyuMaskStyleRowEl?.classList.toggle('is-disabled', !s.propSleepMask);
+  moyuCustomAnchorRowEl?.classList.toggle('hidden', activeAnchorId !== 'custom');
+  moyuWellnessConfigRowEl?.classList.toggle('is-disabled', s.wellnessEnabled === false);
+
   document.querySelectorAll<HTMLButtonElement>('[data-piggystyle]').forEach((btn) => {
     const active = btn.dataset.piggystyle === activePiggyStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-piggyscreen]').forEach((btn) => {
+    const active = btn.dataset.piggyscreen === activePiggyScreen;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -968,6 +1064,11 @@ function renderMoyuUI(): void {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-maskstyle]').forEach((btn) => {
     const active = btn.dataset.maskstyle === activeMaskStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-priceanchor]').forEach((btn) => {
+    const active = btn.dataset.priceanchor === activeAnchorId;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -1009,6 +1110,7 @@ function collectMoyuScheduleDraft(): Partial<MoyuSettings> {
   const hours = Math.max(0.5, Math.min(24, Number(moyuDailyHoursEl?.value || '8') || 8));
   const autoIdleMins = Math.max(1, Math.min(60, Math.round(Number(moyuAutoIdleMinsEl?.value || '5') || 5)));
   const milestoneYuan = Math.max(1, Math.min(1000, Math.round(Number(moyuMilestoneYuanEl?.value || '10') || 10)));
+  const paydayDay = Math.max(1, Math.min(31, Math.round(Number(moyuPaydayDayEl?.value || '15') || 15)));
 
   return {
     annualSalaryCents: Math.round(annualYuan * 100),
@@ -1020,6 +1122,7 @@ function collectMoyuScheduleDraft(): Partial<MoyuSettings> {
     lunchEnabled: moyuDraftLunchEnabled,
     lunchStartMinute: hhmmToMinutes(moyuLunchStartEl?.value || '', base?.lunchStartMinute ?? 720),
     lunchEndMinute: hhmmToMinutes(moyuLunchEndEl?.value || '', base?.lunchEndMinute ?? 780),
+    paydayDay,
     autoIdleMinutes: autoIdleMins,
     milestoneYuan,
   };
@@ -1518,6 +1621,9 @@ function syncUI(): void {
   if (lockKbdEl) {
     lockKbdEl.textContent = isMacPlatform() ? 'Option' : 'Alt';
   }
+  if (hoverFadeKbdEl) {
+    hoverFadeKbdEl.textContent = isMacPlatform() ? 'Option' : 'Alt';
+  }
   const macModPrefix = isMacPlatform() ? '⌥⇧' : 'Alt+Shift+';
   if (emotionHotkeysKbdEl) {
     emotionHotkeysKbdEl.textContent = `${macModPrefix}1~6`;
@@ -1532,6 +1638,18 @@ function syncUI(): void {
   setToggleSwitch('sw-privacy', settings.privacyPasswordGuard !== false);
   setToggleSwitch('sw-bubbles', settings.showKeyBubbles);
   setToggleSwitch('sw-lock', settings.clickThroughLocked);
+  const hoverFadeOn = Boolean(settings.hoverFadeEnabled);
+  setToggleSwitch('sw-hover-fade', hoverFadeOn);
+  if (hoverFadeOpacityRowEl) {
+    hoverFadeOpacityRowEl.classList.toggle('hidden', !hoverFadeOn);
+  }
+  const activeHoverFadeOp = normalizeHoverFadeOpacity(settings.hoverFadeOpacity);
+  document.querySelectorAll<HTMLButtonElement>('[data-hoverfadeopacity]').forEach((btn) => {
+    const val = Number(btn.dataset.hoverfadeopacity);
+    const active = Number.isFinite(val) && Math.abs(val - activeHoverFadeOp) < 0.04;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
   setToggleSwitch('sw-sound', settings.soundEnabled);
   setToggleSwitch('sw-idle-purr', Boolean(settings.idlePurrEnabled));
   setToggleSwitch('sw-typing-sound', Boolean(settings.typingSoundEnabled));
@@ -2059,11 +2177,17 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishplay], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishplay], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma], [data-hoverfadeopacity]',
     );
     if (!target) return;
 
     void initReadyPromise.then(() => {
+      const hoverFadeOpacityAttr = target.dataset.hoverfadeopacity;
+      if (hoverFadeOpacityAttr) {
+        const nextOpacity = normalizeHoverFadeOpacity(Number(hoverFadeOpacityAttr));
+        void applySettingsPatch({ hoverFadeEnabled: true, hoverFadeOpacity: nextOpacity });
+        return;
+      }
       const fishRuleAttr = target.dataset.fishrule;
       if (fishRuleAttr === 'casual' || fishRuleAttr === 'focus') {
         fishingState.ruleMode = fishRuleAttr;
@@ -2251,6 +2375,9 @@ async function bootstrap(): Promise<void> {
         case 'toggle-lock':
           void applySettingsPatch({ clickThroughLocked: !settings.clickThroughLocked });
           closeMenu();
+          break;
+        case 'toggle-hover-fade':
+          void applySettingsPatch({ hoverFadeEnabled: !settings.hoverFadeEnabled });
           break;
         case 'toggle-sound':
           void applySettingsPatch({ soundEnabled: !settings.soundEnabled });
@@ -2740,7 +2867,7 @@ async function bootstrap(): Promise<void> {
     if (qFed !== null && Number.isFinite(Number(qFed))) {
       settings.treatFedCount = Math.max(0, Math.floor(Number(qFed)));
     }
-    // Populate all 7 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
+    // Populate all 8 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
     catList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
@@ -2748,6 +2875,7 @@ async function bootstrap(): Promise<void> {
       { ...DEFAULT_BUILTIN_CATS[0], id: 'tuxedo', name: '奶牛猫', emoji: '🐄', furColor: '#1a1b1f', accentColor: '#d0d7de', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', emoji: '☕', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'british-blue', name: '英短蓝猫', emoji: '🐾', furColor: '#768292', accentColor: '#f0b34c', builtin: true },
+      { ...DEFAULT_BUILTIN_CATS[0], id: 'capybara', name: '卡皮巴拉', emoji: '🍊', furColor: '#a67b51', accentColor: '#f59428', builtin: true },
     ];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
@@ -2943,9 +3071,33 @@ async function bootstrap(): Promise<void> {
 
   btnMoyuMenuReportEl?.addEventListener('click', (e) => {
     e.stopPropagation();
-    void invoke('open_moyu_report_from_menu').catch(() => {});
+    void invoke('open_moyu_report_from_menu', { period: 'day' }).catch(() => {});
     closeMenu();
   });
+
+  btnMoyuMenuWeekReportEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke('open_moyu_report_from_menu', { period: 'week' }).catch(() => {});
+    closeMenu();
+  });
+
+  btnMoyuMenuMonthReportEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke('open_moyu_report_from_menu', { period: 'month' }).catch(() => {});
+    closeMenu();
+  });
+
+  btnMoyuMenuWellnessBreakEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void invoke('trigger_wellness_break_from_menu', { action: 'start_break' }).catch(() => {});
+    closeMenu();
+  });
+
+  window.setInterval(() => {
+    if (activeTab === 'moyu' && moyuSnap) {
+      renderMoyuCountdownAndAnchor();
+    }
+  }, 1000);
 
   const bindMoyuDirtyInput = (el: HTMLInputElement | null) => {
     if (!el) return;
@@ -2966,6 +3118,7 @@ async function bootstrap(): Promise<void> {
     moyuWorkEndEl,
     moyuLunchStartEl,
     moyuLunchEndEl,
+    moyuPaydayDayEl,
     moyuAutoIdleMinsEl,
     moyuMilestoneYuanEl,
   ].forEach(bindMoyuDirtyInput);
@@ -3006,6 +3159,7 @@ async function bootstrap(): Promise<void> {
       void patchMoyuSettings({ [key]: !cur } as Partial<MoyuSettings>, false);
     });
   };
+  bindMoyuInstantToggle(swMoyuOffworkCelebrateEl, 'offWorkCelebrationEnabled');
   bindMoyuInstantToggle(swMoyuHudEl, 'hudVisible');
   bindMoyuInstantToggle(swMoyuMaskEl, 'propSleepMask');
   bindMoyuInstantToggle(swMoyuCoffeeEl, 'propCoffeeCup');
@@ -3014,12 +3168,21 @@ async function bootstrap(): Promise<void> {
   bindMoyuInstantToggle(swMoyuSfxEl, 'sfxEnabled');
   bindMoyuInstantToggle(swMoyuSfxMilestoneEl, 'sfxMilestoneEnabled');
   bindMoyuInstantToggle(swMoyuAutoIdleEl, 'autoIdleEnabled');
+  bindMoyuInstantToggle(swMoyuWellnessEl, 'wellnessEnabled');
 
   document.querySelectorAll<HTMLButtonElement>('[data-piggystyle]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const style = normalizePiggyBankStyle(btn.dataset.piggystyle);
       void patchMoyuSettings({ piggyBankStyle: style, hudVisible: true }, false);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-piggyscreen]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const screenMode = normalizePiggyScreenMode(btn.dataset.piggyscreen);
+      void patchMoyuSettings({ piggyScreenMode: screenMode, hudVisible: true }, false);
     });
   });
 
@@ -3038,6 +3201,36 @@ async function bootstrap(): Promise<void> {
       void patchMoyuSettings({ sleepMaskStyle: style, propSleepMask: true }, false);
     });
   });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-priceanchor]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const anchorId = normalizePriceAnchorId(btn.dataset.priceanchor);
+      void patchMoyuSettings({ priceAnchorId: anchorId }, false);
+    });
+  });
+
+  const commitCustomAnchor = () => {
+    const cleanName = (moyuCustomAnchorNameEl?.value || '').trim().slice(0, 16) || '心愿单';
+    const price = Math.max(1, Math.min(100_000, Math.round(Number(moyuCustomAnchorPriceEl?.value || '35') || 35)));
+    void patchMoyuSettings(
+      { priceAnchorId: 'custom', customAnchorName: cleanName, customAnchorPriceYuan: price },
+      false,
+    );
+  };
+  moyuCustomAnchorNameEl?.addEventListener('change', commitCustomAnchor);
+  moyuCustomAnchorPriceEl?.addEventListener('change', commitCustomAnchor);
+
+  const commitWellnessDurations = () => {
+    const interval = Math.max(15, Math.min(120, Math.round(Number(moyuWellnessIntervalEl?.value || '45') || 45)));
+    const brk = Math.max(1, Math.min(15, Math.round(Number(moyuWellnessBreakEl?.value || '5') || 5)));
+    void patchMoyuSettings(
+      { wellnessIntervalMinutes: interval, wellnessBreakMinutes: brk },
+      false,
+    );
+  };
+  moyuWellnessIntervalEl?.addEventListener('change', commitWellnessDurations);
+  moyuWellnessBreakEl?.addEventListener('change', commitWellnessDurations);
 
   btnMoyuToggleHotkeyEl?.addEventListener('click', (e) => {
     e.stopPropagation();

@@ -294,6 +294,22 @@ pub fn normalize_opacity(raw: f64) -> f64 {
     normalized.clamp(0.20, 1.0)
 }
 
+pub fn default_hover_fade_opacity() -> f64 {
+    0.22
+}
+
+pub fn normalize_hover_fade_opacity(raw: f64) -> f64 {
+    if !raw.is_finite() {
+        return default_hover_fade_opacity();
+    }
+    let normalized = if raw >= 10.0 && raw <= 100.0 {
+        raw / 100.0
+    } else {
+        raw
+    };
+    normalized.clamp(0.10, 0.65)
+}
+
 pub fn default_sound_volume() -> f64 {
     1.0
 }
@@ -353,6 +369,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "tuxedo" => "奥利奥",
             "siamese" => "煤球",
             "british-blue" => "蓝胖",
+            "capybara" => "卡皮",
             _ => "",
         }
     } else {
@@ -364,6 +381,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "tuxedo" => "Oreo",
             "siamese" => "Mocha",
             "british-blue" => "Smoky",
+            "capybara" => "Capy",
             _ => "",
         }
     }
@@ -612,6 +630,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub yield_on_fullscreen: bool,
     pub click_through_locked: bool,
+    #[serde(default)]
+    pub hover_fade_enabled: bool,
+    #[serde(default = "default_hover_fade_opacity")]
+    pub hover_fade_opacity: f64,
     pub show_key_bubbles: bool,
     pub sound_enabled: bool,
     #[serde(default)]
@@ -712,6 +734,8 @@ impl Default for AppSettings {
             always_on_top: true,
             yield_on_fullscreen: false,
             click_through_locked: false,
+            hover_fade_enabled: false,
+            hover_fade_opacity: default_hover_fade_opacity(),
             show_key_bubbles: true,
             sound_enabled: true,
             idle_purr_enabled: false,
@@ -802,6 +826,7 @@ pub fn load_settings() -> AppSettings {
             }
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
             parsed.opacity = normalize_opacity(parsed.opacity);
+            parsed.hover_fade_opacity = normalize_hover_fade_opacity(parsed.hover_fade_opacity);
             parsed.sound_volume = normalize_sound_volume(parsed.sound_volume);
             parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);

@@ -61,6 +61,7 @@ export interface FurPalette3D {
   calico: number;
   tuxedo: number;
   points: number;
+  capybara?: number;
   innerAmt: number;
   shade: number;
   paw: string;
@@ -405,6 +406,50 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         accentRight,
         accentSide,
       };
+    case 'capybara':
+      return {
+        id: 'capybara',
+        fur: '#e2b77d',
+        light: '#f0cfa0',
+        dark: '#795240',
+        patchA: '#e2b77d',
+        patchB: '#e2b77d',
+        point: '#634131',
+        earOuter: '#7f5743',
+        earTip: '#634131',
+        tailBase: null,
+        armColor: '#e2b77d',
+        blush: '#eb8d7a',
+        velvetSheen: 1.24,
+        inner: '#5c362c',
+        stripes: 0,
+        muzzle: 0,
+        bib: 0,
+        calico: 0,
+        tuxedo: 0,
+        points: 0,
+        capybara: 1,
+        innerAmt: 0.78,
+        shade: is3D ? 1.0 : 0,
+        paw: '#705143',
+        pawTuckLine: 'rgba(66, 44, 34, 0.24)',
+        toe: '#4b342a',
+        whisker: '#8c6244',
+        whiskerOpacity: 0,
+        nose: '#23140e',
+        mouth: '#2a1811',
+        eyeTop: '#1c100a',
+        eyeBottom: '#2d1a11',
+        pupil: '#0c0603',
+        lid: '#26160e',
+        squintLine: '#26160e',
+        eyeCatchlight: true,
+        isDarkFur: false,
+        lightContour: '#684433',
+        accent,
+        accentRight,
+        accentSide,
+      };
   }
   {
       const pat = skin.pattern || 'solid';
@@ -507,6 +552,7 @@ export class FurShaderSystem {
       uCalico: { value: 0 },
       uTuxedo: { value: 0 },
       uPoints: { value: 0 },
+      uCapybara: { value: 0 },
       uInnerAmt: { value: 0.5 },
       uShade: { value: 1.0 },
       uIsDarkFur: { value: 1.0 },
@@ -659,7 +705,7 @@ export class FurShaderSystem {
 
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uEarTuft, uArmColor, uTailBase, uTailTip;
-      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uFlockAmt, uVelvetSheen, uEarOuterAmt, uEarTipAmt, uEarTuftAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uCapybara, uInnerAmt, uShade, uIsDarkFur, uFlockAmt, uVelvetSheen, uEarOuterAmt, uEarTipAmt, uEarTuftAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
       uniform vec3 uSssColor;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
@@ -791,6 +837,28 @@ export class FurShaderSystem {
               blob3(pw, vec3(0.44, 1.76, 0.06), 0.41),
               blob3(pw, vec3(0.56, 0.72, 0.06), 0.63) * (1.0 - bib * 0.85)
             );
+          }
+
+          if (uCapybara > 0.5) {
+            // Iconic BIG vertical-oval dark cocoa-brown Capybara snout muzzle in exact body-rest coordinates (frames nostrils + philtrum + mouth!)
+            vec2 sn = vec2(p.x / 0.218, (p.y - 1.545) / 0.195);
+            float snTopTap = mix(1.06, 0.92, smoothstep(-0.6, 0.8, sn.y));
+            float snR = pow(pow(abs(sn.x * snTopTap), 2.55) + pow(abs(sn.y), 2.55), 1.0 / 2.55);
+            float snoutFront = smoothstep(0.18, 0.42, p.z);
+            float snoutPatch = (1.0 - smoothstep(0.82, 1.08, snR + furEdge * 0.22)) * snoutFront * headZone;
+            // Rich warm cocoa-brown snout oval with subtle lighter bridge & deeper lower rim (matching reference!)
+            float snoutShade = mix(0.84, 1.0, smoothstep(0.55, -0.70, sn.y));
+            dark = max(dark, snoutPatch * snoutShade);
+
+            // Subtle warm toasted-honey contour shading under chin & outer lower hips (uniform golden-wheat body!)
+            float underChinWarm = smoothstep(1.36, 1.12, p.y) * smoothstep(0.86, 1.16, p.y) * smoothstep(0.10, 0.55, p.z) * 0.16;
+            float sideWarm = smoothstep(0.32, 0.85, abs(p.x)) * smoothstep(0.85, 0.22, p.y) * 0.15;
+            dark = max(dark, max(underChinWarm, sideWarm));
+
+            // Gentle creamy-gold studio sheen across forehead crown & round belly
+            float crownGlow = smoothstep(1.52, 1.86, p.y) * (1.0 - snoutPatch) * 0.22;
+            float chestGlow = (1.0 - smoothstep(0.16, 0.68, length(vec2(p.x / 0.62, (p.y - 0.66) / 0.48)))) * smoothstep(0.16, 0.60, p.z) * 0.18;
+            light = max(light, max(crownGlow, chestGlow));
           }
         #endif
 
@@ -1119,6 +1187,7 @@ export class FurShaderSystem {
     this.uniforms.uCalico.value = p.calico;
     this.uniforms.uTuxedo.value = p.tuxedo;
     this.uniforms.uPoints.value = p.points;
+    this.uniforms.uCapybara.value = p.capybara ?? 0;
     this.uniforms.uInnerAmt.value = p.innerAmt;
     this.uniforms.uShade.value = p.shade;
     this.uniforms.uIsDarkFur.value = p.isDarkFur ? 1.0 : 0.0;

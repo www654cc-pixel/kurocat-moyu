@@ -46,6 +46,11 @@ html.win7-ulw-mode .moyu-prop-tooltip {
   width: 100%;
   height: 100%;
   background: transparent;
+  transition: opacity 0.22s ease;
+}
+
+.pet-stage[data-hover-faded='true'] #pet-canvas-3d {
+  pointer-events: none;
 }
 
 #pet-canvas.hidden,
@@ -1631,3 +1636,360 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 .webgl-unavailable.hidden {
   display: none !important;
 }
+
+/* ---------------------------------------------------------------------------
+   Moyu Receipt Period Tabs, Price Anchor Strip & Mini Chart (#2)
+   --------------------------------------------------------------------------- */
+.moyu-receipt-period-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 2px;
+  margin: 4px 0 6px;
+  border-radius: 7px;
+  background: #ece5d2;
+}
+
+.moyu-receipt-period-tab {
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 6px;
+  background: transparent;
+  color: #5b5e68;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.moyu-receipt-period-tab:hover {
+  color: #181a22;
+}
+
+.moyu-receipt-period-tab.active {
+  background: #1d2029;
+  color: #f8dfa1;
+}
+
+.moyu-receipt-range {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #585b66;
+}
+
+.moyu-receipt-range.hidden,
+.moyu-receipt-date-select.hidden {
+  display: none;
+}
+
+.moyu-receipt-anchor-box {
+  margin-top: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f4ebd4;
+  border: 1px solid #dfcc9e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.moyu-receipt-anchor-text {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8d5707;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moyu-receipt-anchor-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.moyu-anchor-mini {
+  appearance: none;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 5px;
+  width: 21px;
+  height: 21px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+
+.moyu-anchor-mini:hover {
+  background: #ffffff;
+}
+
+.moyu-anchor-mini.active {
+  background: #1d2029;
+  border-color: #c89328;
+  transform: scale(1.05);
+}
+
+.moyu-receipt-chart {
+  margin-top: 8px;
+  padding: 6px 4px 2px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+  align-items: end;
+}
+
+.moyu-receipt-chart.hidden {
+  display: none;
+}
+
+.moyu-chart-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.moyu-chart-bar-track {
+  width: 100%;
+  max-width: 26px;
+  height: 30px;
+  border-radius: 4px;
+  background: #ece6d5;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.moyu-chart-seg-work {
+  display: block;
+  width: 100%;
+  background: #88bf37;
+}
+
+.moyu-chart-seg-fish {
+  display: block;
+  width: 100%;
+  background: #df9c1e;
+}
+
+.moyu-chart-label {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #777a84;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Wellness Reminder Bubble, Break Countdown Pill & Off-Work Banner (#3 & #4)
+   --------------------------------------------------------------------------- */
+.moyu-wellness-bubble {
+  position: fixed;
+  top: calc(var(--bubble-headroom, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9650;
+  width: min(268px, calc(100vw - 18px));
+  padding: 9px 11px 10px;
+  border-radius: 13px;
+  background: rgba(19, 22, 30, 0.94);
+  border: 1px solid rgba(245, 196, 81, 0.52);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #f6f4ee;
+  animation: toastPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.moyu-wellness-bubble.hidden,
+.moyu-break-pill.hidden,
+.moyu-offwork-banner.hidden {
+  display: none !important;
+}
+
+.moyu-wellness-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.moyu-wellness-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8dfa1;
+}
+
+.moyu-wellness-close,
+.moyu-offwork-close {
+  appearance: none;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.78);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.moyu-wellness-close:hover,
+.moyu-offwork-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.moyu-wellness-body {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #d6dbe6;
+  margin: 0 0 8px;
+}
+
+.moyu-wellness-actions {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 6px;
+}
+
+.moyu-wellness-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.12s ease, transform 0.1s ease;
+}
+
+.moyu-wellness-btn.primary {
+  background: #f5c451;
+  color: #16181f;
+}
+
+.moyu-wellness-btn.secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6ebf5;
+}
+
+.moyu-wellness-btn:hover {
+  filter: brightness(1.08);
+}
+
+.moyu-break-pill {
+  position: fixed;
+  top: calc(var(--bubble-headroom, 0px) + 10px);
+  right: 14px;
+  left: auto;
+  transform: none;
+  z-index: 9600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100vw - 16px);
+  padding: 5px 8px 5px 10px;
+  border-radius: 999px;
+  background: rgba(20, 23, 31, 0.92);
+  border: 1px solid rgba(245, 196, 81, 0.56);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fbe6b0;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .moyu-break-pill {
+    top: auto;
+    bottom: 10px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+}
+
+.moyu-break-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5c451;
+  box-shadow: 0 0 8px rgba(245, 196, 81, 0.8);
+  flex-shrink: 0;
+}
+
+.moyu-break-end-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #eef2fa;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.moyu-break-end-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.moyu-offwork-banner {
+  position: fixed;
+  top: calc(var(--bubble-headroom, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9660;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 8px 6px 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(35, 28, 16, 0.96), rgba(18, 20, 28, 0.95));
+  border: 1.5px solid rgba(245, 196, 81, 0.8);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  color: #fef0c2;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: toastPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.moyu-offwork-btn.primary {
+  appearance: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 3.5px 8px;
+  background: #f5c451;
+  color: #171920;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.moyu-offwork-btn.primary:hover {
+  filter: brightness(1.08);
+}
+

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { getActiveLocale, t } from './i18n';
 import {
   formatDurationHm,
   formatYuanFromCents,
@@ -7,6 +7,18 @@ import {
   rankQuoteKey,
   type MoyuDailyReport,
 } from './moyuTypes';
+import {
+  aggregateMoyuPeriodReport,
+  computePriceAnchorEquivalence,
+  type MoyuPeriodReport,
+  type MoyuPriceAnchorId,
+} from './moyuSummary';
+
+export interface MoyuReceiptRenderOptions {
+  anchorId?: MoyuPriceAnchorId;
+  customAnchorName?: string;
+  customAnchorPriceYuan?: number;
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -90,9 +102,21 @@ function traceReceiptPaperPath(
   ctx.closePath();
 }
 
-export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Promise<string> {
+function isPeriodReport(input: MoyuDailyReport | MoyuPeriodReport): input is MoyuPeriodReport {
+  return 'period' in input && 'dailyPoints' in input;
+}
+
+export async function renderMoyuReceiptPngDataUrl(
+  input: MoyuDailyReport | MoyuPeriodReport,
+  options: MoyuReceiptRenderOptions = {},
+): Promise<string> {
+  const summary: MoyuPeriodReport = isPeriodReport(input)
+    ? input
+    : aggregateMoyuPeriodReport([input], 'day', input.date);
+  const isMultiDay = summary.period !== 'day';
+
   const logicalW = 360;
-  const logicalH = 540;
+  const logicalH = isMultiDay ? 635 : 580;
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * 2;
   canvas.height = logicalH * 2;
@@ -103,7 +127,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   }
   ctx.scale(2, 2);
 
-  const badgeImg = await loadImage(rankBadgeUrl(report.rankId));
+  const badgeImg = await loadImage(rankBadgeUrl(summary.rankId));
 
   // Obsidian backdrop matching MoyuBox desktop styling
   const bg = ctx.createLinearGradient(0, 0, logicalW, logicalH);
@@ -112,7 +136,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, logicalW, logicalH);
 
-  // Subtle top ambient gold/lime corner glow
+  // Subtle top ambient gold corner glow
   const glow = ctx.createRadialGradient(logicalW * 0.5, 45, 10, logicalW * 0.5, 45, 220);
   glow.addColorStop(0, 'rgba(245, 196, 81, 0.16)');
   glow.addColorStop(1, 'rgba(245, 196, 81, 0)');
@@ -144,16 +168,20 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   ctx.textBaseline = 'middle';
   ctx.fillText('MOYUBOX · MOYU LEDGER', centerX, cardY + 26);
 
+  const titleKey =
+    summary.period === 'week'
+      ? 'moyu.report_title_week'
+      : summary.period === 'month'
+        ? 'moyu.report_title_month'
+        : 'moyu.report_title';
   ctx.fillStyle = '#181a22';
   ctx.font = '800 16px "Segoe UI", "PingFang SC", system-ui, sans-serif';
-  ctx.fillText(t('moyu.report_title'), centerX, cardY + 48);
+  ctx.fillText(t(titleKey), centerX, cardY + 48);
 
-  const receiptCode = `#MC-${report.date.replace(/-/g, '')}`;
   ctx.fillStyle = '#6c707a';
   ctx.font = '600 10.5px "SF Mono", "Consolas", monospace';
-  ctx.fillText(`${receiptCode} · ${report.date}`, centerX, cardY + 67);
+  ctx.fillText(`${summary.code} · ${summary.rangeLabel}`, centerX, cardY + 67);
 
-  // Dashed divider
   const drawDashed = (y: number) => {
     ctx.save();
     ctx.strokeStyle = '#d8d2c1';
@@ -169,23 +197,29 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   drawDashed(cardY + 83);
 
   // Hero earned total callout
+  const heroLabelKey =
+    summary.period === 'week'
+      ? 'moyu.report_earned_week'
+      : summary.period === 'month'
+        ? 'moyu.report_earned_month'
+        : 'moyu.report_earned_total';
   ctx.fillStyle = '#686c76';
   ctx.font = '600 10.5px "Segoe UI", "PingFang SC", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(t('moyu.report_earned_total'), centerX, cardY + 101);
+  ctx.fillText(t(heroLabelKey), centerX, cardY + 100);
 
   ctx.fillStyle = '#181a22';
   ctx.font = '800 28px "SF Mono", "Consolas", system-ui, sans-serif';
-  ctx.fillText(`¥${formatYuanFromCents(report.earnedTotalCents)}`, centerX, cardY + 127);
+  ctx.fillText(`¥${formatYuanFromCents(summary.earnedTotalCents)}`, centerX, cardY + 126);
 
   // Dual segment progress bar
   const barX = innerX;
-  const barY = cardY + 149;
+  const barY = cardY + 148;
   const barW = innerW;
   const barH = 9;
-  const stdSecs = Math.max(1, report.dailyStandardSeconds);
-  const workFrac = Math.min(1, report.workSeconds / stdSecs);
-  const fishFrac = Math.min(1 - workFrac, report.fishSeconds / stdSecs);
+  const stdSecs = Math.max(1, summary.standardTotalSeconds);
+  const workFrac = Math.min(1, summary.workSeconds / stdSecs);
+  const fishFrac = Math.min(1 - workFrac, summary.fishSeconds / stdSecs);
 
   ctx.fillStyle = '#ece6d5';
   ctx.beginPath();
@@ -213,18 +247,40 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
     ctx.fill();
   }
 
-  drawDashed(cardY + 170);
+  // Price anchor fun equivalence callout strip
+  const anchorRes = computePriceAnchorEquivalence({
+    cents: summary.fishEarnedCents,
+    anchorId: options.anchorId ?? 'americano',
+    customName: options.customAnchorName,
+    customPriceYuan: options.customAnchorPriceYuan,
+    locale: getActiveLocale(),
+  });
+  const anchorY = cardY + 166;
+  ctx.fillStyle = '#f4ebd4';
+  ctx.strokeStyle = '#dfcc9e';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(innerX, anchorY, innerW, 24, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#8d5707';
+  ctx.font = '700 11px "Segoe UI", "PingFang SC", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(anchorRes.summaryText, centerX, anchorY + 12.5);
+
+  drawDashed(anchorY + 34);
 
   // Itemized breakdown rows
-  let rowY = cardY + 190;
-  const stepY = 23;
+  let rowY = anchorY + 52;
+  const stepY = 22;
   drawReceiptLine(
     ctx,
     innerX,
     rowY,
     innerW,
     t('moyu.report_work_part'),
-    `¥${formatYuanFromCents(report.workEarnedCents)} (${formatDurationHm(report.workSeconds)})`,
+    `¥${formatYuanFromCents(summary.workEarnedCents)} (${formatDurationHm(summary.workSeconds)})`,
     '#3e7a19',
   );
   rowY += stepY;
@@ -234,7 +290,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
     rowY,
     innerW,
     t('moyu.report_fish_part'),
-    `¥${formatYuanFromCents(report.fishEarnedCents)} (${formatDurationHm(report.fishSeconds)})`,
+    `¥${formatYuanFromCents(summary.fishEarnedCents)} (${formatDurationHm(summary.fishSeconds)})`,
     '#b56e08',
     true,
   );
@@ -244,8 +300,8 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
     innerX,
     rowY,
     innerW,
-    t('moyu.report_daily_salary'),
-    `¥${formatYuanFromCents(report.dailySalaryCents)}`,
+    isMultiDay ? t('moyu.report_period_target') : t('moyu.report_daily_salary'),
+    `¥${formatYuanFromCents(summary.targetTotalCents)}`,
   );
   rowY += stepY;
   drawReceiptLine(
@@ -254,11 +310,71 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
     rowY,
     innerW,
     t('moyu.report_fish_ratio'),
-    `${report.fishRatioPct.toFixed(1)}%`,
+    `${summary.fishRatioPct.toFixed(1)}%`,
     '#9a5e06',
     true,
   );
-  if (report.unloggedSeconds > 0) {
+
+  if (isMultiDay) {
+    rowY += stepY;
+    drawReceiptLine(
+      ctx,
+      innerX,
+      rowY,
+      innerW,
+      t('moyu.report_active_streak'),
+      t('moyu.report_active_streak_val', {
+        days: summary.activeDays,
+        streak: summary.streakDays,
+      }),
+      '#1d2432',
+    );
+    if (summary.bestFishDay) {
+      rowY += stepY;
+      drawReceiptLine(
+        ctx,
+        innerX,
+        rowY,
+        innerW,
+        t('moyu.report_best_fish_day'),
+        `${summary.bestFishDay.date.slice(5)} · ¥${formatYuanFromCents(summary.bestFishDay.fishEarnedCents)}`,
+        '#b56e08',
+        true,
+      );
+    }
+
+    // Mini period daily bars (up to last 7 days in range)
+    const pts = summary.dailyPoints.slice(-7);
+    if (pts.length > 0) {
+      const chartTop = rowY + 18;
+      const chartH = 26;
+      const maxCents = Math.max(1, ...pts.map((p) => p.earnedTotalCents));
+      const gap = 5;
+      const barColW = Math.max(10, Math.floor((innerW - gap * (pts.length - 1)) / pts.length));
+      const startX = innerX + Math.floor((innerW - (barColW * pts.length + gap * (pts.length - 1))) * 0.5);
+      pts.forEach((pt, idx) => {
+        const bx = startX + idx * (barColW + gap);
+        const totalH = Math.max(3, Math.round((pt.earnedTotalCents / maxCents) * chartH));
+        const fishH = Math.round((pt.fishEarnedCents / Math.max(1, pt.earnedTotalCents)) * totalH);
+        const workH = Math.max(0, totalH - fishH);
+        ctx.fillStyle = '#ece6d5';
+        ctx.fillRect(bx, chartTop, barColW, chartH);
+        if (workH > 0) {
+          ctx.fillStyle = '#88bf37';
+          ctx.fillRect(bx, chartTop + chartH - totalH, barColW, workH);
+        }
+        if (fishH > 0) {
+          ctx.fillStyle = '#df9c1e';
+          ctx.fillRect(bx, chartTop + chartH - fishH, barColW, fishH);
+        }
+        ctx.fillStyle = '#7b7e88';
+        ctx.font = '600 8px "SF Mono", "Consolas", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pt.shortLabel, bx + barColW * 0.5, chartTop + chartH + 9);
+      });
+      rowY = chartTop + chartH + 14;
+    }
+  } else if (summary.unloggedSeconds > 0) {
     rowY += stepY;
     drawReceiptLine(
       ctx,
@@ -266,17 +382,17 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
       rowY,
       innerW,
       t('moyu.report_unlogged'),
-      formatDurationHm(report.unloggedSeconds),
+      formatDurationHm(summary.unloggedSeconds),
       '#686c76',
     );
   }
 
-  const div2Y = Math.max(cardY + 292, rowY + 17);
+  const div2Y = Math.max(cardY + 324, rowY + 16);
   drawDashed(div2Y);
 
   // Rank badge PNG + Stamp pill
-  const badgeCenterY = div2Y + 56;
-  const badgeSize = 84;
+  const badgeCenterY = div2Y + 52;
+  const badgeSize = 78;
   if (badgeImg) {
     ctx.save();
     ctx.beginPath();
@@ -292,11 +408,10 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
     ctx.restore();
   }
 
-  // Tilted ink stamp label
   ctx.save();
-  ctx.translate(centerX + 54, badgeCenterY + 24);
+  ctx.translate(centerX + 52, badgeCenterY + 22);
   ctx.rotate(-0.14);
-  const rankText = t(rankLabelKey(report.rankId));
+  const rankText = t(rankLabelKey(summary.rankId));
   ctx.font = '800 10.5px "Segoe UI", "PingFang SC", system-ui, sans-serif';
   const tw = Math.min(118, Math.max(66, ctx.measureText(rankText).width + 18));
   ctx.fillStyle = 'rgba(201, 59, 43, 0.10)';
@@ -313,18 +428,18 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   ctx.restore();
 
   // Rank quote
-  const quoteY = badgeCenterY + 58;
+  const quoteY = badgeCenterY + 54;
   ctx.fillStyle = '#474a54';
   ctx.font = '500 10.5px "Segoe UI", "PingFang SC", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const quoteLines = wrapReceiptText(ctx, t(rankQuoteKey(report.rankId)), innerW - 8);
+  const quoteLines = wrapReceiptText(ctx, t(rankQuoteKey(summary.rankId)), innerW - 8);
   quoteLines.forEach((line, idx) => {
     ctx.fillText(line, centerX, quoteY + idx * 14);
   });
 
   // Decorative faux barcode + local footer near bottom
-  const bcY = cardY + cardH - 54;
+  const bcY = cardY + cardH - 52;
   drawDashed(bcY - 12);
   let bx = innerX + 8;
   const barWidths = [2, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 2, 1, 3, 2, 1, 2, 1, 3, 2, 1, 2, 2, 1, 3, 1];
@@ -340,7 +455,7 @@ export async function renderMoyuReceiptPngDataUrl(report: MoyuDailyReport): Prom
   ctx.fillStyle = '#7d7f88';
   ctx.font = '600 8.5px "SF Mono", "Consolas", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(t('moyu.report_subtitle'), centerX, cardY + cardH - 18);
+  ctx.fillText(t('moyu.report_subtitle'), centerX, cardY + cardH - 17);
 
   return canvas.toDataURL('image/png');
 }
