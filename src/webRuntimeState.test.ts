@@ -207,19 +207,20 @@ test('official website data exposes 9 pets, self-hosted downloads without GitHub
   const pkgs = buildDefaultDownloadPackages();
   assert.equal(pkgs.length, 3);
   assert.ok(pkgs.every((p) => !p.url.includes('github.com')));
-  assert.equal(SITE_RELEASE_CONFIG.version, '1.2.5');
+  assert.equal(SITE_RELEASE_CONFIG.version, '1.2.6');
   assert.equal(SITE_RELEASE_CONFIG.releaseDate, '2026-12-09');
 
-  assert.equal(CHANGELOG_RELEASES.length, 7);
-  assert.equal(CHANGELOG_RELEASES[0].version, 'v1.2.5');
+  assert.equal(CHANGELOG_RELEASES.length, 8);
+  assert.equal(CHANGELOG_RELEASES[0].version, 'v1.2.6');
   assert.equal(CHANGELOG_RELEASES[0].date, '2026.12.09');
   assert.equal(CHANGELOG_RELEASES[0].items.length, 7);
-  assert.equal(CHANGELOG_RELEASES[1].version, 'v1.2.4');
-  assert.equal(CHANGELOG_RELEASES[2].version, 'v1.2.3');
-  assert.equal(CHANGELOG_RELEASES[3].version, 'v1.2.2');
-  assert.equal(CHANGELOG_RELEASES[4].version, 'v1.2.1');
-  assert.equal(CHANGELOG_RELEASES[5].version, 'v1.2.0');
-  assert.equal(CHANGELOG_RELEASES[6].version, 'v1.1.0');
+  assert.equal(CHANGELOG_RELEASES[1].version, 'v1.2.5');
+  assert.equal(CHANGELOG_RELEASES[2].version, 'v1.2.4');
+  assert.equal(CHANGELOG_RELEASES[3].version, 'v1.2.3');
+  assert.equal(CHANGELOG_RELEASES[4].version, 'v1.2.2');
+  assert.equal(CHANGELOG_RELEASES[5].version, 'v1.2.1');
+  assert.equal(CHANGELOG_RELEASES[6].version, 'v1.2.0');
+  assert.equal(CHANGELOG_RELEASES[7].version, 'v1.1.0');
 });
 
 test('normalizeMoyuSettings preserves valid prop styles and falls back to classic', () => {

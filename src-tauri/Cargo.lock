@@ -2049,7 +2049,7 @@ dependencies = [
 
 [[package]]
 name = "moyubox"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "block2",
  "cc",

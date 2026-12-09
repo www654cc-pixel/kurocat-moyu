@@ -194,6 +194,35 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.6': {
+    version: '1.2.6',
+    date: '2026.12.09',
+    headline: '今日清单与猫咪心声',
+    summary: '桌角多了一张今日清单，猫咪也开始自己嘀咕了。',
+    quickAction: { tab: 'moyu', label: '去摸鱼面板看看' },
+    highlights: [
+      {
+        category: 'new',
+        title: '今日清单便签座',
+        detail: '桌角立起一张今日清单，五种款式随手换，完成进度一眼看清，点击便签就能记待办。',
+      },
+      {
+        category: 'new',
+        title: '待办随手记',
+        detail: '添加、勾选、置顶、就地修改、删除与清空已完成都在一张便签里，全部完成时猫咪会替你庆祝。',
+      },
+      {
+        category: 'new',
+        title: '宠物碎碎念',
+        detail: '打盹、偷瞄、喝咖啡、打字、被摸头、被戳、发薪日与早晚时段等 13 种场景都会自言自语，每位伙伴还有专属台词。',
+      },
+      {
+        category: 'improve',
+        title: '便签音效与多语言',
+        detail: '勾选、添加配上细微的铅笔与铃铛声，七种额外语言的待办文案同步补齐。',
+      },
+    ],
+  },
   '1.2.5': {
     version: '1.2.5',
     date: '2026.12.09',
@@ -260,6 +289,35 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.6': {
+    version: '1.2.6',
+    date: '2026.12.09',
+    headline: "Today's List and a Chattier Companion",
+    summary: 'A memo stand lands on the desk, and your pet starts talking to itself.',
+    quickAction: { tab: 'moyu', label: 'Open Moyu Desk' },
+    highlights: [
+      {
+        category: 'new',
+        title: "Today's List Memo Stand",
+        detail: 'A memo stand now sits on the desk with five styles and a live progress bar; click it to open your list.',
+      },
+      {
+        category: 'new',
+        title: 'Handy Todo Editing',
+        detail: 'Add, check off, pin, edit inline, delete and clear finished items in one place, with a little celebration once all are done.',
+      },
+      {
+        category: 'new',
+        title: 'Pet Self-Talk',
+        detail: 'Around 220 lines per language across 13 scenarios, from napping and peeking to head pats, boops, payday and time of day, plus lines unique to each companion.',
+      },
+      {
+        category: 'improve',
+        title: 'Tidy Sounds & Locales',
+        detail: 'Soft pencil and chime feedback for todo actions, with todo copy filled in for all seven extra locales.',
+      },
+    ],
+  },
   '1.2.5': {
     version: '1.2.5',
     date: '2026.12.09',
@@ -356,7 +414,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.5';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.6';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 

@@ -61,6 +61,18 @@ function makeSleepEngine({ asleep = false, forced = false } = {}) {
     annoy: 0,
     lastPoke: 0,
     cursorNdc: { x: 0 },
+    // Class fields never initialize on an Object.create() prototype shell, so the
+    // monologue director used by wake() needs an explicit stub here.
+    monologueSuppressed: false,
+    lastEmittedMonologueKey: '',
+    monologueDirector: {
+      trigger: () => null,
+      getActivePayload: () => null,
+      setSuppressed: noop,
+      setBreed: noop,
+      setLocale: noop,
+      setPetName: noop,
+    },
   });
   return { engine, calls };
 }

@@ -32,7 +32,7 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.5',
+  version: '1.2.6',
   releaseDate: '2026-12-09',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
@@ -161,9 +161,23 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: 'v1.2.5',
+    version: 'v1.2.6',
     date: '2026.12.09',
     label: '最新版本',
+    items: [
+      '新增「今日清单」桌面便签座：桌角立起一张今日待办便签，实时显示完成进度，奶油画架 / 原木书桌 / 樱花便签 / 猫耳木架 / 赛博霓虹五种款式随摸鱼面板切换',
+      '点击便签座即可随手记录待办：添加、勾选完成、置顶、就地修改、删除与一键清空已完成都在这张便签里，全部完成时猫咪会替你庆祝',
+      '便签音效上线：勾选与添加都有细微的铅笔、铃铛反馈音，静音后同样安静',
+      '新增宠物碎碎念：打盹、偷瞄、喝咖啡、打字、被摸头、被戳、发薪日与早晚时段等 13 种场景都会自言自语，每位伙伴还有专属台词',
+      '碎碎念覆盖九种语言，每种约 220 句，并会记住最近说过的话，避免连续重复',
+      '补齐西语、葡语、德语、俄语、日语、韩语、繁体中文的待办文案，九种语言界面保持一致',
+      '优化便签座窗口交互：弹出清单时自动放大窗口保证可读，关闭后恢复原尺寸与穿透状态',
+    ],
+  },
+  {
+    version: 'v1.2.5',
+    date: '2026.12.09',
+    label: '历史版本',
     items: [
       '新伙伴卡皮巴拉与草地牛上线：桌面伙伴增至九位，卡皮巴拉头顶橘子情绪稳定，草地牛皱着眉陪你一起搬砖',
       '新增周报 / 月报小票：日报之外一键切换周期战报，本周本月累计到账、目标总薪、出勤连签与最佳摸鱼日一票看完',
