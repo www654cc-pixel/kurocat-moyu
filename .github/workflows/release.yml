@@ -247,9 +247,15 @@ jobs:
             exit 0
           fi
           TAG="${GITHUB_REF_NAME}"
-          NOTES="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | head -c 1000 || true)"
+          # actions/checkout rewrites refs/tags/<tag> as a lightweight tag pointing at the
+          # commit, which drops the annotation. Fetch the real tag object into a side ref.
+          git fetch --no-tags origin "+refs/tags/${TAG}:refs/tags/ci-notes-${TAG}" >/dev/null 2>&1 || true
+          NOTES="$(git tag -l --format='%(contents)' "ci-notes-${TAG}" 2>/dev/null | head -c 1000 || true)"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | head -c 1000 || true)"
+          fi
           # git's %(contents) falls back to the commit message for lightweight tags —
-          # never ship that as release notes (happened on v1.2.4 after a tag move).
+          # never ship that as release notes (happened on v1.2.5).
           COMMIT_MSG="$(git log -1 --format=%B 2>/dev/null | head -c 1000 || true)"
           if [ -z "$NOTES" ] || [ "$NOTES" = "$COMMIT_MSG" ]; then
             echo "::warning::Tag $TAG has no usable annotation; shipping empty release notes."
