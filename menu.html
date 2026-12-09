@@ -1427,6 +1427,15 @@
       <!-- Fixed Bottom Footer -->
       <div class="tab-footer">
         <button class="footer-btn" id="btn-check-update" data-action="check-update" type="button">检查更新 v1.2.4</button>
+        <button
+          class="footer-btn footer-btn-notes"
+          id="btn-whats-new"
+          data-action="open-whats-new"
+          type="button"
+          data-i18n="whats_new.footer_btn"
+          data-i18n-title="whats_new.footer_btn_title"
+          title="查看当前版本更新了什么"
+        >更新说明</button>
         <button class="footer-btn danger" data-action="quit" data-i18n="menu.quit" type="button">退出</button>
       </div>
 
@@ -1642,6 +1651,68 @@
         <div class="guide-nav">
           <button class="guide-nav-btn" id="btn-guide-prev" type="button" data-i18n="guide.prev">上一步</button>
           <button class="guide-nav-btn primary" id="btn-guide-next" type="button">下一张 (1/4)</button>
+        </div>
+      </div>
+
+      <!-- Post-Update What's New Release Highlights Overlay -->
+      <div
+        class="whats-new-overlay hidden"
+        id="whats-new-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="whats-new-title"
+      >
+        <div class="whats-new-topbar">
+          <span class="whats-new-eyebrow" id="whats-new-eyebrow" data-i18n="whats_new.eyebrow">版本更新播报</span>
+          <button
+            class="whats-new-close"
+            id="btn-whats-new-close"
+            type="button"
+            data-i18n-title="whats_new.close_label"
+            title="关闭更新说明"
+            aria-label="关闭更新说明"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="whats-new-hero">
+          <div class="whats-new-meta" id="whats-new-meta">v1.2.4 · 2026.12.08</div>
+          <h2 class="whats-new-title" id="whats-new-title">桌面迎来新玩法与手织彩蛋</h2>
+          <p class="whats-new-summary" id="whats-new-summary"></p>
+        </div>
+
+        <div class="whats-new-tabs" role="tablist" aria-label="Release notes view">
+          <button
+            class="whats-new-tab active"
+            id="btn-whats-new-tab-current"
+            data-wn-tab="current"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-i18n="whats_new.tab_current"
+          >本次更新</button>
+          <button
+            class="whats-new-tab"
+            id="btn-whats-new-tab-history"
+            data-wn-tab="history"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-i18n="whats_new.tab_history"
+          >历史版本</button>
+        </div>
+
+        <div class="whats-new-scroll" id="whats-new-scroll">
+          <div class="whats-new-list" id="whats-new-list"></div>
+          <div class="whats-new-history hidden" id="whats-new-history"></div>
+        </div>
+
+        <div class="whats-new-footer">
+          <button class="whats-new-secondary-btn hidden" id="btn-whats-new-action" type="button"></button>
+          <button class="whats-new-primary-btn" id="btn-whats-new-confirm" type="button" data-i18n="whats_new.primary_cta">知道了，开始体验</button>
         </div>
       </div>
     </div>

@@ -338,6 +338,7 @@ pub(crate) struct LinuxInputRegionSpec {
     pub right_offset_log: i32,
     pub is_2d_stage: bool,
     pub picker_rects: Option<[(i32, i32, i32, i32); 3]>,
+    pub hud_rects: Vec<(i32, i32, i32, i32)>,
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -559,6 +560,18 @@ pub(crate) fn build_linux_input_region_shape(
         }
     }
 
+    for &(x, y, w, h) in &spec.hud_rects {
+        if w > 0 && h > 0 {
+            let cx0 = x.clamp(0, win_w);
+            let cy0 = y.clamp(0, win_h);
+            let cx1 = (x + w).clamp(cx0, win_w);
+            let cy1 = (y + h).clamp(cy0, win_h);
+            if cx1 > cx0 && cy1 > cy0 {
+                rects.push((cx0, cy0, cx1 - cx0, cy1 - cy0));
+            }
+        }
+    }
+
     if rects.is_empty() {
         LinuxInputRegionShape::FullWindow
     } else {
@@ -658,6 +671,7 @@ mod tests {
             right_offset_log: 0,
             is_2d_stage: false,
             picker_rects: None,
+            hud_rects: Vec::new(),
         };
         let shape = build_linux_input_region_shape(&base);
         // Cat center, tail, and keyboard must ALWAYS be clickable
@@ -716,11 +730,22 @@ mod tests {
             win_log_h: 500,
             top_offset_log: 60,
             banner_open: true,
-            ..base
+            ..base.clone()
         });
         assert!(!point_in_shape(&banner_headroom, 200, 20)); // top bubble apron click-through
         assert!(point_in_shape(&banner_headroom, 10, 70)); // banner shifted down into stage
         assert!(point_in_shape(&banner_headroom, 200, 275)); // cat center shifted down by 60px
+
+        // Interactive overlay rects (e.g. Santa Hat unlock bubble) stay clickable even in headroom apron
+        let santa_bubble_shape = build_linux_input_region_shape(&LinuxInputRegionSpec {
+            win_log_w: 280,
+            win_log_h: 220,
+            top_offset_log: 48,
+            hud_rects: vec![(24, 6, 232, 34)],
+            ..base.clone()
+        });
+        assert!(point_in_shape(&santa_bubble_shape, 240, 22)); // close button inside top headroom
+        assert!(!point_in_shape(&santa_bubble_shape, 8, 22)); // transparent area beside bubble passes through
 
         // When a WM enforces a min floor wider than 20% pet (e.g. 160x160 > 84x88),
         // 3D centers across the full stage while 2D anchors bottom-right.

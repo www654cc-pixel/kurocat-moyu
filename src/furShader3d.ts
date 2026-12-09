@@ -62,6 +62,7 @@ export interface FurPalette3D {
   tuxedo: number;
   points: number;
   capybara?: number;
+  caodiniu?: number;
   innerAmt: number;
   shade: number;
   paw: string;
@@ -450,6 +451,53 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         accentRight,
         accentSide,
       };
+    case 'caodiniu':
+      return {
+        id: 'caodiniu',
+        fur: '#f5f3ee',
+        light: '#f1e4d9',
+        dark: '#232120',
+        patchA: '#f5f3ee',
+        patchB: '#232120',
+        point: '#232120',
+        earOuter: '#232120',
+        earTip: '#1a1817',
+        tailBase: '#f5f3ee',
+        tailTip: '#1e1c1b',
+        armColor: '#f5f3ee',
+        blush: '#eccbc0',
+        velvetSheen: 0.72,
+        inner: '#e2cfb9',
+        stripes: 0,
+        muzzle: 0,
+        bib: 0,
+        calico: 0,
+        tuxedo: 0,
+        points: 0,
+        capybara: 0,
+        caodiniu: 1,
+        innerAmt: 0.92,
+        shade: is3D ? 1.0 : 0,
+        paw: '#201e1d',
+        pawTuckLine: 'rgba(42, 38, 36, 0.18)',
+        toe: '#141212',
+        whisker: '#232120',
+        whiskerOpacity: 0,
+        nose: '#3a2c26',
+        mouth: '#281814',
+        eyebrow: '#1e1c1b',
+        eyeTop: '#fcfbf9',
+        eyeBottom: '#eeece8',
+        pupil: '#121010',
+        lid: '#1e1c1b',
+        squintLine: '#1e1c1b',
+        eyeCatchlight: true,
+        isDarkFur: false,
+        lightContour: '#3a3840',
+        accent,
+        accentRight,
+        accentSide,
+      };
   }
   {
       const pat = skin.pattern || 'solid';
@@ -553,6 +601,7 @@ export class FurShaderSystem {
       uTuxedo: { value: 0 },
       uPoints: { value: 0 },
       uCapybara: { value: 0 },
+      uCaodiniu: { value: 0 },
       uInnerAmt: { value: 0.5 },
       uShade: { value: 1.0 },
       uIsDarkFur: { value: 1.0 },
@@ -580,6 +629,9 @@ export class FurShaderSystem {
       // GPU body+head deformation uniforms (eliminates 4,745-vert CPU deformation + computeVertexNormals + PCIe upload every frame!)
       uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, // (x, z, squash, bellySwell)
       uHeadRot: { value: new THREE.Vector3(-0.04, 0, 0) }, // (pitch, yaw, roll) Euler YXZ
+      // Real-time arm-to-torso proximity shadow spheres in catRoot-local space (x, y, z, strength)
+      uArmShadowL: { value: new THREE.Vector4(-0.42, 0.45, 0.48, 0.0) },
+      uArmShadowR: { value: new THREE.Vector4(0.42, 0.45, 0.48, 0.0) },
     };
   }
 
@@ -591,9 +643,18 @@ export class FurShaderSystem {
     pitch: number,
     yaw: number,
     roll: number,
+    armShadowL?: THREE.Vector4,
+    armShadowR?: THREE.Vector4,
   ): void {
     (this.uniforms.uBend.value as THREE.Vector4).set(bx, bz, squash, bellySwell);
     (this.uniforms.uHeadRot.value as THREE.Vector3).set(pitch, yaw, roll);
+    if (armShadowL) (this.uniforms.uArmShadowL.value as THREE.Vector4).copy(armShadowL);
+    if (armShadowR) (this.uniforms.uArmShadowR.value as THREE.Vector4).copy(armShadowR);
+  }
+
+  public setArmShadows(armShadowL: THREE.Vector4, armShadowR: THREE.Vector4): void {
+    (this.uniforms.uArmShadowL.value as THREE.Vector4).copy(armShadowL);
+    (this.uniforms.uArmShadowR.value as THREE.Vector4).copy(armShadowR);
   }
 
   public createMaterial(part: FurPart, side = 0): THREE.ShaderMaterial {
@@ -612,6 +673,7 @@ export class FurShaderSystem {
       #ifdef CAT_BODY
         uniform vec4 uBend;
         uniform vec3 uHeadRot;
+        varying vec3 vBodyPos;
       #endif
       varying vec3 vRest;
       varying vec3 vNormal;
@@ -691,6 +753,7 @@ export class FurShaderSystem {
           float torsoY = pDef.y * (1.0 - uBend.z * sw);
           float headRigidY = pDef.y - HEAD_CY + headSinkY;
           localPos = vec3(pDef.x + uBend.x * w, mix(torsoY, headRigidY, headW), pDef.z + uBend.y * w);
+          vBodyPos = localPos;
         #endif
 
         vNormal = normalize(normalMatrix * localNrm);
@@ -705,16 +768,21 @@ export class FurShaderSystem {
 
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uEarTuft, uArmColor, uTailBase, uTailTip;
-      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uCapybara, uInnerAmt, uShade, uIsDarkFur, uFlockAmt, uVelvetSheen, uEarOuterAmt, uEarTipAmt, uEarTuftAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uCapybara, uCaodiniu, uInnerAmt, uShade, uIsDarkFur, uFlockAmt, uVelvetSheen, uEarOuterAmt, uEarTipAmt, uEarTuftAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
       uniform vec3 uSssColor;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotMeta[${MAX_CUSTOM_SPOTS}];
+      uniform vec4 uArmShadowL;
+      uniform vec4 uArmShadowR;
       varying vec3 vRest;
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying float vAlong;
+      #ifdef CAT_BODY
+        varying vec3 vBodyPos;
+      #endif
       #ifdef QUADRUPED
         varying vec4 vQuadPart;
       #endif
@@ -744,6 +812,8 @@ export class FurShaderSystem {
         vec3 p = vRest;
         float light = 0.0, dark = 0.0, inner = 0.0, point = 0.0;
         float pa = 0.0, pb = 0.0;
+        float capySnoutMask = 0.0;
+        float cowSnoutMask = 0.0;
 
         #if defined(CAT_BODY) || defined(QUADRUPED)
           // Unified one-piece MoyuBox body+head rest coordinates (y: 0.0 desk -> 1.98 crown, head center at y=1.56)
@@ -841,36 +911,94 @@ export class FurShaderSystem {
 
           if (uCapybara > 0.5) {
             // Iconic BIG vertical-oval dark cocoa-brown Capybara snout muzzle in exact body-rest coordinates (frames nostrils + philtrum + mouth!)
-            vec2 sn = vec2(p.x / 0.218, (p.y - 1.545) / 0.195);
-            float snTopTap = mix(1.06, 0.92, smoothstep(-0.6, 0.8, sn.y));
-            float snR = pow(pow(abs(sn.x * snTopTap), 2.55) + pow(abs(sn.y), 2.55), 1.0 / 2.55);
-            float snoutFront = smoothstep(0.18, 0.42, p.z);
-            float snoutPatch = (1.0 - smoothstep(0.82, 1.08, snR + furEdge * 0.22)) * snoutFront * headZone;
+            vec2 sn = vec2(p.x / 0.214, (p.y - 1.545) / 0.192);
+            float snTopTap = mix(1.06, 0.90, smoothstep(-0.6, 0.8, sn.y));
+            float snR = pow(pow(abs(sn.x * snTopTap), 2.45) + pow(abs(sn.y), 2.45), 1.0 / 2.45);
+            float snoutFront = smoothstep(0.20, 0.44, p.z);
+            float snoutPatch = (1.0 - smoothstep(0.80, 1.06, snR + furEdge * 0.20)) * snoutFront * headZone;
+            capySnoutMask = snoutPatch;
             // Rich warm cocoa-brown snout oval with subtle lighter bridge & deeper lower rim (matching reference!)
             float snoutShade = mix(0.84, 1.0, smoothstep(0.55, -0.70, sn.y));
             dark = max(dark, snoutPatch * snoutShade);
 
             // Subtle warm toasted-honey contour shading under chin & outer lower hips (uniform golden-wheat body!)
-            float underChinWarm = smoothstep(1.36, 1.12, p.y) * smoothstep(0.86, 1.16, p.y) * smoothstep(0.10, 0.55, p.z) * 0.16;
-            float sideWarm = smoothstep(0.32, 0.85, abs(p.x)) * smoothstep(0.85, 0.22, p.y) * 0.15;
+            float underChinWarm = smoothstep(1.38, 1.12, p.y) * smoothstep(0.86, 1.18, p.y) * smoothstep(0.08, 0.55, p.z) * 0.22;
+            float sideWarm = smoothstep(0.32, 0.85, abs(p.x)) * smoothstep(0.85, 0.20, p.y) * 0.20;
             dark = max(dark, max(underChinWarm, sideWarm));
 
             // Gentle creamy-gold studio sheen across forehead crown & round belly
-            float crownGlow = smoothstep(1.52, 1.86, p.y) * (1.0 - snoutPatch) * 0.22;
-            float chestGlow = (1.0 - smoothstep(0.16, 0.68, length(vec2(p.x / 0.62, (p.y - 0.66) / 0.48)))) * smoothstep(0.16, 0.60, p.z) * 0.18;
+            float crownGlow = smoothstep(1.56, 1.87, p.y) * (1.0 - snoutPatch) * 0.22;
+            float chestGlow = (1.0 - smoothstep(0.14, 0.64, length(vec2(p.x / 0.58, (p.y - 0.66) / 0.46)))) * smoothstep(0.18, 0.62, p.z) * 0.18;
             light = max(light, max(crownGlow, chestGlow));
+          }
+
+          if (uCaodiniu > 0.5) {
+            // 1) Original viral 草地牛 asymmetric Holstein head patches with an OPEN-TOP white forehead blaze
+            //    breaking cleanly ALL THE WAY over the crown peak (crisp velvety Holstein edges, ZERO black swimming-cap!)
+            float headTop = smoothstep(1.32, 1.40, p.y);
+            // Left crown-temple-ear black patch (viewer's left, p.x < 0): broader & sweeps cleanly down left side of face
+            float leftArcX = -0.060 - smoothstep(1.78, 1.44, p.y) * 0.44 + furEdge * 0.05;
+            float leftCrownPatch = smoothstep(leftArcX + 0.013, leftArcX - 0.013, p.x) * smoothstep(1.42, 1.50, p.y);
+            float leftSideSweep = (1.0 - smoothstep(0.25, 0.285, length(vec2((p.x + 0.58) / 1.05, (p.y - 1.48) / 1.25))))
+                                * smoothstep(0.28, 0.02, p.z);
+            // Right ear-temple black patch (viewer's right, p.x > 0): noticeably smaller & tighter around right ear
+            float rightArcX = 0.145 + smoothstep(1.76, 1.54, p.y) * 0.36 + furEdge * 0.05;
+            float rightCrownPatch = smoothstep(rightArcX - 0.013, rightArcX + 0.013, p.x) * smoothstep(1.54, 1.61, p.y);
+            // Keep the center white blaze cleanly open all the way across the front & top crown!
+            float blazeClear = (1.0 - smoothstep(0.065, 0.095, abs(p.x - 0.042))) * smoothstep(-0.18, 0.06, p.z);
+            float crownBlack = max(max(leftCrownPatch, leftSideSweep), rightCrownPatch) * headTop * (1.0 - blazeClear * 0.98);
+            dark = max(dark, crownBlack);
+
+            // 2) Iconic Holstein black cow spots on the side flank, lower hip & rear back (keeping front chest/belly spotless creamy-white!)
+            float flankPatchL = (1.0 - smoothstep(0.30, 0.36, length(vec2((p.x + 0.72) / 1.05, (p.y - 0.44) / 1.40))))
+                              * smoothstep(0.50, 0.14, p.z)
+                              * smoothstep(0.08, 0.20, p.y)
+                              * (1.0 - smoothstep(0.84, 0.98, p.y));
+            float hipDotL = (1.0 - smoothstep(0.052, 0.072, length(vec2(p.x + 0.58, (p.y - 0.21) * 1.15))))
+                          * smoothstep(0.14, 0.42, p.z);
+            float backPatchR = (1.0 - smoothstep(0.28, 0.35, length(vec2((p.x - 0.66) / 1.10, (p.y - 0.58) / 1.25))))
+                             * smoothstep(0.12, -0.22, p.z)
+                             * smoothstep(0.16, 0.30, p.y)
+                             * (1.0 - smoothstep(0.92, 1.06, p.y));
+            dark = max(dark, max(flankPatchL, max(hipDotL, backPatchR)));
+
+            // 3) Signature flush vertical glabella frown crease painted smoothly between the brows (NO protruding 3D black sausage!)
+            float frontMask = smoothstep(0.26, 0.48, p.z);
+            float glabellaU = clamp((p.y - 1.635) / 0.112, 0.0, 1.0);
+            float glabellaW = mix(0.013, 0.025, glabellaU);
+            float glabellaCore = exp(-pow(p.x / glabellaW, 2.2))
+                               * smoothstep(1.622, 1.648, p.y)
+                               * (1.0 - smoothstep(1.718, 1.758, p.y))
+                               * frontMask * (1.0 - dark);
+            dark = max(dark, glabellaCore * 0.68);
+
+            // 4) Subtle warm creamy-ivory lower muzzle glow seamlessly blended into the plump white face
+            float cowHeadZone = smoothstep(1.00, 1.12, p.y);
+            vec2 csn = vec2(p.x / 0.44, (p.y - 1.33) / 0.22);
+            float csnR = length(csn);
+            float csnFront = smoothstep(0.12, 0.36, p.z);
+            float csnPatch = (1.0 - smoothstep(0.42, 1.08, csnR)) * csnFront * cowHeadZone * (1.0 - dark) * 0.54;
+            cowSnoutMask = csnPatch;
+            light = max(light, csnPatch);
           }
         #endif
 
         #ifdef EAR
           float earAbsY = abs(p.y);
-          point = smoothstep(0.01, 0.16, earAbsY);
-          float rMax = mix(0.24, 0.0, clamp((earAbsY + 0.05) / 0.36, 0.0, 1.0));
+          point = uCaodiniu > 0.5 ? 1.0 : smoothstep(0.01, 0.16, earAbsY);
+          float rMax = uCaodiniu > 0.5
+            ? mix(0.165, 0.0, clamp((earAbsY + 0.02) / 0.42, 0.0, 1.0))
+            : mix(0.24, 0.0, clamp((earAbsY + 0.05) / 0.36, 0.0, 1.0));
           float earXRatio = abs(p.x) / max(rMax, 0.001);
-          inner = (1.0 - smoothstep(0.40, 0.60, earXRatio))
-                * smoothstep(0.03, 0.09, p.y)
-                * (1.0 - smoothstep(0.21, 0.26, p.y))
-                * smoothstep(-0.02, 0.045, p.z);
+          inner = uCaodiniu > 0.5
+            ? (1.0 - smoothstep(0.50, 0.76, earXRatio))
+              * smoothstep(0.02, 0.075, p.y)
+              * (1.0 - smoothstep(0.29, 0.36, p.y))
+              * smoothstep(-0.02, 0.032, p.z)
+            : (1.0 - smoothstep(0.40, 0.60, earXRatio))
+              * smoothstep(0.03, 0.09, p.y)
+              * (1.0 - smoothstep(0.21, 0.26, p.y))
+              * smoothstep(-0.02, 0.045, p.z);
           // Delicate feathery inner-ear furnishing wisps sweeping from the lower inner ear edge
           #ifdef LEFT
             float earInEdge = p.x;
@@ -951,7 +1079,8 @@ export class FurShaderSystem {
           col = uPawColor;
         #else
           #ifdef EAR
-            col = mix(col, uEarOuter, uEarOuterAmt * smoothstep(0.0, 0.12, abs(p.y)));
+            float earOuterMix = uCaodiniu > 0.5 ? 1.0 : smoothstep(0.0, 0.12, abs(p.y));
+            col = mix(col, uEarOuter, uEarOuterAmt * earOuterMix);
             col = mix(col, uEarTip, uEarTipAmt * smoothstep(0.16, 0.38, abs(p.y)));
           #endif
           #ifdef ARM
@@ -1062,50 +1191,135 @@ export class FurShaderSystem {
         #endif
         float flockNoise = (f1 * 0.58 + f2 * 0.42) * uFlockAmt * uShade;
 
+        if ((uCapybara > 0.5 || uCaodiniu > 0.5) && uShade > 0.5) {
+          // Fine isotropic plush fleece micro-fuzz for 草地牛 (soft short-pile plush) & matte micro-grain for Capybara
+          float gA = sin(p.x * 165.0 + p.y * 145.0 + p.z * 155.0);
+          float gB = cos(p.x * 150.0 - p.y * 170.0 + p.z * 135.0);
+          float gC = sin(p.x * 260.0 - p.y * 230.0 + p.z * 210.0);
+          flockNoise = uCaodiniu > 0.5
+            ? (gA * gB * 0.65 + gC * 0.35) * 0.52 * uFlockAmt * uShade
+            : (gA * gB) * 0.35 * uFlockAmt * uShade;
+          float grainScale = uCaodiniu > 0.5
+            ? 0.0028
+            : mix(0.0045, 0.003, capySnoutMask);
+          n = normalize(n + vec3(gA * gB, gB - gA, gC * 0.5) * grainScale);
+          ndv = clamp(dot(n, v), 0.0, 1.0);
+          keyLit = dot(n, Lkey);
+          fillLit = dot(n, Lfill);
+          rimLit = max(dot(n, Lrim), 0.0);
+        }
+
         // Analytical sculpted crease AO & unified crown-to-ear illumination
         #if defined(CAT_BODY) || defined(QUADRUPED)
-          float earJoin = smoothstep(1.66, 1.94, p.y);
-          keyLit = mix(keyLit, max(keyLit, 0.56), earJoin * 0.55);
-          float baseAO = mix(0.68, 1.0, smoothstep(0.0, 0.28, p.y));
-          float neckBand = exp(-pow((p.y - 1.26) / 0.085, 2.0));
-          float chinFront = smoothstep(0.05, 0.40, p.z);
-          float neckAO = 1.0 - neckBand * mix(0.08, 0.28, chinFront);
-          float eyeDistL = length(vec2((abs(p.x) - 0.232) / 0.16, (p.y - 1.665) / 0.14));
-          float socketAO = 1.0 - 0.19 * (1.0 - smoothstep(0.32, 1.15, eyeDistL)) * smoothstep(0.18, 0.34, p.z);
-          // Subtle warm under-muzzle & chin-pillow dimple grounding
-          float muzzleShadow = exp(-pow(p.x / 0.16, 2.0)) * exp(-pow((p.y - 1.41) / 0.055, 2.0)) * smoothstep(0.24, 0.42, p.z);
-          float sculptAO = baseAO * neckAO * socketAO * (1.0 - 0.07 * muzzleShadow);
+          float sculptAO = 1.0;
+          if (uCapybara > 0.5) {
+            float baseAO = mix(0.54, 1.0, smoothstep(0.0, 0.34, p.y));
+            // Deep under-snout overhang cast shadow onto upper chest so the snout physically pops forward in 3D!
+            float underSnoutAO = 1.0 - 0.38 * exp(-pow(p.x / 0.24, 2.0)) * exp(-pow((p.y - 1.31) / 0.075, 2.0)) * smoothstep(0.22, 0.48, p.z);
+            // Crisp eye-socket concave shade around wide-set chill Capybara eyes
+            float cEyeD = length(vec2((abs(p.x) - 0.328) / 0.105, (p.y - 1.725) / 0.075));
+            float cSocketAO = 1.0 - 0.24 * (1.0 - smoothstep(0.25, 1.10, cEyeD)) * smoothstep(0.14, 0.32, p.z);
+            // Snout perimeter bevel crease + nostril/philtrum micro-depth
+            float snoutRing = exp(-pow(abs(length(vec2(p.x / 0.214, (p.y - 1.545) / 0.192)) - 0.98) / 0.15, 2.0)) * smoothstep(0.26, 0.52, p.z);
+            float nostrilShade = (exp(-pow((abs(p.x) - 0.068) / 0.036, 2.0)) * exp(-pow((p.y - 1.652) / 0.026, 2.0))) * smoothstep(0.45, 0.72, p.z);
+            float philShade = exp(-pow(p.x / 0.024, 2.0)) * smoothstep(1.43, 1.48, p.y) * (1.0 - smoothstep(1.61, 1.66, p.y)) * smoothstep(0.45, 0.72, p.z);
+            // Real-time chubby arm/paw proximity shadow cast onto chest & belly
+            float armCastAO = 1.0;
+            #ifdef CAT_BODY
+              float dArmL = length((vBodyPos - uArmShadowL.xyz) / vec3(0.30, 0.26, 0.34));
+              float dArmR = length((vBodyPos - uArmShadowR.xyz) / vec3(0.30, 0.26, 0.34));
+              float occL = (1.0 - smoothstep(0.32, 1.15, dArmL)) * uArmShadowL.w;
+              float occR = (1.0 - smoothstep(0.32, 1.15, dArmR)) * uArmShadowR.w;
+              armCastAO = 1.0 - 0.36 * clamp(occL + occR, 0.0, 1.0);
+            #endif
+            sculptAO = baseAO * underSnoutAO * cSocketAO * (1.0 - 0.13 * snoutRing) * (1.0 - 0.18 * nostrilShade - 0.14 * philShade) * armCastAO;
+          } else if (uCaodiniu > 0.5) {
+            float baseAO = mix(0.68, 1.0, smoothstep(0.0, 0.26, p.y));
+            // Soft chin-underneath grounding right above the tucked arms
+            float underChinAO = 1.0 - 0.18 * exp(-pow(p.x / 0.48, 2.0)) * exp(-pow((p.y - 0.98) / 0.090, 2.0)) * smoothstep(0.10, 0.48, p.z);
+            // Semi-realistic brooding anime eye-socket & brow-bone AO aligned to lower squat calf face (y ≈ 1.628)
+            float frontFace = smoothstep(0.22, 0.46, p.z);
+            float cowEyeD = length(vec2((abs(p.x) - 0.175) / 0.150, (p.y - 1.628) / 0.082));
+            float cowSocketAO = 1.0 - 0.24 * (1.0 - smoothstep(0.18, 1.12, cowEyeD)) * frontFace;
+            // Smoky brow-ridge & inner brow-bone shadow sloping inward along the sleek V-brows
+            float cowBrowY = 1.640 + clamp(abs(p.x) / 0.25, 0.0, 1.0) * 0.050;
+            float cowBrowAO = 1.0 - 0.22 * exp(-pow((p.y - cowBrowY) / 0.034, 2.0)) * (1.0 - smoothstep(0.22, 0.29, abs(p.x))) * frontFace;
+            // Soft smoky glabella brow-knit shadow halo around the painted vertical furrow
+            float cowGlabellaAO = 1.0 - 0.24 * exp(-pow(p.x / 0.045, 2.0)) * exp(-pow((p.y - 1.690) / 0.062, 2.0)) * frontFace;
+            // Iconic tiny horizontal lower-lip / chin-dimple shadow right under the serious pout mouth ("委屈嘴硬")
+            float cowChinDimple = 1.0 - 0.30 * exp(-pow(p.x / 0.068, 2.0)) * exp(-pow((p.y - 1.242) / 0.018, 2.0)) * frontFace;
+            // Soft subtle arm contact grounding onto lower belly
+            float armCastAO = 1.0;
+            #ifdef CAT_BODY
+              float dArmL = length((vBodyPos - uArmShadowL.xyz) / vec3(0.28, 0.24, 0.32));
+              float dArmR = length((vBodyPos - uArmShadowR.xyz) / vec3(0.28, 0.24, 0.32));
+              float occL = (1.0 - smoothstep(0.32, 1.12, dArmL)) * uArmShadowL.w;
+              float occR = (1.0 - smoothstep(0.32, 1.12, dArmR)) * uArmShadowR.w;
+              armCastAO = 1.0 - 0.20 * clamp(occL + occR, 0.0, 1.0);
+            #endif
+            sculptAO = baseAO * underChinAO * cowSocketAO * cowBrowAO * cowGlabellaAO * cowChinDimple * armCastAO;
+          } else {
+            float earJoin = smoothstep(1.66, 1.94, p.y);
+            keyLit = mix(keyLit, max(keyLit, 0.56), earJoin * 0.55);
+            float baseAO = mix(0.68, 1.0, smoothstep(0.0, 0.28, p.y));
+            float neckBand = exp(-pow((p.y - 1.26) / 0.085, 2.0));
+            float chinFront = smoothstep(0.05, 0.40, p.z);
+            float neckAO = 1.0 - neckBand * mix(0.08, 0.28, chinFront);
+            float eyeDistL = length(vec2((abs(p.x) - 0.232) / 0.16, (p.y - 1.665) / 0.14));
+            float socketAO = 1.0 - 0.19 * (1.0 - smoothstep(0.32, 1.15, eyeDistL)) * smoothstep(0.18, 0.34, p.z);
+            // Subtle warm under-muzzle & chin-pillow dimple grounding
+            float muzzleShadow = exp(-pow(p.x / 0.16, 2.0)) * exp(-pow((p.y - 1.41) / 0.055, 2.0)) * smoothstep(0.24, 0.42, p.z);
+            sculptAO = baseAO * neckAO * socketAO * (1.0 - 0.07 * muzzleShadow);
+          }
         #else
           float sculptAO = 1.0;
         #endif
         #ifdef PAW
           float frontPaw = smoothstep(0.18, 0.68, p.z) * smoothstep(-0.28, 0.20, p.y);
-          float toeGroove = exp(-pow((abs(p.x) - 0.31) / 0.082, 2.0));
-          sculptAO *= (1.0 - toeGroove * frontPaw * 0.30);
+          if (uCaodiniu > 0.5) {
+            // Single clean central cow-hoof cleft groove (no feline 3-toe grooves!)
+            float hoofCleft = exp(-pow(p.x / 0.085, 2.0));
+            sculptAO *= (1.0 - hoofCleft * frontPaw * 0.48);
+          } else {
+            float toeGroove = exp(-pow((abs(p.x) - 0.31) / 0.082, 2.0));
+            sculptAO *= (1.0 - toeGroove * frontPaw * (uCapybara > 0.5 ? 0.42 : 0.30));
+          }
         #endif
         #ifdef EAR
-          keyLit = mix(keyLit, 0.56, 0.40);
-          // Gentle contact grounding where ear meets crown + recessed inner-bowl cavity shade
-          float earBaseJoin = mix(0.84, 1.0, smoothstep(-0.04, 0.06, p.y));
-          float earCupAO = 1.0 - inner * (1.0 - smoothstep(0.05, 0.22, p.y)) * 0.14;
-          sculptAO *= earBaseJoin * earCupAO;
+          if (uCapybara > 0.5 || uCaodiniu > 0.5) {
+            float earBaseJoin = mix(0.68, 1.0, smoothstep(-0.04, 0.07, p.y));
+            float earCupAO = 1.0 - inner * (1.0 - smoothstep(0.03, 0.18, p.y)) * 0.24;
+            sculptAO *= earBaseJoin * earCupAO;
+          } else {
+            keyLit = mix(keyLit, 0.56, 0.40);
+            float earBaseJoin = mix(0.84, 1.0, smoothstep(-0.04, 0.06, p.y));
+            float earCupAO = 1.0 - inner * (1.0 - smoothstep(0.05, 0.22, p.y)) * 0.14;
+            sculptAO *= earBaseJoin * earCupAO;
+          }
+        #endif
+
+        #ifdef ARM
+          if (uCapybara > 0.5 || uCaodiniu > 0.5) {
+            sculptAO *= mix(0.78, 1.0, smoothstep(0.0, 0.24, vAlong));
+          }
         #endif
 
         vec3 flatCol = col;
-        vec3 litCol = col * (1.0 + flockNoise * 0.026);
+        vec3 litCol = col * (1.0 + flockNoise * ((uCapybara > 0.5 || uCaodiniu > 0.5) ? 0.006 : 0.026));
 
         // Inner-ear backlit subsurface translucency + thin upper ear-rim warm glow + paw velvet softness
         #ifdef EAR
           float thinRim = smoothstep(0.08, 0.28, abs(p.y)) * pow(1.0 - ndv, 1.85);
-          litCol += uSssColor * inner * uInnerAmt * (0.24 + 0.38 * (1.0 - ndv)) * 0.50;
+          litCol += uSssColor * inner * uInnerAmt * (0.24 + 0.38 * (1.0 - ndv)) * (uCapybara > 0.5 ? 0.24 : 0.50);
           litCol += uSssColor * thinRim * (0.20 + 0.45 * rimLit) * (uIsDarkFur > 0.5 ? 0.14 : 0.24);
         #endif
         #ifdef PAW
-          litCol += uSssColor * pow(1.0 - ndv, 2.2) * 0.11;
+          litCol += uSssColor * pow(1.0 - ndv, 2.2) * (uCapybara > 0.5 ? 0.06 : 0.11);
           litCol += vec3(0.022, 0.019, 0.017) * max(0.0, -n.y);
         #endif
 
         vec3 Hkey = normalize(Lkey + v);
+        vec3 Hfill = normalize(Lfill + v);
         // Kajiya-Kay-inspired anisotropic fur silk band across curved crown, cheeks & flanks
         vec3 furT = normalize(vec3(n.y * 0.28, -max(0.25, abs(n.x) + abs(n.z)), n.y * 0.12));
         float tdh = dot(furT, Hkey);
@@ -1129,6 +1343,69 @@ export class FurShaderSystem {
           float microSSS = max(0.0, 1.0 - abs(keyLit)) * (1.0 - ndv * 0.65);
           vec3 darkSSS = uSssColor * microSSS * 0.16;
           litCol = (litCol + sheen + darkSSS) * sculptAO + rimGlow;
+        } else if (uCapybara > 0.5) {
+          // Sculpted Vinyl Blind-Box Toy Studio Shading: rich caramel shadow falloff + wide softbox specular + satin nose gloss!
+          float wrap = smoothstep(-0.24, 0.92, keyLit);
+          vec3 shadowTint = vec3(0.46, 0.36, 0.33);
+          vec3 keyLight = mix(shadowTint, vec3(1.10, 1.04, 0.95), wrap);
+          vec3 fillLight = vec3(0.76, 0.86, 1.04) * max(0.0, fillLit * 0.55 + 0.35) * 0.14;
+          vec3 bounceLight = vec3(1.02, 0.90, 0.78) * max(0.0, -n.y) * 0.11;
+          litCol = litCol * (keyLight + fillLight + bounceLight) * sculptAO;
+
+          #if defined(ARM) || defined(PAW) || defined(TAIL)
+            float limbCyl = mix(0.66, 1.06, smoothstep(-0.55, 0.62, n.y));
+            float limbContour = 1.0 - 0.16 * pow(1.0 - ndv, 1.8) * (1.0 - rimLit);
+            litCol *= limbCyl * limbContour;
+          #endif
+
+          // Warm creamy subsurface wrap along shadow terminator
+          float termSSS = max(0.0, 1.0 - abs(keyLit * 1.10)) * (1.0 - ndv * 0.50);
+          litCol += vec3(1.0, 0.72, 0.54) * flatCol * termSSS * 0.22;
+
+          // Broad studio softbox highlight across forehead crown, snout bridge, cheeks, shoulders & tummy
+          float broadToySpec = pow(max(dot(n, Hkey), 0.0), 10.0) * 0.155
+                             + pow(max(dot(n, Hfill), 0.0), 8.0) * 0.048;
+          // Crisp satin-vinyl clearcoat glint (extra creamy satin shine on paws & snout dome!)
+          float satinCoat = pow(max(dot(n, Hkey), 0.0), 42.0) * mix(0.11, 0.24, capySnoutMask);
+          #ifdef PAW
+            satinCoat = pow(max(dot(n, Hkey), 0.0), 34.0) * 0.20;
+          #endif
+          litCol += vec3(1.0, 0.97, 0.91) * (broadToySpec + satinCoat) * (0.45 + 0.55 * sculptAO);
+
+          // Crisp back-top studio rim separating the silhouette cleanly on both dark & white backgrounds
+          float rimFres = pow(1.0 - ndv, 2.30) * (0.28 + 0.72 * smoothstep(0.05, 0.90, rimLit));
+          litCol += vec3(1.0, 0.95, 0.88) * rimFres * 0.175;
+        } else if (uCaodiniu > 0.5) {
+          // 1:1 Original viral 草地牛 clean smooth matte-satin 3D cartoon render shading:
+          // creamy-white studio wrap, soft cool-neutral shadows, gentle satin rolloff!
+          float wrap = smoothstep(-0.34, 0.90, keyLit);
+          vec3 shadowTint = vec3(0.64, 0.62, 0.60);
+          vec3 keyLight = mix(shadowTint, vec3(1.06, 1.04, 1.01), wrap);
+          vec3 fillLight = vec3(0.86, 0.90, 0.96) * max(0.0, fillLit * 0.52 + 0.38) * 0.15;
+          vec3 bounceLight = vec3(0.95, 0.93, 0.89) * max(0.0, -n.y) * 0.10;
+          litCol = litCol * (keyLight + fillLight + bounceLight) * sculptAO;
+
+          #if defined(ARM) || defined(PAW) || defined(TAIL)
+            float limbCyl = mix(0.76, 1.04, smoothstep(-0.55, 0.62, n.y));
+            float limbContour = 1.0 - 0.10 * pow(1.0 - ndv, 1.8) * (1.0 - rimLit);
+            litCol *= limbCyl * limbContour;
+          #endif
+
+          // Soft warm creamy wrap along shadow terminator
+          float termSSS = max(0.0, 1.0 - abs(keyLit * 1.10)) * (1.0 - ndv * 0.52);
+          litCol += vec3(0.96, 0.92, 0.88) * flatCol * termSSS * 0.14;
+
+          // Subtle clean matte-satin toy highlight (zero rough noise, zero harsh pec glare)
+          float fuzzSpec = pow(max(dot(n, Hkey), 0.0), 10.0) * 0.075;
+          #ifdef PAW
+            fuzzSpec += pow(max(dot(n, Hkey), 0.0), 22.0) * 0.10;
+          #endif
+          litCol += vec3(1.0, 0.97, 0.93) * fuzzSpec * (0.45 + 0.55 * sculptAO);
+
+          // Signature plush peach-fuzz grazing rim halo (creamy-white on fur, warm mocha on dark espresso hair & ears!)
+          float plushRim = pow(1.0 - ndv, 1.95) * (0.36 + 0.64 * smoothstep(-0.05, 0.90, rimLit));
+          vec3 rimTint = mix(vec3(0.99, 0.97, 0.94), vec3(0.58, 0.46, 0.39), dark);
+          litCol += rimTint * plushRim * (0.20 + flockNoise * 0.06);
         } else {
           // Creamy cashmere-flocked designer toy: gallery wrap + silky double-coat fur sheen + warm bounce
           float wrap = smoothstep(-0.34, 0.92, keyLit);
@@ -1188,6 +1465,7 @@ export class FurShaderSystem {
     this.uniforms.uTuxedo.value = p.tuxedo;
     this.uniforms.uPoints.value = p.points;
     this.uniforms.uCapybara.value = p.capybara ?? 0;
+    this.uniforms.uCaodiniu.value = p.caodiniu ?? 0;
     this.uniforms.uInnerAmt.value = p.innerAmt;
     this.uniforms.uShade.value = p.shade;
     this.uniforms.uIsDarkFur.value = p.isDarkFur ? 1.0 : 0.0;

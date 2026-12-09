@@ -247,7 +247,7 @@ function isUiOverlayTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      '#context-menu, #moyu-prop-tooltip, #moyu-report-modal, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
+      '#context-menu, #santa-hat-bubble, #moyu-prop-tooltip, #moyu-report-modal, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
     ),
   );
 }
@@ -419,6 +419,21 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'get_cached_update_info':
       return null as unknown as T;
+
+    case 'get_pending_whats_new': {
+      try {
+        const raw = window.localStorage.getItem('moyubox_web_pending_whats_new_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && typeof parsed.version === 'string') {
+            return parsed as T;
+          }
+        }
+      } catch {
+        // Ignore malformed preview data
+      }
+      return null as unknown as T;
+    }
 
     case 'check_for_update':
       return {

@@ -370,6 +370,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "siamese" => "煤球",
             "british-blue" => "蓝胖",
             "capybara" => "卡皮",
+            "caodiniu" => "草地牛",
             _ => "",
         }
     } else {
@@ -382,6 +383,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "siamese" => "Mocha",
             "british-blue" => "Smoky",
             "capybara" => "Capy",
+            "caodiniu" => "Moo",
             _ => "",
         }
     }
@@ -713,6 +715,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub onboarding_seen: bool,
     #[serde(default)]
+    pub last_seen_version: String,
+    #[serde(default)]
     pub auto_check_update: bool,
 }
 
@@ -776,6 +780,7 @@ impl Default for AppSettings {
             treat_flavor: default_treat_flavor(),
             treat_fed_count: 0,
             onboarding_seen: false,
+            last_seen_version: String::new(),
             auto_check_update: false,
         }
     }

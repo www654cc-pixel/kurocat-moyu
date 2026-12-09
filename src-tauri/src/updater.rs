@@ -98,11 +98,85 @@ pub struct UpdateInfo {
     pub install_kind: String,
     pub notes_summary: String,
     #[serde(default)]
+    pub notes_full: String,
+    #[serde(default)]
     pub pub_date: Option<String>,
     #[serde(default)]
     pub source: String,
     #[serde(default)]
     pub manifest_verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingWhatsNew {
+    pub version: String,
+    #[serde(default)]
+    pub pub_date: Option<String>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub release_url: Option<String>,
+}
+
+fn truncate_notes_full(raw: Option<&str>) -> String {
+    let text = raw.unwrap_or("").trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    text.chars().take(4096).collect()
+}
+
+pub fn should_prompt_whats_new(current_version: &str, last_seen_version: &str) -> bool {
+    let seen = last_seen_version.trim().trim_start_matches(['v', 'V']);
+    if seen.is_empty() {
+        return true;
+    }
+    if parse_strict_semver(seen).is_none() {
+        return true;
+    }
+    is_newer_version(current_version, seen)
+}
+
+fn pending_whats_new_path() -> PathBuf {
+    crate::config::app_data_dir().join("pending_whats_new.json")
+}
+
+fn save_pending_whats_new(info: &UpdateInfo) {
+    let notes = if !info.notes_full.trim().is_empty() {
+        info.notes_full.trim().to_string()
+    } else {
+        info.notes_summary.trim().to_string()
+    };
+    if info.latest_version.trim().is_empty() || notes.is_empty() {
+        return;
+    }
+    let payload = PendingWhatsNew {
+        version: info.latest_version.trim().trim_start_matches(['v', 'V']).to_string(),
+        pub_date: info.pub_date.clone(),
+        notes,
+        release_url: Some(info.release_url.clone()),
+    };
+    let path = pending_whats_new_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&payload) {
+        let _ = std::fs::write(&path, json);
+    }
+}
+
+pub fn load_pending_whats_new() -> Option<PendingWhatsNew> {
+    let path = pending_whats_new_path();
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let parsed: PendingWhatsNew = serde_json::from_str(&raw).ok()?;
+    let cur = CURRENT_VERSION.trim().trim_start_matches(['v', 'V']);
+    let ver = parsed.version.trim().trim_start_matches(['v', 'V']);
+    if ver == cur && !parsed.notes.trim().is_empty() {
+        Some(parsed)
+    } else {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1288,6 +1362,7 @@ fn fetch_self_hosted_update(pubkey_hex: &str) -> Result<Option<UpdateInfo>, Stri
         asset_size,
         install_kind: install_kind.to_string(),
         notes_summary: summarize_notes(Some(manifest.notes.as_str())),
+        notes_full: truncate_notes_full(Some(manifest.notes.as_str())),
         pub_date: if manifest.pub_date.trim().is_empty() {
             None
         } else {
@@ -1348,6 +1423,7 @@ fn fetch_github_update() -> Result<UpdateInfo, String> {
         asset_size: asset.and_then(|a| a.size),
         install_kind: install_kind.to_string(),
         notes_summary: summarize_notes(rel.body.as_deref()),
+        notes_full: truncate_notes_full(rel.body.as_deref()),
         pub_date: rel.published_at,
         source: "github".to_string(),
         manifest_verified: false,
@@ -1974,6 +2050,8 @@ pub fn perform_update_install(app: &AppHandle, requested: UpdateInfo) -> Result<
         );
         return Ok(());
     }
+
+    save_pending_whats_new(&authoritative);
 
     #[cfg(windows)]
     {

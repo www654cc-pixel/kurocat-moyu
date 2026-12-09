@@ -33,6 +33,7 @@ import {
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import {
   applyDomTranslations,
+  getActiveLocale,
   isMacPlatform,
   isWindowsPlatform,
   localizeBreedName,
@@ -70,6 +71,13 @@ import {
   DEFAULT_HOVER_FADE_OPACITY,
   normalizeHoverFadeOpacity,
 } from './hoverFade';
+import {
+  resolveWhatsNewData,
+  shouldShowWhatsNew,
+  type PendingWhatsNewPayload,
+  type WhatsNewCategory,
+  type WhatsNewQuickAction,
+} from './whatsNew';
 
 interface AppSettings {
   x: number | null;
@@ -122,6 +130,7 @@ interface AppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  lastSeenVersion?: string;
   autoCheckUpdate?: boolean;
 }
 
@@ -276,6 +285,7 @@ let settings: AppSettings = {
   treatFlavor: 'tuna',
   treatFedCount: 0,
   onboardingSeen: false,
+  lastSeenVersion: '',
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -318,6 +328,12 @@ let guideTriedStep1 = false;
 let guideTriedStep1Timer: number | null = null;
 let previewGuideMode: 'auto' | 'show' | 'hide' = 'auto';
 let previewGuideStep = 0;
+let whatsNewOpen = false;
+let whatsNewTab: 'current' | 'history' = 'current';
+let whatsNewDismissedThisSession = false;
+let previewWhatsNewMode: 'auto' | 'show' | 'hide' = 'auto';
+let pendingWhatsNewNotes: PendingWhatsNewPayload | null = null;
+let activeWhatsNewQuickAction: WhatsNewQuickAction | null = null;
 
 const menuEl = document.getElementById('context-menu') as HTMLDivElement;
 const tabBodyEl = document.getElementById('menu-tab-body') as HTMLDivElement | null;
@@ -378,6 +394,19 @@ const btnGuideTryEl = document.getElementById('btn-guide-try') as HTMLButtonElem
 const btnGuideMoyuEl = document.getElementById('btn-guide-moyu') as HTMLButtonElement | null;
 const btnGuidePrevEl = document.getElementById('btn-guide-prev') as HTMLButtonElement | null;
 const btnGuideNextEl = document.getElementById('btn-guide-next') as HTMLButtonElement | null;
+const whatsNewOverlayEl = document.getElementById('whats-new-overlay') as HTMLDivElement | null;
+const whatsNewEyebrowEl = document.getElementById('whats-new-eyebrow') as HTMLSpanElement | null;
+const btnWhatsNewCloseEl = document.getElementById('btn-whats-new-close') as HTMLButtonElement | null;
+const whatsNewMetaEl = document.getElementById('whats-new-meta') as HTMLDivElement | null;
+const whatsNewTitleEl = document.getElementById('whats-new-title') as HTMLHeadingElement | null;
+const whatsNewSummaryEl = document.getElementById('whats-new-summary') as HTMLParagraphElement | null;
+const btnWhatsNewTabCurrentEl = document.getElementById('btn-whats-new-tab-current') as HTMLButtonElement | null;
+const btnWhatsNewTabHistoryEl = document.getElementById('btn-whats-new-tab-history') as HTMLButtonElement | null;
+const whatsNewScrollEl = document.getElementById('whats-new-scroll') as HTMLDivElement | null;
+const whatsNewListEl = document.getElementById('whats-new-list') as HTMLDivElement | null;
+const whatsNewHistoryEl = document.getElementById('whats-new-history') as HTMLDivElement | null;
+const btnWhatsNewActionEl = document.getElementById('btn-whats-new-action') as HTMLButtonElement | null;
+const btnWhatsNewConfirmEl = document.getElementById('btn-whats-new-confirm') as HTMLButtonElement | null;
 
 const moyuStatusPillEl = document.getElementById('moyu-menu-status-pill') as HTMLSpanElement | null;
 const moyuEarnedEl = document.getElementById('moyu-menu-earned') as HTMLSpanElement | null;
@@ -780,6 +809,10 @@ function renderOnboardingUI(): void {
 }
 
 function openOnboardingGuide(step = 0): void {
+  if (whatsNewOpen) {
+    whatsNewOpen = false;
+    renderWhatsNewUI();
+  }
   onboardingStep = Math.max(0, Math.min(3, step));
   onboardingOpen = true;
   renderOnboardingUI();
@@ -789,10 +822,17 @@ function closeOnboardingGuide(markSeen = true, jumpToMoyu = false): void {
   onboardingOpen = false;
   if (markSeen) {
     onboardingDismissedThisSession = true;
+    const patch: Partial<AppSettings> = {};
     if (!settings.onboardingSeen) {
-      settings = { ...settings, onboardingSeen: true };
+      patch.onboardingSeen = true;
+    }
+    if (currentAppVersion && settings.lastSeenVersion !== currentAppVersion) {
+      patch.lastSeenVersion = currentAppVersion;
+    }
+    if (Object.keys(patch).length > 0) {
+      settings = { ...settings, ...patch };
       if (inTauri) {
-        void applySettingsPatch({ onboardingSeen: true });
+        void applySettingsPatch(patch);
       }
     }
   }
@@ -802,6 +842,179 @@ function closeOnboardingGuide(markSeen = true, jumpToMoyu = false): void {
     window.setTimeout(() => {
       moyuAnnualSalaryEl?.focus();
     }, 60);
+  }
+}
+
+function getWhatsNewCategoryLabel(category: WhatsNewCategory): string {
+  if (category === 'new') return t('whats_new.cat_new');
+  if (category === 'fix') return t('whats_new.cat_fix');
+  return t('whats_new.cat_improve');
+}
+
+function renderWhatsNewUI(): void {
+  if (!whatsNewOverlayEl) return;
+  whatsNewOverlayEl.classList.toggle('hidden', !whatsNewOpen);
+  if (!whatsNewOpen) return;
+
+  const locale = getActiveLocale();
+  const data = resolveWhatsNewData(currentAppVersion, locale, pendingWhatsNewNotes);
+  const { current, history } = data;
+  activeWhatsNewQuickAction = current.quickAction ?? null;
+
+  if (whatsNewEyebrowEl) whatsNewEyebrowEl.textContent = t('whats_new.eyebrow');
+  if (btnWhatsNewCloseEl) {
+    const closeLabel = t('whats_new.close_label');
+    btnWhatsNewCloseEl.setAttribute('aria-label', closeLabel);
+    btnWhatsNewCloseEl.title = closeLabel;
+  }
+  if (whatsNewMetaEl) {
+    whatsNewMetaEl.textContent = current.date
+      ? `v${current.version} · ${current.date}`
+      : `v${current.version}`;
+  }
+  if (whatsNewTitleEl) whatsNewTitleEl.textContent = current.headline;
+  if (whatsNewSummaryEl) {
+    whatsNewSummaryEl.textContent = current.summary;
+    whatsNewSummaryEl.classList.toggle('hidden', !current.summary);
+  }
+
+  const isCurrentTab = whatsNewTab === 'current';
+  if (btnWhatsNewTabCurrentEl) {
+    btnWhatsNewTabCurrentEl.textContent = t('whats_new.tab_current');
+    btnWhatsNewTabCurrentEl.classList.toggle('active', isCurrentTab);
+    btnWhatsNewTabCurrentEl.setAttribute('aria-selected', String(isCurrentTab));
+  }
+  if (btnWhatsNewTabHistoryEl) {
+    btnWhatsNewTabHistoryEl.textContent = t('whats_new.tab_history');
+    btnWhatsNewTabHistoryEl.classList.toggle('active', !isCurrentTab);
+    btnWhatsNewTabHistoryEl.setAttribute('aria-selected', String(!isCurrentTab));
+  }
+
+  if (whatsNewListEl) {
+    whatsNewListEl.classList.toggle('hidden', !isCurrentTab);
+    whatsNewListEl.replaceChildren();
+    for (const item of current.highlights) {
+      const row = document.createElement('div');
+      row.className = 'whats-new-item';
+
+      const head = document.createElement('div');
+      head.className = 'whats-new-item-head';
+
+      const cat = document.createElement('span');
+      cat.className = `whats-new-cat cat-${item.category}`;
+      cat.textContent = getWhatsNewCategoryLabel(item.category);
+
+      const title = document.createElement('span');
+      title.className = 'whats-new-item-title';
+      title.textContent = item.title;
+
+      head.appendChild(cat);
+      head.appendChild(title);
+      row.appendChild(head);
+
+      if (item.detail) {
+        const detail = document.createElement('p');
+        detail.className = 'whats-new-item-detail';
+        detail.textContent = item.detail;
+        row.appendChild(detail);
+      }
+      whatsNewListEl.appendChild(row);
+    }
+  }
+
+  if (whatsNewHistoryEl) {
+    whatsNewHistoryEl.classList.toggle('hidden', isCurrentTab);
+    whatsNewHistoryEl.replaceChildren();
+    if (history.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'whats-new-history-empty';
+      empty.textContent = t('whats_new.history_empty');
+      whatsNewHistoryEl.appendChild(empty);
+    } else {
+      for (const rel of history) {
+        const entry = document.createElement('div');
+        entry.className = 'whats-new-history-entry';
+
+        const meta = document.createElement('div');
+        meta.className = 'whats-new-history-meta';
+
+        const ver = document.createElement('span');
+        ver.className = 'whats-new-history-ver';
+        ver.textContent = `v${rel.version}`;
+
+        const dt = document.createElement('span');
+        dt.className = 'whats-new-history-date';
+        dt.textContent = rel.date;
+
+        meta.appendChild(ver);
+        meta.appendChild(dt);
+        entry.appendChild(meta);
+
+        if (rel.headline) {
+          const hTitle = document.createElement('div');
+          hTitle.className = 'whats-new-history-title';
+          hTitle.textContent = rel.headline;
+          entry.appendChild(hTitle);
+        }
+
+        const ul = document.createElement('ul');
+        ul.className = 'whats-new-history-bullets';
+        for (const h of rel.highlights) {
+          const li = document.createElement('li');
+          li.textContent = h.detail ? `${h.title}：${h.detail}` : h.title;
+          ul.appendChild(li);
+        }
+        entry.appendChild(ul);
+        whatsNewHistoryEl.appendChild(entry);
+      }
+    }
+  }
+
+  if (btnWhatsNewActionEl) {
+    if (isCurrentTab && activeWhatsNewQuickAction) {
+      btnWhatsNewActionEl.textContent = activeWhatsNewQuickAction.label;
+      btnWhatsNewActionEl.classList.remove('hidden');
+    } else {
+      btnWhatsNewActionEl.classList.add('hidden');
+    }
+  }
+
+  if (btnWhatsNewConfirmEl) {
+    btnWhatsNewConfirmEl.textContent = t('whats_new.primary_cta');
+  }
+}
+
+function openWhatsNew(tab: 'current' | 'history' = 'current'): void {
+  if (onboardingOpen) {
+    onboardingOpen = false;
+    renderOnboardingUI();
+  }
+  whatsNewTab = tab;
+  whatsNewOpen = true;
+  renderWhatsNewUI();
+  if (whatsNewScrollEl) {
+    whatsNewScrollEl.scrollTop = 0;
+  }
+}
+
+function closeWhatsNew(markSeen = true, jumpTab?: 'moyu' | 'looks' | 'interact'): void {
+  whatsNewOpen = false;
+  if (markSeen) {
+    whatsNewDismissedThisSession = true;
+    if (currentAppVersion && settings.lastSeenVersion !== currentAppVersion) {
+      settings = { ...settings, lastSeenVersion: currentAppVersion };
+      if (inTauri) {
+        void applySettingsPatch({ lastSeenVersion: currentAppVersion });
+      }
+    }
+  }
+  renderWhatsNewUI();
+  if (jumpTab === 'moyu') {
+    switchTab('moyu');
+  } else if (jumpTab === 'looks') {
+    switchTab('appearance');
+  } else if (jumpTab === 'interact') {
+    switchTab('interact');
   }
 }
 
@@ -1945,6 +2158,9 @@ function syncUI(): void {
   if (onboardingOpen) {
     renderOnboardingUI();
   }
+  if (whatsNewOpen) {
+    renderWhatsNewUI();
+  }
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -2556,6 +2772,9 @@ async function bootstrap(): Promise<void> {
         case 'open-guide':
           openOnboardingGuide(0);
           break;
+        case 'open-whats-new':
+          openWhatsNew('current');
+          break;
         case 'quit':
           void invoke('quit_app');
           break;
@@ -2735,6 +2954,7 @@ async function bootstrap(): Promise<void> {
       loadedAdmin,
       loadedRuntime,
       loadedDisplays,
+      loadedPendingWhatsNew,
     ] = await Promise.all([
       invoke<AppSettings>('get_settings'),
       invoke<CatSkinConfig[]>('get_cats'),
@@ -2751,6 +2971,7 @@ async function bootstrap(): Promise<void> {
         selectedId: null,
         displays: [],
       })),
+      invoke<PendingWhatsNewPayload | null>('get_pending_whats_new').catch(() => null),
     ]);
     settings = { ...loadedSettings };
     adminStatus = loadedAdmin;
@@ -2768,6 +2989,16 @@ async function bootstrap(): Promise<void> {
     if (resolvedLoc) {
       resolvedBackendLocale = resolvedLoc;
     }
+    if (loadedPendingWhatsNew && typeof loadedPendingWhatsNew.version === 'string') {
+      pendingWhatsNewNotes = loadedPendingWhatsNew;
+    }
+    const liveParams = new URLSearchParams(window.location.search);
+    const liveGuide = liveParams.get('guide');
+    if (liveGuide === '1') previewGuideMode = 'show';
+    else if (liveGuide === '0') previewGuideMode = 'hide';
+    const liveWhatsNew = liveParams.get('whatsnew');
+    if (liveWhatsNew === '1') previewWhatsNewMode = 'show';
+    else if (liveWhatsNew === '0') previewWhatsNewMode = 'hide';
   } catch (err) {
     inTauri = false;
     console.warn('Running menu outside Tauri IPC:', err);
@@ -2819,6 +3050,9 @@ async function bootstrap(): Promise<void> {
     const qGuide = params.get('guide');
     if (qGuide === '1') previewGuideMode = 'show';
     else if (qGuide === '0') previewGuideMode = 'hide';
+    const qWhatsNew = params.get('whatsnew');
+    if (qWhatsNew === '1') previewWhatsNewMode = 'show';
+    else if (qWhatsNew === '0') previewWhatsNewMode = 'hide';
     const qStep = Number(params.get('step'));
     if (Number.isInteger(qStep) && qStep >= 0 && qStep <= 3) {
       previewGuideStep = qStep;
@@ -2867,7 +3101,7 @@ async function bootstrap(): Promise<void> {
     if (qFed !== null && Number.isFinite(Number(qFed))) {
       settings.treatFedCount = Math.max(0, Math.floor(Number(qFed)));
     }
-    // Populate all 8 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
+    // Populate all 9 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
     catList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
@@ -2876,6 +3110,7 @@ async function bootstrap(): Promise<void> {
       { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', emoji: '☕', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'british-blue', name: '英短蓝猫', emoji: '🐾', furColor: '#768292', accentColor: '#f0b34c', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'capybara', name: '卡皮巴拉', emoji: '🍊', furColor: '#a67b51', accentColor: '#f59428', builtin: true },
+      { ...DEFAULT_BUILTIN_CATS[0], id: 'caodiniu', name: '草地牛', emoji: '🐮', furColor: '#f6f4f0', accentColor: '#76c43e', builtin: true },
     ];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
@@ -2900,6 +3135,7 @@ async function bootstrap(): Promise<void> {
     syncUI();
     renderMoyuUI();
     renderFooterUpdateState();
+    renderWhatsNewUI();
   });
   syncUI();
   renderMoyuUI();
@@ -2910,6 +3146,8 @@ async function bootstrap(): Promise<void> {
 
   if (previewGuideMode === 'show') {
     openOnboardingGuide(previewGuideStep);
+  } else if (previewWhatsNewMode === 'show') {
+    openWhatsNew('current');
   } else if (
     !pendingTab &&
     previewGuideMode === 'auto' &&
@@ -2918,7 +3156,49 @@ async function bootstrap(): Promise<void> {
     !onboardingDismissedThisSession
   ) {
     openOnboardingGuide(0);
+  } else if (
+    previewWhatsNewMode === 'auto' &&
+    inTauri &&
+    shouldShowWhatsNew({
+      currentVersion: currentAppVersion,
+      lastSeenVersion: settings.lastSeenVersion,
+      onboardingSeen: Boolean(settings.onboardingSeen),
+      hasPendingTab: Boolean(pendingTab),
+      dismissedThisSession: whatsNewDismissedThisSession,
+    })
+  ) {
+    openWhatsNew('current');
   }
+
+  btnWhatsNewCloseEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWhatsNew(true);
+  });
+
+  btnWhatsNewConfirmEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWhatsNew(true);
+  });
+
+  btnWhatsNewActionEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const targetTab = activeWhatsNewQuickAction?.tab;
+    closeWhatsNew(true, targetTab);
+  });
+
+  btnWhatsNewTabCurrentEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    whatsNewTab = 'current';
+    renderWhatsNewUI();
+    if (whatsNewScrollEl) whatsNewScrollEl.scrollTop = 0;
+  });
+
+  btnWhatsNewTabHistoryEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    whatsNewTab = 'history';
+    renderWhatsNewUI();
+    if (whatsNewScrollEl) whatsNewScrollEl.scrollTop = 0;
+  });
 
   guideDotsEl?.addEventListener('click', (e) => {
     const dot = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-guidestep]');
@@ -3394,7 +3674,9 @@ async function bootstrap(): Promise<void> {
       !nameTagComposing &&
       document.activeElement !== nameTagInputEl
     ) {
-      if (onboardingOpen) {
+      if (whatsNewOpen) {
+        closeWhatsNew(true);
+      } else if (onboardingOpen) {
         closeOnboardingGuide(true);
       } else {
         closeMenu();
@@ -3650,6 +3932,16 @@ async function bootstrap(): Promise<void> {
       const pendingTab = await applyPendingMenuTab();
       if (!pendingTab && !settings.onboardingSeen && !onboardingDismissedThisSession) {
         openOnboardingGuide(0);
+      } else if (
+        shouldShowWhatsNew({
+          currentVersion: currentAppVersion,
+          lastSeenVersion: settings.lastSeenVersion,
+          onboardingSeen: Boolean(settings.onboardingSeen),
+          hasPendingTab: Boolean(pendingTab),
+          dismissedThisSession: whatsNewDismissedThisSession,
+        })
+      ) {
+        openWhatsNew('current');
       }
       if (tabBodyEl) tabBodyEl.scrollTop = 0;
     } catch {}

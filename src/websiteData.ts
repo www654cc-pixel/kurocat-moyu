@@ -59,6 +59,14 @@ export const SHOWCASE_CATS: ShowcaseCat[] = [
     tagDefault: '卡皮',
   },
   {
+    id: 'caodiniu',
+    name: '草地牛',
+    subtitle: '皱眉奶牛 · 严肃呆萌',
+    coatHex: '#f6f4f0',
+    eyeHex: '#202025',
+    tagDefault: '草地牛',
+  },
+  {
     id: 'black',
     name: '小黑猫',
     subtitle: '哑光曜黑 · 荧光柠眼',

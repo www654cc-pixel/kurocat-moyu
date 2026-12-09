@@ -9630,19 +9630,45 @@ export class KuroCatEngine {
     const earMountX =
       (33 * (0.45 + 0.55 * hwScale) +
         jawSq * 5.0 +
-        (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : earShape === 'capybara' ? 4.5 : 0)) *
+        (earShape === 'floppy'
+          ? 6.5
+          : earShape === 'folded'
+            ? 3.5
+            : earShape === 'capybara'
+              ? 4.5
+              : earShape === 'caodiniu'
+                ? 7.5
+                : 0)) *
       contour.earSpacing;
     const earMountY =
       -28 -
       jawSq * 2.5 -
       (isOval ? 3.5 : 0) +
-      (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : earShape === 'capybara' ? 3.5 : 0);
+      (earShape === 'floppy'
+        ? 11.5
+        : earShape === 'folded'
+          ? 5.5
+          : earShape === 'capybara'
+            ? 3.5
+            : earShape === 'caodiniu'
+              ? 12.0
+              : 0);
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
       ctx.translate(sideSign * (earMountX + airplaneSpread) + this.faceTurnX * 0.18, earMountY + airplaneDrop);
       const baseEarRot =
-        earShape === 'wide' ? 0.28 : earShape === 'folded' ? 0.34 : earShape === 'floppy' ? 0.14 : earShape === 'capybara' ? 0.26 : 0.08;
+        earShape === 'wide'
+          ? 0.28
+          : earShape === 'folded'
+            ? 0.34
+            : earShape === 'floppy'
+              ? 0.14
+              : earShape === 'capybara'
+                ? 0.26
+                : earShape === 'caodiniu'
+                  ? 0.10
+                  : 0.08;
       ctx.rotate(sideSign * (baseEarRot + contour.earTilt - earPerk + twitch));
       ctx.scale(earScale, earScale);
 
@@ -9657,6 +9683,10 @@ export class KuroCatEngine {
           // Compact rounded side-set capybara ear
           const r = 13.5;
           ctx.arc(sideSign * 1.5, -1, r, Math.PI * 0.88, Math.PI * 2.12);
+          if (!strokeOnly) ctx.closePath();
+        } else if (earShape === 'caodiniu') {
+          // Horizontal leaf-shaped cow ear protruding outward from temples
+          ctx.ellipse(sideSign * 11.5, 1.5, 15.5, 8.2, sideSign * 0.12, 0, Math.PI * 2);
           if (!strokeOnly) ctx.closePath();
         } else if (earShape === 'tall') {
           // Fox / bunny / corgi tall alert pointed ear
@@ -9741,6 +9771,8 @@ export class KuroCatEngine {
           ctx.arc(sideSign * 1, -1, 10.2, Math.PI * 0.95, Math.PI * 2.05);
         } else if (earShape === 'capybara') {
           ctx.arc(sideSign * 1.5, -0.5, 7.6, Math.PI * 0.92, Math.PI * 2.08);
+        } else if (earShape === 'caodiniu') {
+          ctx.ellipse(sideSign * 11.0, 2.0, 9.8, 4.6, sideSign * 0.12, 0, Math.PI * 2);
         } else if (earShape === 'tall') {
           ctx.moveTo(sideSign * 9, 9);
           ctx.bezierCurveTo(sideSign * 10, -8, sideSign * 6, -24, sideSign * 1.5, -23);
@@ -9850,6 +9882,17 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.ellipse(-1.6, -1.1, 2.1, 0.75, -0.12, 0, Math.PI * 2);
         ctx.fill();
+      } else if (contour.noseShape === 'caodiniu') {
+        // Wide pale peach cow snout pad + widely spaced horizontal-oval nostrils
+        ctx.fillStyle = '#f3d8d0';
+        ctx.beginPath();
+        ctx.ellipse(0, 1.8, 17.5, 10.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = s.noseColor;
+        ctx.beginPath();
+        ctx.ellipse(-6.8, -0.4, 2.35, 1.35, -0.16, 0, Math.PI * 2);
+        ctx.ellipse(6.8, -0.4, 2.35, 1.35, 0.16, 0, Math.PI * 2);
+        ctx.fill();
       } else if (contour.noseShape === 'small') {
         ctx.ellipse(0, 0, 2.6, 2.0, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -9909,6 +9952,12 @@ export class KuroCatEngine {
         ctx.moveTo(-6.0, 2.2);
         ctx.quadraticCurveTo(-2.8, 1.0, 0, -0.4);
         ctx.quadraticCurveTo(2.8, 1.0, 6.0, 2.2);
+        ctx.stroke();
+      } else if (contour.mouthShape === 'caodiniu') {
+        // Short slightly-downward-curved deadpan cow frown (no philtrum)
+        ctx.beginPath();
+        ctx.moveTo(-4.8, 1.8);
+        ctx.quadraticCurveTo(0, 0.3, 4.8, 1.8);
         ctx.stroke();
       } else if (contour.mouthShape === 'open') {
         ctx.fillStyle = '#c85b6f';

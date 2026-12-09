@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  isCaodiniuBreedId,
   isCapybaraBreedId,
   isNonCatBreedId,
   resolveCatContour,
@@ -14,6 +15,14 @@ import {
   sampleCapybaraZenChew,
   shapeCapybaraHeadPose,
 } from './capybaraMotion';
+import { CaodiniuRig3D } from './caodiniuRig3d';
+import {
+  getCaodiniuIdlePool,
+  sampleCaodiniuGlare,
+  sampleCaodiniuRuminate,
+  sampleCaodiniuSigh,
+  shapeCaodiniuHeadPose,
+} from './caodiniuMotion';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
 import type { PadPoint } from './trackpad';
 import type { CatHitZone, PeekEdge } from './engineTypes';
@@ -168,7 +177,10 @@ interface IdleAct3D {
     | 'groom'
     | 'knead'
     | 'zenChew'
-    | 'earWiggle';
+    | 'earWiggle'
+    | 'emoSigh'
+    | 'sideGlare'
+    | 'ruminate';
   t0: number;
   dur: number;
   side: -1 | 1;
@@ -799,6 +811,7 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uIs3D: { value: 1 },
       uLimbalAmt: { value: 0.76 },
       uCapyEye: { value: 0 },
+      uCaodiniuEye: { value: 0 },
     },
     transparent: true,
     depthTest: true,
@@ -845,6 +858,7 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uniform float uIs3D;
       uniform float uLimbalAmt;
       uniform float uCapyEye;
+      uniform float uCaodiniuEye;
       varying vec2 vEye;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
@@ -867,20 +881,23 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
         float lidAlpha = 1.0;
         float lashMask = 0.0;
         float lidShadow = 0.0;
-        if (uCross > 0.01 || uRestSquint > 0.01 || uBlink > 0.01) {
-          float crossY = uCross > 0.01 ? (mix(1.18, 0.22, uCross) + uSide * p.x * 0.34 * uCross) : 2.0;
-          float restMinY = uCapyEye > 0.5 ? 0.34 : -0.08;
-          float restY = uRestSquint > 0.01 ? mix(1.06, restMinY, uRestSquint) : 2.0;
+        if (uCaodiniuEye > 0.5 || uCross > 0.01 || uRestSquint > 0.01 || uBlink > 0.01) {
+          float cowCross = uCaodiniuEye > 0.5 ? clamp(0.86 + uCross * 0.12, 0.0, 1.0) : uCross;
+          float crossY = cowCross > 0.01
+            ? (mix(1.18, uCaodiniuEye > 0.5 ? 0.26 : 0.22, cowCross) + uSide * p.x * (uCaodiniuEye > 0.5 ? 0.50 : 0.34) * cowCross)
+            : 2.0;
+          float restMinY = uCapyEye > 0.5 ? 0.28 : -0.08;
+          float restY = (uCaodiniuEye < 0.5 && uRestSquint > 0.01) ? mix(1.06, restMinY, uRestSquint) : 2.0;
           float blinkCurve = -0.14 * (1.0 - clamp(p.x * p.x, 0.0, 1.0)) * uBlink;
           float blinkY = uBlink > 0.01 ? (mix(1.12, -0.78, uBlink) + blinkCurve) : 2.0;
           float lidY = min(min(crossY, restY), blinkY);
-          float lidAmt = max(max(uCross, uRestSquint), uBlink);
-          float lashH = (uCapyEye > 0.5 ? 0.12 : 0.115) * smoothstep(0.04, 0.28, lidAmt);
+          float lidAmt = max(max(cowCross, uRestSquint), uBlink);
+          float lashH = (uCapyEye > 0.5 ? 0.12 : uCaodiniuEye > 0.5 ? 0.13 : 0.115) * smoothstep(0.04, 0.28, lidAmt);
           float lidDist = p.y - lidY;
           if (lidDist > lashH + aa) discard;
           lidAlpha = 1.0 - smoothstep(lashH - aa, lashH + aa, lidDist);
           lashMask = smoothstep(-aa, aa, lidDist);
-          lidShadow = smoothstep(-0.28, 0.0, lidDist) * (uCapyEye > 0.5 ? 0.16 : 0.30) * lidAmt;
+          lidShadow = smoothstep(-0.56, 0.0, lidDist) * (uCapyEye > 0.5 ? 0.16 : uCaodiniuEye > 0.5 ? 0.44 : 0.30) * lidAmt;
         }
 
         // Cornea dome refraction parallax: shifts internal iris & pupil deep inside glass cabochon
@@ -893,11 +910,40 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
         vec2 pIris = p - eyeParallax;
         float rIris = length(pIris);
 
-        // Deep glass-cabochon iris gradient (or iconic chill dark-espresso horizontal slit bean eye for Capybara!)
+        // Deep glass-cabochon iris gradient (or chill Capybara slit / semi-realistic brooding 草地牛 eye!)
         float ty = clamp(0.5 - pIris.y * 0.52, 0.0, 1.0);
         vec3 col = mix(uEyeTop, uEyeBottom, smoothstep(0.05, 0.96, ty));
         float limbal = smoothstep(0.73, 0.98, r);
-        if (uCapyEye > 0.5) {
+        if (uCaodiniuEye > 0.5) {
+          // 1:1 Original viral 草地牛 semi-realistic brooding anime eye ("严肃死盯 / 反差萌"):
+          // bright crisp sclera, heavy hooded upper lash & fine lower lash rim, large dark charcoal iris shadowed under lid!
+          float scleraShade = mix(1.0, 0.86, smoothstep(0.46, 1.0, r));
+          col = mix(uEyeTop, uEyeBottom, clamp(0.5 - p.y * 0.5, 0.0, 1.0)) * scleraShade;
+          float lowerLash = smoothstep(0.84, 0.98, r) * smoothstep(0.15, -0.55, p.y) * 0.65;
+          float upperRim = smoothstep(0.84, 0.99, r) * smoothstep(-0.20, 0.55, p.y) * 0.88;
+          col = mix(col, uLashCol, max(lowerLash, upperRim));
+          // Slightly larger, darker semi-realistic iris tucked near upper lid so clean white sclera shows below & outer corner
+          vec2 cp = p - uPupilCenter * 0.44 - vec2(-uSide * 0.09, 0.09);
+          vec2 cpCircle = vec2(cp.x, cp.y * 0.48);
+          float irDist = length(cpCircle) / 0.66;
+          float irAA = max(EYE_FWIDTH(irDist), 0.032);
+          float irisMask = (1.0 - smoothstep(1.0 - irAA, 1.0 + irAA, irDist)) * (1.0 - smoothstep(0.91, 0.98, r));
+          vec3 darkIrisTop = vec3(0.042, 0.038, 0.036);
+          vec3 darkIrisLow = vec3(0.14, 0.112, 0.098);
+          vec3 irisCol = mix(darkIrisTop, darkIrisLow, smoothstep(0.28, -0.82, cpCircle.y / 0.66));
+          irisCol = mix(irisCol, vec3(0.025, 0.022, 0.020), smoothstep(0.72, 0.98, irDist));
+          col = mix(col, irisCol, irisMask);
+          float pDist = length(cpCircle) / 0.46;
+          float pAA = max(EYE_FWIDTH(pDist), 0.040);
+          float cowPupil = (1.0 - smoothstep(1.0 - pAA, 1.0 + pAA, pDist)) * irisMask;
+          col = mix(col, uPupilCol, cowPupil);
+          col *= (1.0 - lidShadow);
+          if (uShineAmt > 0.02) {
+            float dDot = length(cpCircle - vec2(-0.20, 0.12));
+            float hDot = 1.0 - smoothstep(0.056, 0.098, dDot);
+            col = mix(col, vec3(1.0, 0.99, 0.98), clamp(hDot * 0.95, 0.0, 1.0) * irisMask);
+          }
+        } else if (uCapyEye > 0.5) {
           // Authentic chill zen Capybara dark-espresso slit/bean eye with subtle glossy satin specular dot
           float beanGlow = smoothstep(0.05, 0.90, -p.y) * (1.0 - smoothstep(0.50, 0.98, r));
           col = mix(uEyeTop, uEyeBottom, beanGlow * 0.45);
@@ -1527,6 +1573,18 @@ export class KuroCatEngine3D {
   private headsetOn = false;
   private readonly capybaraTangerine = new CapybaraTangerine3D();
   private isCapybara = false;
+  private readonly caodiniuRig = new CaodiniuRig3D();
+  private isCaodiniu = false;
+  private pawGeoPlush!: THREE.BufferGeometry;
+  private pawGeoHoof!: THREE.BufferGeometry;
+  private cowSighSlump = 0;
+  private cowSighFurrow = 0;
+  private cowGlareFurrow = 0;
+  private cowGlareAsym = 0;
+  private cowGlareGazeX = 0;
+  private cowGlareYaw = 0;
+  private cowRuminateAmt = 0;
+  private cowRuminateShiftX = 0;
   private capyChewAmt = 0;
   private capyChewPuff = 0;
   private capyEarFlutterL = 0;
@@ -1956,6 +2014,8 @@ export class KuroCatEngine3D {
   private readonly tmpPawQuatPriv = new THREE.Quaternion();
   private readonly tmpPawEuler = new THREE.Euler();
   private readonly tmpArmOff = new THREE.Vector3();
+  private readonly tmpArmShadowL = new THREE.Vector4(-0.42, 0.45, 0.48, 0);
+  private readonly tmpArmShadowR = new THREE.Vector4(0.42, 0.45, 0.48, 0);
   private readonly tmpFxPos = new THREE.Vector3();
   private readonly tmpMat4 = new THREE.Matrix4();
   private readonly tmpPeekC1 = new THREE.Vector3();
@@ -2118,6 +2178,8 @@ export class KuroCatEngine3D {
 
     // 2) Subtle Grounded Side Hind Paws with Underside Toe Beans (peek cleanly when scruffed!)
     const pawGeo = this.makePlushPawGeo();
+    this.pawGeoPlush = pawGeo;
+    this.pawGeoHoof = this.makeCowHoofGeo();
     const toeBeanGeo = this.makeToeBeanPadGeo();
     for (const s of [-1, 1] as const) {
       const hp = new THREE.Mesh(pawGeo, this.pawMat);
@@ -2778,6 +2840,8 @@ export class KuroCatEngine3D {
     this.headsetGroup.visible = false;
     this.headMount.add(this.headsetGroup);
     this.headMount.add(this.capybaraTangerine.root);
+    this.headMount.add(this.caodiniuRig.headGroup);
+    this.catRoot.add(this.caodiniuRig.meadowGroup);
   }
 
   private makePlushPawGeo(): THREE.SphereGeometry {
@@ -2797,6 +2861,26 @@ export class KuroCatEngine3D {
         z += (lobe * 0.120 - groove * 0.130) * frontU;
       }
       q.setXYZ(i, x * (1 + 0.11 * z), y < 0 ? y * 0.48 : y * 1.03, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /** Smooth rounded cloven cow hoof geometry for 草地牛 (no feline 3-toe ridges!). */
+  private makeCowHoofGeo(): THREE.SphereGeometry {
+    const g = new THREE.SphereGeometry(1, 28, 16);
+    const q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const x = q.getX(i);
+      const y = q.getY(i);
+      let z = q.getZ(i);
+      // Subtle single center hoof cleft at the leading tip + smooth plump rounded cap
+      if (z > 0.25) {
+        const frontU = smoothstep(0.25, 0.94, z) * smoothstep(-0.35, 0.22, y);
+        const cleft = Math.exp(-((x / 0.105) ** 2));
+        z -= cleft * 0.115 * frontU;
+      }
+      q.setXYZ(i, x * 0.94, y < 0 ? y * 0.44 : y * 1.06, z * 0.98);
     }
     g.computeVertexNormals();
     return g;
@@ -2884,7 +2968,33 @@ export class KuroCatEngine3D {
         g.translate(0, 0, -0.006 * sc);
         g.rotateZ(side * 0.28);
         g.rotateY(side * 0.16);
-        g.translate(side * 0.072 * sc, 0, -0.006 * sc);
+        g.translate(side * 0.068 * sc, 0, -0.013 * sc);
+        parts.push({ geo: g });
+      }
+      const merged = mergeStaticGeometries(parts);
+      for (const p of parts) p.geo.dispose();
+      merged.computeVertexNormals();
+      return merged;
+    }
+
+    if (shape === 'caodiniu') {
+      // 1:1 Original viral 草地牛 distinct wider-spaced slanted oval cow nostrils on the broad lower muzzle!
+      const parts: Array<{ geo: THREE.BufferGeometry }> = [];
+      for (const side of [-1, 1] as const) {
+        const ns = new THREE.Shape();
+        ns.absellipse(0, 0, 0.0215 * sc, 0.0108 * sc, 0, Math.PI * 2, false, 0);
+        const g = new THREE.ExtrudeGeometry(ns, {
+          depth: 0.004 * sc,
+          bevelEnabled: true,
+          bevelThickness: 0.002 * sc,
+          bevelSize: 0.0018 * sc,
+          bevelSegments: 4,
+          curveSegments: 14,
+        });
+        g.translate(0, 0, -0.002 * sc);
+        g.rotateZ(side * 0.24);
+        g.rotateY(side * 0.24);
+        g.translate(side * 0.125 * sc, 0, -0.008 * sc);
         parts.push({ geo: g });
       }
       const merged = mergeStaticGeometries(parts);
@@ -2942,9 +3052,14 @@ export class KuroCatEngine3D {
   ): void {
     const sc = Math.max(0.5, Math.min(1.8, scale));
     const isCapyMouth = shape === 'capybara';
-    const baseY = isCapyMouth ? -0.088 - offsetY * 0.035 : noseY - 0.033 - offsetY * 0.048;
+    const isCowMouth = shape === 'caodiniu';
+    const baseY = isCapyMouth
+      ? -0.088 - offsetY * 0.035
+      : isCowMouth
+        ? -0.262 - offsetY * 0.035
+        : noseY - 0.033 - offsetY * 0.048;
     const halfW = 0.066 * sc;
-    const thick = (isCapyMouth ? 0.0095 : 0.0052) * Math.max(0.8, Math.sqrt(sc));
+    const thick = (isCapyMouth ? 0.0095 : isCowMouth ? 0.0118 : 0.0052) * Math.max(0.8, Math.sqrt(sc));
 
     // Crisp vertical philtrum cleft running down the center of the brown snout from between the nostrils to the mouth!
     const philTopY = isCapyMouth ? noseY - 0.006 : noseY - 0.018 * this.currentContour.noseScale;
@@ -2962,7 +3077,20 @@ export class KuroCatEngine3D {
       this.currentContour.noseShape !== 'none' &&
       (shape === 'w' || shape === 'blep' || shape === 'capybara');
 
-    if (shape === 'capybara') {
+    if (shape === 'caodiniu') {
+      // 1:1 Original viral 草地牛 fuller slightly-parted serious dark pouty mouth low on the broad cow muzzle!
+      const cowW = 0.128 * sc;
+      this.mouthTube.update(
+        (t, out) => {
+          const u = mix(-1, 1, t);
+          const x = u * cowW;
+          const arch = 0.012 * (1 - u * u) - 0.010 * sc * u * u;
+          const y = baseY + arch;
+          out.set(x, y, this.surfaceZ(x, y) + 0.016);
+        },
+        (t) => thick * (0.38 + 0.86 * Math.pow(Math.sin(t * Math.PI), 0.72)),
+      );
+    } else if (shape === 'capybara') {
       // Iconic calm Capybara inverted-V / gentle "人" split-lip mouth nestled comfortably inside the lower brown snout oval
       const capyW = 0.078 * sc;
       this.mouthTube.update(
@@ -3172,6 +3300,19 @@ export class KuroCatEngine3D {
           [0.0, 0.186],
         ];
         break;
+      case 'caodiniu':
+        // 1:1 Original viral 草地牛 compact cupped rounded baby-calf ears!
+        earPts = [
+          [0.084, -0.05],
+          [0.120, 0.03],
+          [0.136, 0.12],
+          [0.122, 0.21],
+          [0.090, 0.28],
+          [0.052, 0.326],
+          [0.022, 0.346],
+          [0.0, 0.354],
+        ];
+        break;
       default:
         earPts = [
           [0.23, -0.05],
@@ -3226,8 +3367,19 @@ export class KuroCatEngine3D {
                 ? 0.22
                 : shape === 'capybara'
                   ? 0.175
-                  : 0.30;
-      const wMax = shape === 'wide' ? 0.24 : shape === 'round' ? 0.19 : shape === 'capybara' ? 0.145 : 0.18;
+                  : shape === 'caodiniu'
+                    ? 0.355
+                    : 0.30;
+      const wMax =
+        shape === 'wide'
+          ? 0.24
+          : shape === 'round'
+            ? 0.19
+            : shape === 'capybara'
+              ? 0.145
+              : shape === 'caodiniu'
+                ? 0.165
+                : 0.18;
       for (let i = 0; i < pos.count; i++) {
         let x = pos.getX(i);
         const y = pos.getY(i);
@@ -3321,10 +3473,21 @@ export class KuroCatEngine3D {
       const sx = Math.abs(x) / 0.258;
       const sy = Math.abs(yLocal - 1.545) / 0.232;
       const snoutR = Math.pow(sx ** 2.60 + sy ** 2.60, 1 / 2.60);
-      const snoutBlock = Math.exp(-(snoutR ** 2.30));
+      const snoutBlock = Math.exp(-(snoutR ** 2.35));
       // Soft twin upper-muzzle cushions framing the vertical philtrum cleft
       const snoutPuff =
-        symGauss(x, 0.090, 0.094) * Math.exp(-(((yLocal - 1.470) / 0.100) ** 2));
+        symGauss(x, 0.092, 0.088) * Math.exp(-(((yLocal - 1.472) / 0.096) ** 2));
+      // Carved vertical philtrum cleft + twin nostril recesses in the snout mesh for real 3D specular/shadow catches
+      const philCleft =
+        Math.exp(-((x / 0.028) ** 2)) * Math.exp(-(((yLocal - 1.540) / 0.085) ** 2));
+      const nostrilRecess =
+        symGauss(x, 0.068, 0.036) * Math.exp(-(((yLocal - 1.652) / 0.025) ** 2));
+      // Sculpted 3D eye-socket hollows + subtle upper brow ridge for chill Capybara eyes
+      const cEyeX = 0.328 * hw;
+      const cEyeY = 1.725;
+      const cSocket = symGauss(x, cEyeX, 0.095) * Math.exp(-(((yLocal - cEyeY) / 0.062) ** 2));
+      const cBrow =
+        symGauss(x, cEyeX, 0.105) * Math.exp(-(((yLocal - (cEyeY + 0.068)) / 0.044) ** 2));
       // Smooth sloping nasal bridge connecting the narrow forehead straight onto the projecting snout
       const snoutBridge =
         Math.exp(-((x / 0.205) ** 2)) * Math.exp(-(((yLocal - 1.695) / 0.115) ** 2));
@@ -3335,12 +3498,47 @@ export class KuroCatEngine3D {
       const chinTuck =
         Math.exp(-((x / 0.31) ** 2)) * Math.exp(-(((yLocal - 1.23) / 0.090) ** 2));
       return (
-        0.315 * snoutBlock +
-        0.040 * snoutPuff +
+        0.335 * snoutBlock +
+        0.044 * snoutPuff -
+        0.020 * philCleft -
+        0.015 * nostrilRecess -
+        0.020 * cSocket +
+        0.013 * cBrow +
         0.115 * snoutBridge +
         0.078 * jowls -
-        0.026 * chinTuck +
+        0.028 * chinTuck +
         0.036 * chestBarrel
+      );
+    }
+
+    if (contour.faceShape === 'caodiniu') {
+      // Smooth plump pear-calf torso below the broad heavy cow chin (ZERO muscular pec bulge!)
+      if (yLocal < 0.94) return 0;
+
+      // 1:1 Original viral 草地牛 broad, full, heavy lower cow jaw & wide smoothly-integrated muzzle
+      const sx = Math.abs(x) / 0.46;
+      const sy = Math.abs(yLocal - 1.32) / 0.24;
+      const snoutR = Math.pow(sx ** 2.30 + sy ** 2.30, 1 / 2.30);
+      const cowMuzzle = Math.exp(-(snoutR ** 2.15));
+      const cowBridge =
+        Math.exp(-((x / 0.24) ** 2)) * Math.exp(-(((yLocal - 1.52) / 0.13) ** 2));
+      const cowEyeX = 0.175 * hw;
+      const cowEyeY = 1.628;
+      const cowSocket = symGauss(x, cowEyeX, 0.125) * Math.exp(-(((yLocal - cowEyeY) / 0.066) ** 2));
+      const cowBrowRidge =
+        symGauss(x, cowEyeX, 0.138) * Math.exp(-(((yLocal - (cowEyeY + 0.050)) / 0.044) ** 2));
+      const cowCheeks =
+        symGauss(x, 0.44 * hw, 0.22 * hw) * Math.exp(-(((yLocal - 1.34) / 0.19) ** 2));
+      // Soft lower-chin undercut right above the huddled chest/arms
+      const cowChinTuck =
+        Math.exp(-((x / 0.44) ** 2)) * Math.exp(-(((yLocal - 0.99) / 0.085) ** 2));
+      return (
+        0.135 * cowMuzzle +
+        0.046 * cowBridge -
+        0.022 * cowSocket +
+        0.020 * cowBrowRidge +
+        0.038 * cowCheeks -
+        0.026 * cowChinTuck
       );
     }
 
@@ -3383,6 +3581,8 @@ export class KuroCatEngine3D {
     const jawSq = contour.jawSquareness;
     const chubby = contour.bodyChubbiness;
     const isCapy = contour.faceShape === 'capybara';
+    const isCow = contour.faceShape === 'caodiniu';
+    const isHighResBody = isCapy || isCow;
     const isFox = contour.faceShape === 'fox';
     const isWide = contour.faceShape === 'wide';
     const isOval = contour.faceShape === 'oval';
@@ -3397,8 +3597,8 @@ export class KuroCatEngine3D {
           [0.86 * chubby, 0.48],
           [0.80 * chubby, 0.74],
           [0.71 * chubby, 0.98],
-          [0.65 * mix(chubby, hw, 0.45), 1.18],
-          [0.63 * hw, 1.32],
+          [0.665 * mix(chubby, hw, 0.45), 1.18],
+          [0.64 * hw, 1.32],
           [0.62 * hw, 1.46],
           [0.555 * hw, 1.61],
           [0.465 * hw, 1.73],
@@ -3406,23 +3606,44 @@ export class KuroCatEngine3D {
           [0.13 * hw, 1.862],
           [0.0, 1.872],
         ]
-      : [
-          [0.0, 0.0],
-          [0.45 * mix(1, chubby, 0.65), 0.006],
-          [0.62 * chubby, 0.06],
-          [0.76 * chubby, 0.19],
-          [0.80 * chubby, 0.42],
-          [0.75 * chubby, 0.68],
-          [0.65 * chubby, 0.92],
-          [0.54 * mix(chubby, hw, 0.25), 1.12],
-          [0.47 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.26],
-          [0.64 * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05), 1.38],
-          [0.70 * hw * (isFox ? 0.90 : isWide ? 1.05 : 1.0) * (1 + jawSq * 0.05), 1.52],
-          [0.66 * hw * (1 + jawSq * 0.07) * (isOval ? 0.96 : 1.0), 1.67],
-          [0.56 * hw * (1 + jawSq * 0.16) * (isOval ? 0.95 : 1.0), 1.82],
-          [0.38 * hw * (1 + jawSq * 0.34), 1.932 - jawSq * 0.016 + (isOval ? 0.024 : 0)],
-          [0.0, BODY_H - jawSq * 0.020 + (isOval ? 0.04 : 0)],
-        ];
+      : isCow
+        ? [
+            // 1:1 Original viral 草地牛 squat chubby pear-dumpling baby-calf silhouette (aspect ~1.10, NOT a tall egg!):
+            // Wide plump sitting hips & belly tapering smoothly up through wide full cheeks into a low flat-rounded cow crown!
+            [0.0, 0.0],
+            [0.52 * mix(1, chubby, 0.55), 0.008],
+            [0.71 * mix(1, chubby, 0.56), 0.08],
+            [0.82 * mix(1, chubby, 0.56), 0.23],
+            [0.84 * mix(1, chubby, 0.56), 0.44],
+            [0.79 * mix(1, chubby, 0.52), 0.68],
+            [0.74 * mix(1, chubby, 0.48), 0.90],
+            [0.715 * mix(1, hw, 0.50), 1.08],
+            [0.705 * hw, 1.26],
+            [0.680 * hw, 1.41],
+            [0.625 * hw, 1.56],
+            [0.535 * hw, 1.69],
+            [0.405 * hw, 1.782],
+            [0.230 * hw, 1.830],
+            [0.105 * hw, 1.842],
+            [0.0, 1.848],
+          ]
+        : [
+            [0.0, 0.0],
+            [0.45 * mix(1, chubby, 0.65), 0.006],
+            [0.62 * chubby, 0.06],
+            [0.76 * chubby, 0.19],
+            [0.80 * chubby, 0.42],
+            [0.75 * chubby, 0.68],
+            [0.65 * chubby, 0.92],
+            [0.54 * mix(chubby, hw, 0.25), 1.12],
+            [0.47 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.26],
+            [0.64 * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05), 1.38],
+            [0.70 * hw * (isFox ? 0.90 : isWide ? 1.05 : 1.0) * (1 + jawSq * 0.05), 1.52],
+            [0.66 * hw * (1 + jawSq * 0.07) * (isOval ? 0.96 : 1.0), 1.67],
+            [0.56 * hw * (1 + jawSq * 0.16) * (isOval ? 0.95 : 1.0), 1.82],
+            [0.38 * hw * (1 + jawSq * 0.34), 1.932 - jawSq * 0.016 + (isOval ? 0.024 : 0)],
+            [0.0, BODY_H - jawSq * 0.020 + (isOval ? 0.04 : 0)],
+          ];
 
     const bodyCurve = new THREE.CatmullRomCurve3(
       ctrlPts.map(([r, y]) => new THREE.Vector3(r, y, 0)),
@@ -3431,12 +3652,12 @@ export class KuroCatEngine3D {
     );
     this.outlineSamplePts = bodyCurve.getSpacedPoints(360);
     const profile = bodyCurve
-      .getSpacedPoints(64)
+      .getSpacedPoints(isHighResBody ? 80 : 64)
       .map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
     profile[0].x = 0;
     profile[profile.length - 1].x = 0;
 
-    const segs = 72;
+    const segs = isHighResBody ? 96 : 72;
     const geo = new THREE.LatheGeometry(profile, segs, Math.PI, Math.PI * 2);
     const bPos = geo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
@@ -3536,28 +3757,32 @@ export class KuroCatEngine3D {
         ? 0.56 * hw + jawSq * 0.055
         : contour.earShape === 'capybara'
           ? 0.355 * hw
-          : 0.295 * mix(1.0, hw, 0.78) +
-            jawSq * 0.075 +
-            (contour.earShape === 'round'
-              ? 0.05
-              : contour.earShape === 'folded'
-                ? 0.06
-                : 0)) *
+          : contour.earShape === 'caodiniu'
+            ? 0.455 * hw
+            : 0.295 * mix(1.0, hw, 0.78) +
+              jawSq * 0.075 +
+              (contour.earShape === 'round'
+                ? 0.05
+                : contour.earShape === 'folded'
+                  ? 0.06
+                  : 0)) *
       contour.earSpacing;
     this.earMountY =
       (contour.earShape === 'floppy'
         ? 0.22 + jawSq * 0.04
         : contour.earShape === 'capybara'
           ? 0.235
-          : 0.255 +
-            jawSq * 0.105 +
-            (contour.earShape === 'round'
-              ? 0.068
-              : contour.earShape === 'small'
-                ? 0.065
-                : contour.earShape === 'folded'
-                  ? 0.025
-                  : 0)) +
+          : contour.earShape === 'caodiniu'
+            ? 0.158
+            : 0.255 +
+              jawSq * 0.105 +
+              (contour.earShape === 'round'
+                ? 0.068
+                : contour.earShape === 'small'
+                  ? 0.065
+                  : contour.earShape === 'folded'
+                    ? 0.025
+                    : 0)) +
       (isOval ? 0.028 : 0);
     this.earBaseTilt =
       (contour.earShape === 'wide'
@@ -3566,20 +3791,22 @@ export class KuroCatEngine3D {
           ? 0.30
           : contour.earShape === 'capybara'
             ? 0.24
-            : contour.earShape === 'small'
-              ? 0.14
-              : contour.earShape === 'folded'
-                ? 0.44
-                : contour.earShape === 'floppy'
-                  ? -0.24
-                  : 0.06) + contour.earTilt;
+            : contour.earShape === 'caodiniu'
+              ? 1.08
+              : contour.earShape === 'small'
+                ? 0.14
+                : contour.earShape === 'folded'
+                  ? 0.44
+                  : contour.earShape === 'floppy'
+                    ? -0.24
+                    : 0.06) + contour.earTilt;
     this.earBaseScale = contour.earScale;
     for (const e of this.ears) {
       e.mesh.geometry = nextEarGeo;
       e.tilt = this.earBaseTilt;
       e.group.scale.set(
         this.earBaseScale,
-        this.earBaseScale * (contour.earShape === 'capybara' ? 1.05 : 1.04),
+        this.earBaseScale * (contour.earShape === 'capybara' ? 1.05 : contour.earShape === 'caodiniu' ? 0.94 : 1.04),
         this.earBaseScale,
       );
     }
@@ -3587,16 +3814,29 @@ export class KuroCatEngine3D {
 
     // Re-conform curved eyes, blush, closed arcs, squint slits, nose, mouth, blep, eyebrows & whiskers onto the new face surface
     const isCapyFace = contour.faceShape === 'capybara';
+    const isCowFace = contour.faceShape === 'caodiniu';
     const eScale = contour.eyeScale;
     const eAspect = contour.eyeAspect;
-    this.eyePatchRx = isCapyFace ? 0.076 : EYE_MAX_RX * Math.max(1.0, eScale * 1.05);
-    this.eyePatchRy = isCapyFace ? 0.040 : EYE_MAX_RY * Math.max(1.0, eScale * eAspect * 1.05);
-    const lyEye = isCapyFace ? 0.172 : 0.105 - contour.eyeOffsetY * 0.085;
+    this.eyePatchRx = isCapyFace
+      ? 0.076
+      : isCowFace
+        ? 0.130
+        : EYE_MAX_RX * Math.max(1.0, eScale * 1.05);
+    this.eyePatchRy = isCapyFace
+      ? 0.040
+      : isCowFace
+        ? 0.060
+        : EYE_MAX_RY * Math.max(1.0, eScale * eAspect * 1.05);
+    const lyEye = isCapyFace ? 0.172 : isCowFace ? 0.068 : 0.105 - contour.eyeOffsetY * 0.085;
     const bScale = contour.blushScale;
 
     for (const e of this.eyes) {
-      // Iconic Capybara tiny chill horizontal eyes sit HIGH & WIDE near the outer temples framing the big brown snout!
-      const lx = isCapyFace ? e.s * 0.344 * hw : e.s * 0.232 * contour.eyeSpacing;
+      // Iconic Capybara tiny chill horizontal eyes sit HIGH & WIDE; 1:1 Original 草地牛 brooding semi-realistic almond eyes sit cleanly on the wide calf face!
+      const lx = isCapyFace
+        ? e.s * 0.344 * hw
+        : isCowFace
+          ? e.s * 0.175 * hw
+          : e.s * 0.232 * contour.eyeSpacing;
       const ly = lyEye;
       const oldEye = e.mesh.geometry;
       e.mesh.geometry = this.makeCurvedFacePatchGeo(
@@ -3604,31 +3844,31 @@ export class KuroCatEngine3D {
         ly,
         this.eyePatchRx,
         this.eyePatchRy,
-        isCapyFace ? 0.015 : 0.018,
+        isCapyFace ? 0.015 : isCowFace ? 0.014 : 0.018,
         22,
-        isCapyFace ? 0.012 : 0.032,
+        isCapyFace ? 0.012 : isCowFace ? 0.020 : 0.032,
       );
       oldEye.dispose();
 
       const oldBlush = e.blush.geometry;
       e.blush.geometry = this.makeCurvedFacePatchGeo(
-        lx + e.s * (isCapyFace ? 0.020 * hw : 0.06 * hw),
-        ly - (isCapyFace ? 0.095 : 0.155),
-        (isCapyFace ? 0.078 : 0.10) * bScale,
-        (isCapyFace ? 0.045 : 0.056) * bScale,
+        lx + e.s * (isCapyFace ? 0.020 * hw : isCowFace ? 0.10 * hw : 0.06 * hw),
+        ly - (isCapyFace ? 0.095 : isCowFace ? 0.13 : 0.155),
+        (isCapyFace ? 0.078 : isCowFace ? 0.082 : 0.10) * bScale,
+        (isCapyFace ? 0.045 : isCowFace ? 0.044 : 0.056) * bScale,
         0.017,
         8,
       );
       oldBlush.dispose();
 
-      const arcHalf = isCapyFace ? 0.058 : 0.132 * eScale;
+      const arcHalf = isCapyFace ? 0.058 : isCowFace ? 0.092 : 0.132 * eScale;
       e.closedArcTube.update(
         (t, out) => {
           const x = lx + mix(-arcHalf, arcHalf, t);
-          const y = ly - (isCapyFace ? 0.004 : 0.042 * eScale) * Math.sin(t * Math.PI);
+          const y = ly - (isCapyFace ? 0.004 : isCowFace ? 0.016 : 0.042 * eScale) * Math.sin(t * Math.PI);
           out.set(x, y, this.surfaceZ(x, y) + 0.022);
         },
-        (t) => (isCapyFace ? 0.011 : 0.012) + 0.004 * Math.sin(t * Math.PI),
+        (t) => (isCapyFace ? 0.011 : isCowFace ? 0.010 : 0.012) + 0.004 * Math.sin(t * Math.PI),
       );
 
       e.squintSlitTube.update(
@@ -3636,31 +3876,40 @@ export class KuroCatEngine3D {
           const x = lx + mix(-arcHalf, arcHalf, t);
           const y = isCapyFace
             ? ly + 0.010 * Math.sin(t * Math.PI)
-            : ly - 0.012 * eScale * Math.sin(t * Math.PI) - e.s * (t - 0.5) * 0.016 * eScale;
+            : isCowFace
+              ? ly - 0.004 * Math.sin(t * Math.PI) + e.s * (t - 0.5) * 0.018
+              : ly - 0.012 * eScale * Math.sin(t * Math.PI) - e.s * (t - 0.5) * 0.016 * eScale;
           out.set(x, y, this.surfaceZ(x, y) + 0.022);
         },
-        (t) => (isCapyFace ? 0.010 : 0.011) + 0.004 * Math.sin(t * Math.PI),
+        (t) => (isCapyFace ? 0.010 : isCowFace ? 0.010 : 0.011) + 0.004 * Math.sin(t * Math.PI),
       );
 
-      const happyHalf = isCapyFace ? 0.060 : 0.128 * eScale;
+      const happyHalf = isCapyFace ? 0.060 : isCowFace ? 0.092 : 0.128 * eScale;
       e.happyArcTube.update(
         (t, out) => {
           const x = lx + mix(-happyHalf, happyHalf, t);
-          const y = ly - (isCapyFace ? 0.005 : 0.014) + (isCapyFace ? 0.026 : 0.050 * eScale) * Math.sin(t * Math.PI);
+          const y =
+            ly -
+            (isCapyFace ? 0.005 : isCowFace ? 0.006 : 0.014) +
+            (isCapyFace ? 0.026 : isCowFace ? 0.028 : 0.050 * eScale) * Math.sin(t * Math.PI);
           out.set(x, y, this.surfaceZ(x, y) + 0.022);
         },
-        (t) => (isCapyFace ? 0.011 : 0.012) + 0.004 * Math.sin(t * Math.PI),
+        (t) => (isCapyFace ? 0.011 : isCowFace ? 0.010 : 0.012) + 0.004 * Math.sin(t * Math.PI),
       );
     }
 
-    const NY = isCapyFace ? 0.094 : -0.042 - contour.noseOffsetY * 0.055;
+    if (isCowFace) {
+      this.caodiniuRig.syncFaceContour((x, y) => this.surfaceZ(x, y), lyEye);
+    }
+
+    const NY = isCapyFace ? 0.094 : isCowFace ? -0.145 : -0.042 - contour.noseOffsetY * 0.055;
     this.noseBaseY = NY;
     const oldNoseGeo = this.noseMesh.geometry;
     this.noseMesh.geometry = this.buildNoseGeometry(contour.noseShape, contour.noseScale);
     oldNoseGeo.dispose();
-    this.noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + (isCapyFace ? 0.016 : 0.020));
+    this.noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + (isCapyFace ? 0.016 : isCowFace ? 0.005 : 0.020));
 
-    const mouthAnchorY = isCapyFace ? -0.100 : -0.092 - contour.mouthOffsetY * 0.048;
+    const mouthAnchorY = isCapyFace ? -0.100 : isCowFace ? -0.262 : -0.092 - contour.mouthOffsetY * 0.048;
     const yawnZ =
       Math.max(
         this.surfaceZ(0, mouthAnchorY),
@@ -3799,18 +4048,23 @@ export class KuroCatEngine3D {
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
 
     if (!this.collarGroup.visible) return;
+    // Both Capybara & 草地牛 have smooth pear-dumpling necks: measure upper-neck radius & hug sides cleanly (ZERO floating hula-hoop!)
+    const isPearNeck = this.isCapybara || this.isCaodiniu;
     const y = this.isCapybara
       ? 1.15 - 0.07 * clamp(this.headRot.pitch + 0.06, 0, 0.45)
-      : this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
-    const refR = this.isCapybara
-      ? Math.min(this.radiusAtY(y), this.radiusAtY(y + 0.14))
+      : this.isCaodiniu
+        ? 0.98 - 0.06 * clamp(this.headRot.pitch + 0.06, 0, 0.45)
+        : this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
+    const refR = isPearNeck
+      ? Math.min(this.radiusAtY(y), this.radiusAtY(y + 0.16))
       : this.radiusAtY(y);
     const s = refR / Math.max(0.05, this.collarR);
-    if (this.isCapybara) {
-      // Match the exact vertex-shader squash expansion + keep front band & bell cleanly visible while tucking sides flush into the pear neck!
+    if (isPearNeck) {
       const headW = smoothstep(1.16, 1.38, y);
       const volExpand = 1 + this.bend.squash * 0.24 * (1 - headW) * smoothstep(0, 0.25, y);
-      this.collarGroup.scale.set(s * 0.92 * volExpand, 0.90, s * 1.06 * volExpand);
+      const sx = this.isCaodiniu ? 0.85 : 0.86;
+      const sz = this.isCaodiniu ? 1.02 : 1.04;
+      this.collarGroup.scale.set(s * sx * volExpand, 0.88, s * sz * volExpand);
     } else {
       this.collarGroup.scale.set(s, 1, s);
     }
@@ -4322,6 +4576,9 @@ export class KuroCatEngine3D {
       this.santaHat3d = null;
     }
     this.capybaraTangerine.dispose();
+    this.caodiniuRig.dispose();
+    this.pawGeoPlush.dispose();
+    this.pawGeoHoof.dispose();
     this.nameTag3d.dispose();
     this.desk.dispose();
     this.scene.traverse((obj) => {
@@ -4538,6 +4795,19 @@ export class KuroCatEngine3D {
       this.capyEarFlutterL = 0;
       this.capyEarFlutterR = 0;
     }
+    const nextCow = isCaodiniuBreedId(skin.id);
+    if (nextCow !== this.isCaodiniu) {
+      this.isCaodiniu = nextCow;
+      if (this.idleAct) this.idleAct = null;
+      this.cowSighSlump = 0;
+      this.cowSighFurrow = 0;
+      this.cowGlareFurrow = 0;
+      this.cowGlareAsym = 0;
+      this.cowGlareGazeX = 0;
+      this.cowGlareYaw = 0;
+      this.cowRuminateAmt = 0;
+      this.cowRuminateShiftX = 0;
+    }
     if (skin.id === 'dafeiyu') {
       if (this.treatActive) this.stopTreatMode();
       return;
@@ -4608,15 +4878,41 @@ export class KuroCatEngine3D {
       e.mat.uniforms.uPupilShape.value = pupilShapeCode;
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uCapyEye.value = this.isCapybara ? 1.0 : 0.0;
+      e.mat.uniforms.uCaodiniuEye.value = this.isCaodiniu ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value =
         this.renderStyle === '3d' ? (p.isDarkFur ? 0.72 : 0.78) : p.isDarkFur ? 0.22 : 0.56;
     }
+    const activePawGeo = this.isCaodiniu ? this.pawGeoHoof : this.pawGeoPlush;
     for (const arm of this.arms) {
+      if (arm.paw.geometry !== activePawGeo) arm.paw.geometry = activePawGeo;
+      for (const child of arm.paw.children) {
+        child.visible = !this.isCaodiniu;
+      }
       if (this.isCapybara) {
-        // Plump side-flank shoulders seamlessly buried inside the pear torso
-        arm.shoulderLocal.set(arm.s * 0.62, 0.74, 0.02);
+        // Chunky conical shoulder merged seamlessly inside the upper-chest/flank pear slope
+        arm.shoulderLocal.set(arm.s * 0.50, 0.82, 0.02);
+      } else if (this.isCaodiniu) {
+        // Anchor shoulders cleanly inside the rounded lower-mid flank so plump arms emerge outward at a clean angle (ZERO pointy belly crescent!)
+        arm.shoulderLocal.set(arm.s * 0.56, 0.52, 0.14);
       } else {
         arm.shoulderLocal.set(arm.s * 0.54, 0.78, 0.22);
+      }
+    }
+    for (const hp of this.hindPaws) {
+      if (hp.mesh.geometry !== activePawGeo) hp.mesh.geometry = activePawGeo;
+      for (const child of hp.mesh.children) {
+        child.visible = !this.isCaodiniu;
+      }
+      const side = Math.sign(hp.baseX) || 1;
+      if (this.isCapybara) {
+        hp.baseX = side * 0.58;
+        hp.mesh.scale.set(0.20, 0.115, 0.175);
+      } else if (this.isCaodiniu) {
+        hp.baseX = side * 0.46;
+        hp.mesh.scale.set(0.165, 0.105, 0.155);
+      } else {
+        hp.baseX = side * 0.56;
+        hp.mesh.scale.set(0.185, 0.11, 0.165);
       }
     }
     this.applyEffectiveNameTag3D();
@@ -4776,8 +5072,12 @@ export class KuroCatEngine3D {
     const eScale = this.currentContour.eyeScale;
     const eAspect = this.currentContour.eyeAspect;
     const pMul = this.currentContour.pupilScale * eScale;
-    const irisRx = this.isCapybara ? 0.060 : 0.156 * eScale;
-    const irisRy = this.isCapybara ? 0.022 : Math.max(0.02, 0.136 * eScale * eAspect);
+    const irisRx = this.isCapybara ? 0.056 : this.isCaodiniu ? 0.120 : 0.156 * eScale;
+    const irisRy = this.isCapybara
+      ? 0.024
+      : this.isCaodiniu
+        ? 0.052
+        : Math.max(0.02, 0.136 * eScale * eAspect);
     const pRx = clamp(0.064 * pMul, 0.014, Math.max(0.016, irisRx - 0.010));
     const pRy = clamp(0.094 * pMul * eAspect, 0.012, Math.max(0.014, irisRy - 0.006));
     for (const e of this.eyes) {
@@ -4787,8 +5087,10 @@ export class KuroCatEngine3D {
       e.squintSlit.visible = false;
       (e.mat.uniforms.uScale.value as THREE.Vector2).set(irisRx / this.eyePatchRx, irisRy / this.eyePatchRy);
       e.mat.uniforms.uTilt.value = this.isCapybara
-        ? e.s * (0.34 - this.currentContour.eyeTilt)
-        : e.s * -(0.06 + this.currentContour.eyeTilt);
+        ? e.s * (0.14 - this.currentContour.eyeTilt)
+        : this.isCaodiniu
+          ? 0
+          : e.s * -(0.06 + this.currentContour.eyeTilt);
       (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(0, 0);
       (e.mat.uniforms.uPupilRad.value as THREE.Vector2).set(pRx / irisRx, pRy / irisRy);
       e.mat.uniforms.uCross.value = 0;
@@ -4799,15 +5101,27 @@ export class KuroCatEngine3D {
     this.catRoot.updateMatrixWorld(true);
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
-      this.tmpPawLocal.set(arm.s * 0.24, 0.16, 0.54);
+      if (this.isCaodiniu) {
+        // 1:1 Original 草地牛 chubby huddled "抱膝 / 抱手" resting pose wrapping around the squat round belly!
+        this.tmpPawLocal.set(arm.s * 0.15, 0.26, 0.71);
+      } else {
+        this.tmpPawLocal.set(arm.s * 0.24, 0.16, 0.54);
+      }
       this.attachLocal(this.tmpPawLocal, pawTrack.pos);
       pawTrack.last.copy(pawTrack.pos);
       pawTrack.spring.x.copy(pawTrack.pos);
       pawTrack.spring.v.set(0, 0, 0);
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       arm.hand.copy(pawTrack.pos);
-      arm.c1.copy(arm.shoulder).lerp(arm.hand, 0.36);
-      arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72);
+      if (this.isCaodiniu) {
+        this.tmpV1.set(arm.s * 0.76, 0.42, 0.36);
+        this.attachLocal(this.tmpV1, arm.c1);
+        this.tmpV1.set(arm.s * 0.46, 0.27, 0.68);
+        this.attachLocal(this.tmpV1, arm.c2);
+      } else {
+        arm.c1.copy(arm.shoulder).lerp(arm.hand, 0.36);
+        arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72);
+      }
       arm.limb.update(
         (uu, out) => {
           const m = 1 - uu;
@@ -4819,18 +5133,45 @@ export class KuroCatEngine3D {
             m2 * m * arm.shoulder.z + 3 * m2 * uu * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * uu * arm.hand.z,
           );
         },
-        (uu) => mix(0.118, 0.082, smoothstep(0.0, 0.88, uu)) * mix(1.0, 0.76, 1 - uu * 0.4),
+        (uu) =>
+          this.isCapybara
+            ? mix(0.148, 0.094, smoothstep(0.0, 0.82, uu)) * mix(1.0, 0.84, 1 - uu * 0.4)
+            : this.isCaodiniu
+              ? mix(0.142, 0.098, smoothstep(0.0, 0.84, uu))
+              : mix(0.118, 0.082, smoothstep(0.0, 0.88, uu)) * mix(1.0, 0.76, 1 - uu * 0.4),
       );
-      arm.paw.position.set(arm.hand.x, arm.hand.y - 0.010, arm.hand.z + 0.014);
-      arm.paw.scale.set(0.120, 0.078, 0.112);
-      arm.paw.rotation.set(0, 0, 0);
+      arm.paw.position.set(arm.hand.x, arm.hand.y - 0.008, arm.hand.z + 0.012);
+      if (this.isCaodiniu) {
+        arm.paw.scale.set(0.124, 0.094, 0.118);
+        arm.paw.rotation.set(0.12, -arm.s * 0.46, arm.s * 0.12);
+      } else {
+        arm.paw.scale.set(0.120, 0.078, 0.112);
+        arm.paw.rotation.set(0, 0, 0);
+      }
+      if (this.isCapybara || this.isCaodiniu) {
+        this.tmpV1.copy(arm.shoulder).lerp(arm.hand, 0.52);
+        this.catRoot.worldToLocal(this.tmpV1);
+        (arm.s < 0 ? this.tmpArmShadowL : this.tmpArmShadowR).set(this.tmpV1.x, this.tmpV1.y, this.tmpV1.z, 1.0);
+      } else {
+        (arm.s < 0 ? this.tmpArmShadowL : this.tmpArmShadowR).w = 0;
+      }
     }
+    this.furSystem.setArmShadows(this.tmpArmShadowL, this.tmpArmShadowR);
     for (let i = 0; i < this.tailRestPts.length; i++) {
-      this.attachLocal(this.tailRestPts[i], this.tailCurve.points[i]);
+      if (this.isCaodiniu) {
+        const u = i / Math.max(1, this.tailRestPts.length - 1);
+        this.tmpV1.set(0.04 * u, 0.19 - 0.08 * u, -0.46 - 0.14 * u);
+        this.attachLocal(this.tmpV1, this.tailCurve.points[i]);
+      } else {
+        this.attachLocal(this.tailRestPts[i], this.tailCurve.points[i]);
+      }
     }
     this.tailLimb.update(
       (uu, out) => this.tailCurve.getPoint(uu, out),
-      (uu) => mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI)),
+      (uu) =>
+        this.isCaodiniu
+          ? mix(0.046, 0.064, smoothstep(0.0, 0.72, uu)) * (1 - 0.35 * smoothstep(0.75, 1.0, uu))
+          : mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI)),
     );
   }
 
@@ -5493,13 +5834,16 @@ export class KuroCatEngine3D {
   }
 
   private updateNameTag3D(dt: number): void {
+    const isPearNeck = this.isCapybara || this.isCaodiniu;
     const y = this.isCapybara
       ? 1.15 - 0.07 * clamp(this.headRot.pitch + 0.06, 0, 0.45)
-      : this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
+      : this.isCaodiniu
+        ? 0.99 - 0.06 * clamp(this.headRot.pitch + 0.06, 0, 0.45)
+        : this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
     const w = this.spineWeight(y);
     const dw = (this.spineWeight(y + 0.01) - this.spineWeight(y - 0.01)) / 0.02;
-    const tagR = this.isCapybara
-      ? Math.min(this.radiusAtY(y), this.radiusAtY(y + 0.14)) * 1.04
+    const tagR = isPearNeck
+      ? Math.min(this.radiusAtY(y), this.radiusAtY(y + 0.16)) * (this.isCaodiniu ? 1.02 : 1.04)
       : this.radiusAtY(y);
     this.nameTag3d.update({
       dt,
@@ -6410,6 +6754,7 @@ export class KuroCatEngine3D {
 
     const useTail =
       !this.isCapybara &&
+      !this.isCaodiniu &&
       (this.tailKeyMode === 'custom'
         ? this.tailKeyIdSet.has(k.spec.id)
         : !this.isCross &&
@@ -7895,6 +8240,8 @@ export class KuroCatEngine3D {
         this.kneadPhase = 0;
         if (this.isCapybara) {
           this.idleAct = { kind: 'zenChew', t0: t, dur: 3.4, side: 1 };
+        } else if (this.isCaodiniu) {
+          this.idleAct = { kind: 'ruminate', t0: t, dur: 3.2, side: 1 };
         } else {
           this.idleAct = { kind: 'knead', t0: t, dur: 3.8, side: 1 };
         }
@@ -7911,9 +8258,11 @@ export class KuroCatEngine3D {
       } else if (t >= this.nextIdleAct && idleSec > 2.6) {
         const pool: readonly IdleAct3D['kind'][] = this.isCapybara
           ? getCapybaraIdlePool(idleSec)
-          : idleSec > 7.5
-            ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
-            : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
+          : this.isCaodiniu
+            ? getCaodiniuIdlePool(idleSec)
+            : idleSec > 7.5
+              ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
+              : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleAct3D['kind'], number> = {
           tilt: 1.9,
@@ -7928,6 +8277,9 @@ export class KuroCatEngine3D {
           knead: 3.8,
           zenChew: 3.4,
           earWiggle: 0.62,
+          emoSigh: 3.0,
+          sideGlare: 2.6,
+          ruminate: 3.2,
         };
         this.dozeJoltFired = false;
         this.groomSparkleFired = false;
@@ -8043,6 +8395,14 @@ export class KuroCatEngine3D {
     let targetCapyChewPuff = 0;
     let targetCapyEarL = 0;
     let targetCapyEarR = 0;
+    let targetCowSighSlump = 0;
+    let targetCowSighFurrow = 0;
+    let targetCowGlareFurrow = 0;
+    let targetCowGlareAsym = 0;
+    let targetCowGlareGazeX = 0;
+    let targetCowGlareYaw = 0;
+    let targetCowRuminate = 0;
+    let targetCowRuminateX = 0;
     if (act && act.kind === 'zenChew') {
       const chew = sampleCapybaraZenChew(actU);
       targetCapyChew = chew.chewAmt;
@@ -8051,6 +8411,20 @@ export class KuroCatEngine3D {
       const wig = sampleCapybaraEarWiggle(actU, act.side);
       targetCapyEarL = wig.leftFlutter;
       targetCapyEarR = wig.rightFlutter;
+    } else if (act && act.kind === 'emoSigh') {
+      const sigh = sampleCaodiniuSigh(actU);
+      targetCowSighSlump = sigh.slump;
+      targetCowSighFurrow = sigh.furrow;
+    } else if (act && act.kind === 'sideGlare') {
+      const glare = sampleCaodiniuGlare(actU, act.side);
+      targetCowGlareFurrow = glare.furrow;
+      targetCowGlareAsym = glare.asymBrow;
+      targetCowGlareGazeX = glare.gazeX;
+      targetCowGlareYaw = glare.headYaw;
+    } else if (act && act.kind === 'ruminate') {
+      const rum = sampleCaodiniuRuminate(actU);
+      targetCowRuminate = rum.chewAmt;
+      targetCowRuminateX = rum.jawShiftX;
     }
 
     this.dozeLidClose += (targetDozeLid - this.dozeLidClose) * approach(12, dt);
@@ -8066,6 +8440,14 @@ export class KuroCatEngine3D {
     this.capyChewPuff += (targetCapyChewPuff - this.capyChewPuff) * approach(12, dt);
     this.capyEarFlutterL += (targetCapyEarL - this.capyEarFlutterL) * approach(28, dt);
     this.capyEarFlutterR += (targetCapyEarR - this.capyEarFlutterR) * approach(28, dt);
+    this.cowSighSlump += (targetCowSighSlump - this.cowSighSlump) * approach(10, dt);
+    this.cowSighFurrow += (targetCowSighFurrow - this.cowSighFurrow) * approach(12, dt);
+    this.cowGlareFurrow += (targetCowGlareFurrow - this.cowGlareFurrow) * approach(14, dt);
+    this.cowGlareAsym += (targetCowGlareAsym - this.cowGlareAsym) * approach(14, dt);
+    this.cowGlareGazeX += (targetCowGlareGazeX - this.cowGlareGazeX) * approach(16, dt);
+    this.cowGlareYaw += (targetCowGlareYaw - this.cowGlareYaw) * approach(11, dt);
+    this.cowRuminateAmt += (targetCowRuminate - this.cowRuminateAmt) * approach(18, dt);
+    this.cowRuminateShiftX += (targetCowRuminateX - this.cowRuminateShiftX) * approach(14, dt);
 
     const anyCozySquint =
       (petActive || this.chinAmt > 0.25 || this.kneadAmt > 0.30 || this.capyChewPuff > 0.48) &&
@@ -8460,6 +8842,18 @@ export class KuroCatEngine3D {
       targetPitch = calmHead.pitch + this.capyChewAmt * 0.032;
       targetYaw = calmHead.yaw;
       targetRoll = calmHead.roll;
+    } else if (this.isCaodiniu) {
+      const cowHead = shapeCaodiniuHeadPose({
+        yaw: targetYaw,
+        pitch: targetPitch,
+        roll: targetRoll,
+        crossAmt: cross,
+        petActive,
+        sleepAmt: this.sleepAmt,
+      });
+      targetPitch = cowHead.pitch + this.cowSighSlump * 0.11 + this.cowRuminateAmt * 0.022;
+      targetYaw = cowHead.yaw + this.cowGlareYaw;
+      targetRoll = cowHead.roll;
     }
 
     this.headRot.pitch = this.sPitch.step(targetPitch, dt);
@@ -8510,6 +8904,22 @@ export class KuroCatEngine3D {
       sleepAmt: Math.max(this.sleepAmt, this.dozeNod * 0.5),
       renderStyle: this.renderStyle,
     });
+    const cowMaskCover = this.sleepMaskGroup.visible && !this.privacyMode && this.sleepMaskAmt > 0.35;
+    this.caodiniuRig.update({
+      visible: this.isCaodiniu && peek < 0.85,
+      hideBrows: cowMaskCover,
+      headsetOn: this.headsetOn,
+      furrowAmt: clamp(
+        Math.max(cross, this.cowSighFurrow, this.cowGlareFurrow, typingActive ? 0.36 : 0, this.boopCrossEye * 0.45),
+        0,
+        1,
+      ),
+      asymBrow: this.cowGlareAsym,
+      softenAmt: clamp(Math.max(petActive ? 0.42 : 0, this.chinAmt * 0.55, this.sleepAmt * 0.50), 0, 1),
+      elapsed: t,
+      hideMeadow: scruff > 0.15 || peek > 0.15 || this.chromaKeyBg !== null,
+      renderStyle: this.renderStyle,
+    });
     if (!this.externalRenderHook || this.privacyMode || this.treatActive) {
       this.updateNameTag3D(dt);
     }
@@ -8552,8 +8962,9 @@ export class KuroCatEngine3D {
           this.currentContour.mouthShape === 'capybara');
       this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
     }
-    // Rhythmic serene muzzle chew motion for Capybara zenChew idle act
-    this.mouthTube.mesh.position.y = -this.capyChewAmt * 0.014;
+    // Rhythmic serene muzzle chew motion for Capybara zenChew & Caodiniu ruminate idle acts
+    this.mouthTube.mesh.position.y = -(this.capyChewAmt * 0.014 + this.cowRuminateAmt * 0.012);
+    this.mouthTube.mesh.position.x = this.cowRuminateShiftX * 0.014;
     this.philtrumTube.mesh.position.y = -this.capyChewAmt * 0.008;
     const treatTongueLick = this.treatPhase === 'licking' ? 0.52 + 0.48 * Math.sin(this.treatLickPhase) : 0;
     const treatAfterglowLip =
@@ -8659,13 +9070,14 @@ export class KuroCatEngine3D {
     );
     const isFloppyEar = this.currentContour.earShape === 'floppy';
     const isCapyEar = this.currentContour.earShape === 'capybara';
+    const isCowEar = this.currentContour.earShape === 'caodiniu';
     for (const e of this.ears) {
       const flick = act && act.kind === 'ear' && act.side === e.s ? earFlick : 0;
       const capyFlutter = e.s < 0 ? this.capyEarFlutterL : this.capyEarFlutterR;
       const groomPress = e.s < 0 ? this.groomEarPressL : this.groomEarPressR;
       const lagRoll = e.s < 0 ? earSec.rollLagL : earSec.rollLagR;
       const lagPitch = e.s < 0 ? earSec.pitchLagL : earSec.pitchLagR;
-      const airplaneFold = (isCapyEar ? cross * 0.24 : cross * 0.56) + scruff * 0.16 + groomPress * 0.52;
+      const airplaneFold = (isCapyEar || isCowEar ? cross * 0.24 : cross * 0.56) + scruff * 0.16 + groomPress * 0.52;
       const gazeEarSwivel = gazeX * (0.075 + curious * 0.055) * (1 - cross * 0.7) * (1 - this.sleepAmt);
       if (isFloppyEar) {
         // Hanging ears swing gently outward on excitement/wag/curiosity instead of clipping inward into cheeks!
@@ -8687,6 +9099,17 @@ export class KuroCatEngine3D {
           e.s * (this.earMountX + cross * 0.02),
           this.earMountY - cross * 0.02,
           -0.075,
+        );
+      } else if (isCowEar) {
+        // Iconic viral "草地牛" wide horizontal leaf-shaped cow ears angled gently outward & forward!
+        e.group.rotation.z =
+          -e.s * (e.tilt + airplaneFold * 0.65 - earState * 0.18 + flick * 0.55 + capyFlutter * 0.65) + lagRoll * 0.38;
+        e.group.rotation.x = -0.06 - cross * 0.08 + curious * 0.08 + lagPitch * 0.32;
+        e.group.rotation.y = gazeEarSwivel * 0.35 + e.s * (0.14 + capyFlutter * 0.45);
+        e.group.position.set(
+          e.s * (this.earMountX + cross * 0.015),
+          this.earMountY - cross * 0.015 - this.cowSighSlump * 0.018,
+          -0.03,
         );
       } else {
         // Living feline ear radar: ears subtly swivel toward gaze direction & perk asynchronously!
@@ -8794,12 +9217,16 @@ export class KuroCatEngine3D {
         const eScale = this.currentContour.eyeScale;
         const eAspect = this.currentContour.eyeAspect;
         const irisRx = this.isCapybara
-          ? 0.060 * (1 + curious * 0.08 + scruff * 0.10 + dizzy * 0.08)
-          : 0.156 * eScale * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.05);
-        // Keep iris round for cats; iconic chill horizontal bean-slit for Capybara!
+          ? 0.056 * (1 + curious * 0.08 + scruff * 0.10 + dizzy * 0.08)
+          : this.isCaodiniu
+            ? 0.120 * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.06)
+            : 0.156 * eScale * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.05);
+        // Keep iris round for cats; iconic chill horizontal bean-slit for Capybara; semi-realistic brooding almond eyes for 草地牛!
         const irisRy = this.isCapybara
-          ? Math.max(0.014, 0.022 * (1 + curious * 0.16 + scruff * 0.18 + dizzy * 0.25) * (1 - lidCurtain * 0.48))
-          : Math.max(0.048, 0.138 * eScale * eAspect * (1 + curious * 0.09 + scruff * 0.13 + dizzy * 0.08) * (1 - lidCurtain * 0.16));
+          ? Math.max(0.015, 0.024 * (1 + curious * 0.16 + scruff * 0.18 + dizzy * 0.25) * (1 - lidCurtain * 0.48))
+          : this.isCaodiniu
+            ? Math.max(0.020, 0.052 * (1 + curious * 0.08 + scruff * 0.12 + dizzy * 0.08) * (1 - lidCurtain * 0.22))
+            : Math.max(0.048, 0.138 * eScale * eAspect * (1 + curious * 0.09 + scruff * 0.13 + dizzy * 0.08) * (1 - lidCurtain * 0.16));
 
         const boopShrink = 1 - this.boopCrossEye * 0.26;
         const pMul = this.currentContour.pupilScale * eScale;
@@ -8841,18 +9268,29 @@ export class KuroCatEngine3D {
         const maxTx = Math.max(0.020, irisRx - pRx - 0.012);
         const maxTy = Math.max(0.014, irisRy - pRy - 0.008);
         // Cross-eyed convergence on nose boop: left eye (s=-1) pulls +X right, right eye (s=+1) pulls -X left!
-        const gazeXEff = mix(gazeX, -e.s * 1.0, this.boopCrossEye);
+        const gazeXBase = this.isCaodiniu ? clamp(gazeX + this.cowGlareGazeX, -1, 1) : gazeX;
+        const gazeXEff = mix(gazeXBase, -e.s * 1.0, this.boopCrossEye);
         const gazeYEff = mix(gazeY, -0.50, this.boopCrossEye);
         const px = clamp(gazeXEff * maxTx, -maxTx, maxTx);
         const py = clamp(gazeYEff * maxTy, -maxTy, maxTy);
 
         (e.mat.uniforms.uScale.value as THREE.Vector2).set(irisRx / this.eyePatchRx, irisRy / this.eyePatchRy);
         e.mat.uniforms.uTilt.value = this.isCapybara
-          ? e.s * (0.34 - this.currentContour.eyeTilt)
-          : e.s * -((0.06 + 0.06 * (typingActive ? 1 : 0)) * (1 - scruff * 0.8) + this.currentContour.eyeTilt);
+          ? e.s * (0.14 - this.currentContour.eyeTilt)
+          : this.isCaodiniu
+            ? 0
+            : e.s * -((0.06 + 0.06 * (typingActive ? 1 : 0)) * (1 - scruff * 0.8) + this.currentContour.eyeTilt);
         (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(px / irisRx + this.skitLook * 0.38, py / irisRy);
         (e.mat.uniforms.uPupilRad.value as THREE.Vector2).set(pRx / irisRx, pRy / irisRy);
-        e.mat.uniforms.uCross.value = dizzy > 0.2 ? 0 : Math.max(cross, this.tailGlanceAmt * 0.42, this.treatImpatientAmt * 0.62);
+        e.mat.uniforms.uCross.value =
+          dizzy > 0.2
+            ? 0
+            : Math.max(
+                cross,
+                this.tailGlanceAmt * 0.42,
+                this.treatImpatientAmt * 0.62,
+                this.isCaodiniu ? Math.max(this.cowSighFurrow * 0.55, this.cowGlareFurrow * 0.65) : 0,
+              );
         e.mat.uniforms.uBlink.value = lidCurtain;
         e.mat.uniforms.uCurious.value = Math.max(curious, scruff * 0.55);
         e.mat.uniforms.uDizzy.value = dizzy;
@@ -8864,7 +9302,7 @@ export class KuroCatEngine3D {
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, stretch high curve, scruff dangle, tail poke recoil, tail key patting, 3-beat grumpy desk-thump)
     let targetThumpLift = 0;
     let targetThumpLash = 0;
-    if (cross > 0.08 && this.tailTap.reach < 0.25 && !this.isCapybara) {
+    if (cross > 0.08 && this.tailTap.reach < 0.25 && !this.isCapybara && !this.isCaodiniu) {
       const prev = this.thumpPhase;
       this.thumpPhase += dt * 2.55;
       const beat = Math.floor(this.thumpPhase);
@@ -9005,6 +9443,16 @@ export class KuroCatEngine3D {
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 
+    if (this.isCaodiniu) {
+      // 1:1 Reference: ALWAYS tuck the small dark-charcoal calf tail neatly behind lower center back (zero stray cat tail during typing!)
+      const wagX = Math.sin(t * 2.2) * 0.032;
+      for (let i = 0; i < this.tailCurve.points.length; i++) {
+        const u = i / Math.max(1, this.tailCurve.points.length - 1);
+        this.tmpV1.set(wagX * u, 0.19 - 0.08 * u, -0.46 - 0.12 * u);
+        this.attachLocal(this.tmpV1, this.tailCurve.points[i]);
+      }
+    }
+
     const fluffyMul = this.tailFluffy ? 1.38 : 1.0;
     const showTail = peek < 0.50 && !this.isCapybara;
     this.tailLimb.fill.mesh.visible = showTail;
@@ -9013,6 +9461,10 @@ export class KuroCatEngine3D {
       this.tailLimb.update(
         (u, out) => this.tailCurve.getPoint(u, out),
         (u) => {
+          if (this.isCaodiniu) {
+            // 1:1 Reference short plush dark-espresso cow tail puff!
+            return mix(0.046, 0.064, smoothstep(0.0, 0.72, u)) * (1 - 0.35 * smoothstep(0.75, 1.0, u));
+          }
           // Velvety plush feline tail plume: gentle base taper -> soft plush fullness near tip -> rounded end
           const baseTaper = mix(0.072, 0.056, u);
           const plumeSwell = 1 + (this.tailFluffy ? 0.24 : 0.11) * Math.sin(smoothstep(0.32, 0.96, u) * Math.PI);
@@ -9116,7 +9568,15 @@ export class KuroCatEngine3D {
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
 
-      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      if (this.isCaodiniu) {
+        // 1:1 Original 草地牛 chubby huddled "抱膝 / 抱手" resting pose wrapping around the squat round belly!
+        const cowY = mix(0.26, 0.14, this.sleepAmt);
+        const cowX = mix(0.15, 0.20, this.sleepAmt);
+        const cowZ = mix(0.71, 0.60, this.sleepAmt);
+        this.tmpPawLocal.set(paw.side * cowX, cowY, cowZ);
+      } else {
+        this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      }
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
 
       if (activeForPrivacy) {
@@ -9372,6 +9832,24 @@ export class KuroCatEngine3D {
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
 
+      const cowIdleStance = this.isCaodiniu
+        ? tuck *
+          (1 - privacyCover) *
+          (1 - sipArm) *
+          (1 - knitArm) *
+          (1 - scruffBlend) *
+          peekCalm
+        : 0;
+      if (cowIdleStance > 0.004) {
+        // Chubby huddled "抱手/抱膝" wrap emerging cleanly from the rounded side silhouette (ZERO pointy front-belly seam!)
+        this.tmpV1.set(arm.s * 0.76, 0.42, 0.36);
+        this.attachLocal(this.tmpV1, this.tmpV2);
+        arm.c1.lerp(this.tmpV2, cowIdleStance);
+        this.tmpV1.set(arm.s * 0.46, 0.27, 0.68);
+        this.attachLocal(this.tmpV1, this.tmpV2);
+        arm.c2.lerp(this.tmpV2, cowIdleStance);
+      }
+
       if (knitArm > 0.004) {
         // Soft, rounded elbow bend reaching forward toward the crossed bamboo knitting needles
         this.tmpArmOff.set(arm.s * 0.14, -0.07, 0.12);
@@ -9421,8 +9899,7 @@ export class KuroCatEngine3D {
       const wristEndY = sipArm > 0.004 ? mix(baseWristY, this.tmpSipWristEnd.y, sipArm) : baseWristY;
       const wristEndZ = sipArm > 0.004 ? mix(baseWristZ, this.tmpSipWristEnd.z, sipArm) : baseWristZ;
 
-      const capyArmBoost = this.isCapybara ? 1.18 : 1.0;
-      const capyPawBoost = this.isCapybara ? 1.08 : 1.0;
+      const capyPawBoost = this.isCapybara ? 1.08 : this.isCaodiniu ? 1.02 : 1.0;
       arm.limb.update(
         (u, out) => {
           const m = 1 - u;
@@ -9434,11 +9911,15 @@ export class KuroCatEngine3D {
             m2 * m * arm.shoulder.z + 3 * m2 * u * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * u * wristEndZ,
           );
         },
-        // Cute chubby plush kitten arms (and plumper stubby plush paws for Capybara!)
+        // Cute chubby plush kitten arms (and plump baby-calf arms for 草地牛!)
         (u) =>
-          mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
-          capyArmBoost *
-          mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
+          (this.isCapybara
+            ? mix(0.148, mix(0.094, 0.102, peek), smoothstep(0.0, 0.82, u)) *
+              mix(1.0, 0.84, tuck * (1 - u * 0.4))
+            : this.isCaodiniu
+              ? mix(0.142, mix(0.098, 0.102, peek), smoothstep(0.0, 0.84, u))
+              : mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
+                mix(1.0, 0.76, tuck * (1 - u * 0.4))) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
           mix(1.0, 0.90, sipArm * smoothstep(0.35, 1.0, u)) *
           mix(1.0, 0.96, peek),
@@ -9446,7 +9927,7 @@ export class KuroCatEngine3D {
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm,
       // lifted upright covering both eyes in privacy mode, drooping when scruffed, gripping screen border, cradling mug, or holding knitting needles!
-      const pawScale = mix(1.0, 0.94, tuck) * capyPawBoost;
+      const pawScale = (this.isCaodiniu ? 1.0 : mix(1.0, 0.94, tuck)) * capyPawBoost;
       const sq = (arm.s < 0 ? pawSq.l : pawSq.r) * peekCalm * (1 - privacyCover) * (1 - sipArm) * (1 - knitArm);
       const sqXz = 1 + sq * 0.24;
       const sqY = Math.max(0.58, 1 - sq * 0.30);
@@ -9459,18 +9940,24 @@ export class KuroCatEngine3D {
         mix(mix(mix(mix(0.126, 0.114, scruffBlend), 0.102, peek), 0.168, privacyCover), 0.120, sipArm) *
           pawScale *
           sqXz,
-        mix(mix(mix(mix(0.080, 0.094, scruffBlend), 0.142, peek), 0.084, privacyCover), 0.074, sipArm) *
+        mix(mix(mix(mix(this.isCaodiniu ? 0.094 : 0.080, 0.094, scruffBlend), 0.142, peek), 0.084, privacyCover), 0.074, sipArm) *
           pawScale *
           sqY,
         mix(mix(mix(0.118, 0.112, scruffBlend), 0.158, privacyCover), 0.118, sipArm) * pawScale * sqXz,
       );
-      const baseRx = scruffBlend * 0.64;
-      const baseRy =
+      const baseRx = scruffBlend * 0.64 + cowIdleStance * 0.12;
+      const baseRy = mix(
         Math.atan2(arm.hand.x - arm.c2.x, Math.max(0.1, arm.hand.z - arm.c2.z)) *
-        0.42 *
-        peekCalm *
-        (1 - scruffBlend * 0.65);
-      const baseRz = peek > 0.01 ? peekEdgeSign * Math.PI * 0.5 * peek : baseRotZ * 0.72 * scruffBlend;
+          0.42 *
+          peekCalm *
+          (1 - scruffBlend * 0.65),
+        -arm.s * 0.48,
+        cowIdleStance,
+      );
+      const baseRz =
+        peek > 0.01
+          ? peekEdgeSign * Math.PI * 0.5 * peek
+          : baseRotZ * 0.72 * scruffBlend + cowIdleStance * arm.s * 0.12;
       if (privacyCover > 0.005 || sipArm > 0.005 || knitArm > 0.005) {
         this.tmpPawQuatBase.setFromEuler(this.tmpPawEuler.set(baseRx, baseRy, baseRz));
         if (privacyCover > 0.005) {
@@ -9493,7 +9980,17 @@ export class KuroCatEngine3D {
       } else {
         arm.paw.rotation.set(baseRx, baseRy, baseRz);
       }
+
+      if (this.isCapybara || this.isCaodiniu) {
+        const armOcc = peekCalm * (1 - scruff * 0.75);
+        this.tmpV1.copy(arm.shoulder).lerp(arm.hand, 0.52);
+        this.catRoot.worldToLocal(this.tmpV1);
+        (arm.s < 0 ? this.tmpArmShadowL : this.tmpArmShadowR).set(this.tmpV1.x, this.tmpV1.y, this.tmpV1.z, armOcc);
+      } else {
+        (arm.s < 0 ? this.tmpArmShadowL : this.tmpArmShadowR).w = 0;
+      }
     }
+    this.furSystem.setArmShadows(this.tmpArmShadowL, this.tmpArmShadowR);
 
     this.syncTreatPropTransform();
     if (this.knittingProps3d && knitPose) {

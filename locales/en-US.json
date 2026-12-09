@@ -648,5 +648,18 @@
   "knitting": {
     "unlock_bubble": "While you rested, I knitted a Santa hat myself!",
     "close_title": "Dismiss"
+  },
+  "whats_new": {
+    "eyebrow": "WHAT'S NEW",
+    "close_label": "Close release notes",
+    "tab_current": "This Release",
+    "tab_history": "History",
+    "cat_new": "New",
+    "cat_improve": "Improved",
+    "cat_fix": "Fixed",
+    "primary_cta": "Got it, let's go",
+    "history_empty": "No earlier release notes yet.",
+    "footer_btn": "What's New",
+    "footer_btn_title": "See what changed in this version"
   }
 }

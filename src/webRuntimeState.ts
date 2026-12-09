@@ -69,6 +69,7 @@ export interface WebAppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  lastSeenVersion?: string;
   autoCheckUpdate?: boolean;
 }
 
@@ -188,6 +189,7 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     treatFlavor: 'tuna',
     treatFedCount: 0,
     onboardingSeen: false,
+    lastSeenVersion: '',
     autoCheckUpdate: false,
   };
 }
@@ -233,6 +235,12 @@ export function mergeWebSettings(
     merged.eyeGazeMode = 'window';
   }
   merged.eyeGazeModeV2 = true;
+  if (typeof patch.lastSeenVersion === 'string') {
+    const trimmed = patch.lastSeenVersion.trim();
+    merged.lastSeenVersion = trimmed || (typeof current.lastSeenVersion === 'string' ? current.lastSeenVersion.trim() : '');
+  } else {
+    merged.lastSeenVersion = typeof current.lastSeenVersion === 'string' ? current.lastSeenVersion.trim() : '';
+  }
   return merged;
 }
 

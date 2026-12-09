@@ -45,6 +45,8 @@ import {
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import type { DesktopFishingController } from './fishingDesktop';
 import {
+  applyKnittingEngineSnapshot,
+  computeSantaHatBubbleLayout,
   loadKnittingPersisted,
   mergeKnittingPersisted,
   saveKnittingPersisted,
@@ -131,6 +133,7 @@ interface AppSettings {
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
   onboardingSeen?: boolean;
+  lastSeenVersion?: string;
   autoCheckUpdate?: boolean;
 }
 
@@ -1012,9 +1015,25 @@ function shouldShowSantaHatBubble(): boolean {
   );
 }
 
+function isSantaHatBubbleVisible(): boolean {
+  return Boolean(santaHatBubbleEl && !santaHatBubbleEl.classList.contains('hidden'));
+}
+
+function syncTopBannerCaptureState(): void {
+  const anyTopBannerVisible =
+    !updateToastEl.classList.contains('hidden') || isSantaHatBubbleVisible();
+  void invoke('set_update_banner_open', { open: anyTopBannerVisible }).catch(() => {});
+}
+
 function syncSantaHatBubbleUI(): void {
   if (!santaHatBubbleEl) return;
-  santaHatBubbleEl.classList.toggle('hidden', !shouldShowSantaHatBubble());
+  const show = shouldShowSantaHatBubble();
+  santaHatBubbleEl.classList.toggle('hidden', !show);
+  scheduleAgentBubbleLayout(true);
+  syncTopBannerCaptureState();
+  moyuController?.syncHudBounds();
+  syncHoverFadeOpacity();
+  syncWin7OverlayFn?.(false);
 }
 
 function dismissSantaHatBubble(): void {
@@ -1029,11 +1048,31 @@ function dismissSantaHatBubble(): void {
 }
 
 if (santaHatBubbleEl) {
-  // Keep clicks on the bubble from dragging the pet window through it.
-  santaHatBubbleEl.addEventListener('mousedown', (e) => e.stopPropagation());
-  santaHatBubbleEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  // Keep clicks/presses on the bubble from dragging or poking the pet behind it.
+  const stopBubbleEvent = (e: Event) => {
+    e.stopPropagation();
+  };
+  santaHatBubbleEl.addEventListener('mousedown', stopBubbleEvent);
+  santaHatBubbleEl.addEventListener('pointerdown', stopBubbleEvent);
+  santaHatBubbleEl.addEventListener('mouseup', stopBubbleEvent);
+  santaHatBubbleEl.addEventListener('pointerup', stopBubbleEvent);
+  santaHatBubbleEl.addEventListener('click', stopBubbleEvent);
 }
-btnSantaHatBubbleCloseEl?.addEventListener('click', dismissSantaHatBubble);
+if (btnSantaHatBubbleCloseEl) {
+  // Dismiss immediately on primary pointerdown so even unfocused WebView2/WKWebView or tiny
+  // mouse jitter never swallows the close action, while preserving `click` for keyboard access.
+  btnSantaHatBubbleCloseEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dismissSantaHatBubble();
+  });
+  btnSantaHatBubbleCloseEl.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dismissSantaHatBubble();
+  });
+}
 
 if (knittingChannel) {
   knittingChannel.onmessage = (ev) => {
@@ -1150,11 +1189,11 @@ function applyAgentBubbleStackPosition(): {
     !agentBubbleEl.classList.contains('hidden') && agentCompanion.getActiveSessionCount() > 0;
   const stackH = visible ? agentBubbleEl.offsetHeight : 0;
   const topMargin = 6;
-  const neededHeadroomLog = visible
+  const agentNeededHeadroom = visible
     ? Math.max(0, Math.ceil(stackH - anchor.builtInHeadroomPx))
     : 0;
   const handoverActive = Boolean(document.documentElement.style.getPropertyValue('--pet-stage-w'));
-  const neededHorizLog =
+  const agentNeededHoriz =
     visible && !handoverActive
       ? Math.max(0, Math.ceil(MIN_BUBBLE_STAGE_W_LOG - stageW))
       : 0;
@@ -1168,7 +1207,43 @@ function applyAgentBubbleStackPosition(): {
     : anchor.desiredBottomPx;
   agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${finalBottom}px`);
 
-  return { neededHeadroomLog, neededHorizLog, visible };
+  let santaNeededHeadroom = 0;
+  let santaNeededHoriz = 0;
+  let santaVisible = false;
+  if (santaHatBubbleEl) {
+    santaHatBubbleEl.dataset.peek = peek;
+    santaVisible = !santaHatBubbleEl.classList.contains('hidden');
+    if (santaVisible) {
+      const santaH = santaHatBubbleEl.offsetHeight;
+      const santaLayout = computeSantaHatBubbleLayout({
+        stageHeight: stageH,
+        windowHeight: window.innerHeight,
+        appliedHeadroomPx: appliedBubbleHeadroomLog,
+        desiredAnchorBottomPx: visible ? finalBottom : anchor.desiredBottomPx,
+        builtInHeadroomPx: anchor.builtInHeadroomPx,
+        agentVisible: visible,
+        agentStackHeight: stackH,
+        bubbleHeight: santaH,
+        stageWidth: stageW,
+        minStageWidthForBubble: MIN_BUBBLE_STAGE_W_LOG,
+        handoverActive,
+        topMargin,
+      });
+      santaHatBubbleEl.dataset.stacked = santaLayout.stackedAboveAgent ? 'above' : '';
+      santaHatBubbleEl.style.setProperty('--santa-bubble-bottom', `${santaLayout.bottomPx}px`);
+      santaNeededHeadroom = santaLayout.neededHeadroomLog;
+      santaNeededHoriz = santaLayout.neededHorizLog;
+      moyuController?.syncHudBounds();
+    } else {
+      santaHatBubbleEl.dataset.stacked = '';
+    }
+  }
+
+  return {
+    neededHeadroomLog: Math.max(agentNeededHeadroom, santaNeededHeadroom),
+    neededHorizLog: Math.max(agentNeededHoriz, santaNeededHoriz),
+    visible: visible || santaVisible,
+  };
 }
 
 function flushBubbleHeadroomRequest(req: BubbleHeadroomRequest): void {
@@ -1686,14 +1761,7 @@ function activateRenderEngine(): void {
         engine3d.onTreatUpdate = (st) => handleTreatEngineUpdate(st);
         engine3d.setKnittingState(knittingPersisted);
         engine3d.onKnittingChange = (snap, reason) => {
-          knittingPersisted = {
-            enabled: snap.enabled,
-            totalSeconds: snap.totalSeconds,
-            santaHatUnlocked: snap.santaHatUnlocked,
-            wearSantaHat: snap.wearSantaHat,
-            santaHatBubbleDismissed: snap.santaHatBubbleDismissed,
-            sessionsCount: snap.sessionsCount,
-          };
+          knittingPersisted = applyKnittingEngineSnapshot(knittingPersisted, snap, reason);
           persistKnittingState(reason !== 'progress');
           if (knittingPersisted.wearSantaHat && fishingSnapshot.wearCrown) {
             // The engine hid the crown when the hat went on: mirror it in the fishing snapshot
@@ -1836,6 +1904,7 @@ function computeEffectivePetOpacity(baseOpacity: number | undefined): {
     tailPickerOpen ||
     fishingSnapshot.active ||
     inlineMenuOpen ||
+    isSantaHatBubbleVisible() ||
     Boolean(moyuController?.hasInteractiveOverlay());
   const state = computeHoverFadeState({
     baseOpacity: base,
@@ -2505,7 +2574,7 @@ function hideUpdateToast(restorePendingUpdate = false): void {
   }
   if (!updateToastEl.classList.contains('hidden')) {
     updateToastEl.classList.add('hidden');
-    void invoke('set_update_banner_open', { open: false });
+    syncTopBannerCaptureState();
     syncWin7OverlayFn?.(false);
   }
 }
@@ -2538,7 +2607,7 @@ function showUpdateToast(
   }
   btnToastOpenEl.classList.toggle('hidden', !options.showOpen);
   updateToastEl.classList.remove('hidden');
-  void invoke('set_update_banner_open', { open: true });
+  syncTopBannerCaptureState();
   requestAnimationFrame(() => syncWin7OverlayFn?.(false));
 
   if (options.autoHideMs && options.autoHideMs > 0) {
@@ -3442,6 +3511,19 @@ async function bootstrap(): Promise<void> {
     window.setTimeout(() => {
       if (treatModeActive || tailPickerOpen || nativeDragActive || dragInFlight) return;
       if (settings.clickThroughLocked && !altOverride) return;
+      if (isSantaHatBubbleVisible() && santaHatBubbleEl) {
+        if (btnSantaHatBubbleCloseEl) {
+          const cr = btnSantaHatBubbleCloseEl.getBoundingClientRect();
+          if (cx >= cr.left - 8 && cx <= cr.right + 8 && cy >= cr.top - 8 && cy <= cr.bottom + 8) {
+            dismissSantaHatBubble();
+            return;
+          }
+        }
+        const br = santaHatBubbleEl.getBoundingClientRect();
+        if (cx >= br.left - 4 && cx <= br.right + 4 && cy >= br.top - 4 && cy <= br.bottom + 4) {
+          return;
+        }
+      }
       if (performance.now() - lastMoyuPropClickAt < 380) return;
       const propHit = hitTestClickableMoyuProp(cx, cy, altOverride);
       if (propHit) {
@@ -4650,6 +4732,7 @@ async function bootstrap(): Promise<void> {
       });
     },
   });
+  syncSantaHatBubbleUI();
 }
 
 void bootstrap();

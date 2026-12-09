@@ -10,11 +10,11 @@ export interface CatSpot {
 }
 
 export type CatPattern = 'solid' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
-export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval' | 'capybara';
-export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy' | 'capybara';
+export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval' | 'capybara' | 'caodiniu';
+export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy' | 'capybara' | 'caodiniu';
 export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
-export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none' | 'capybara';
-export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none' | 'capybara';
+export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none' | 'capybara' | 'caodiniu';
+export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none' | 'capybara' | 'caodiniu';
 export type CatEyebrowStyle = 'none' | 'soft' | 'thick' | 'angry' | 'worried';
 
 export interface CatContourResolved {
@@ -183,7 +183,12 @@ function clampNum(v: number, lo: number, hi: number): number {
 export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatContourResolved {
   const fsRaw = (raw?.faceShape || 'round').toLowerCase();
   const faceShape: CatFaceShape =
-    fsRaw === 'square' || fsRaw === 'wide' || fsRaw === 'fox' || fsRaw === 'oval' || fsRaw === 'capybara'
+    fsRaw === 'square' ||
+    fsRaw === 'wide' ||
+    fsRaw === 'fox' ||
+    fsRaw === 'oval' ||
+    fsRaw === 'capybara' ||
+    fsRaw === 'caodiniu'
       ? fsRaw
       : 'round';
 
@@ -195,7 +200,8 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     esRaw === 'wide' ||
     esRaw === 'folded' ||
     esRaw === 'floppy' ||
-    esRaw === 'capybara'
+    esRaw === 'capybara' ||
+    esRaw === 'caodiniu'
       ? esRaw
       : 'cat';
 
@@ -207,7 +213,12 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
 
   const nsRaw = (raw?.noseShape || 'cat').toLowerCase();
   const noseShape: CatNoseShape =
-    nsRaw === 'round' || nsRaw === 'wide' || nsRaw === 'small' || nsRaw === 'none' || nsRaw === 'capybara'
+    nsRaw === 'round' ||
+    nsRaw === 'wide' ||
+    nsRaw === 'small' ||
+    nsRaw === 'none' ||
+    nsRaw === 'capybara' ||
+    nsRaw === 'caodiniu'
       ? nsRaw
       : 'cat';
 
@@ -218,7 +229,8 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     msRaw === 'open' ||
     msRaw === 'blep' ||
     msRaw === 'none' ||
-    msRaw === 'capybara'
+    msRaw === 'capybara' ||
+    msRaw === 'caodiniu'
       ? msRaw
       : 'w';
 
@@ -238,11 +250,13 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
         ? 1.12
         : faceShape === 'capybara'
           ? 1.08
-          : faceShape === 'fox'
+          : faceShape === 'caodiniu'
             ? 0.98
-            : faceShape === 'oval'
-              ? 0.93
-              : 1.0;
+            : faceShape === 'fox'
+              ? 0.98
+              : faceShape === 'oval'
+                ? 0.93
+                : 1.0;
 
   const defaultJawSquareness =
     faceShape === 'square' ? 0.88 : faceShape === 'capybara' ? 0.72 : faceShape === 'wide' ? 0.36 : 0.0;
@@ -300,6 +314,11 @@ export function isNonCatBreedId(id: string | null | undefined): boolean {
 /** Dedicated bespoke Capybara character with species-authentic anatomy, tangerine & animations. */
 export function isCapybaraBreedId(id: string | null | undefined): boolean {
   return id === 'capybara';
+}
+
+/** Dedicated bespoke Caodiniu ("草地牛") viral meme cow character with horns, furrowed brows, hooves & meadow tuft. */
+export function isCaodiniuBreedId(id: string | null | undefined): boolean {
+  return id === 'caodiniu';
 }
 
 export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {

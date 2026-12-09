@@ -48,6 +48,7 @@ import {
   type WellnessState,
 } from './moyuWellness';
 import { formatLocalDateISO } from './webRuntimeState';
+import { normalizeOverlayRectForWindow } from './knittingState';
 
 export interface MoyuEngineTarget {
   setMoyuVisualState(opts: MoyuVisualOptions): void;
@@ -140,6 +141,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   const offworkTextEl = document.getElementById('moyu-offwork-text') as HTMLSpanElement | null;
   const btnOffworkReceiptEl = document.getElementById('btn-moyu-offwork-receipt') as HTMLButtonElement | null;
   const btnOffworkCloseEl = document.getElementById('btn-moyu-offwork-close') as HTMLButtonElement | null;
+  const santaHatBubbleEl = document.getElementById('santa-hat-bubble') as HTMLDivElement | null;
 
   // Receipt modal elements
   const modalEl = document.getElementById('moyu-report-modal') as HTMLDivElement | null;
@@ -389,13 +391,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   };
 
   const syncHudBounds = (): void => {
-    if (
-      !currentSnap ||
-      currentSnap.bossConcealed ||
-      host.isSuppressed() ||
-      isReportOpen() ||
-      isPreviewEmbed()
-    ) {
+    if (isPreviewEmbed() || isReportOpen()) {
       if (lastSentBoundsKey !== '') {
         lastSentBoundsKey = '';
         void invoke('set_moyu_hud_bounds', { rects: [] }).catch(() => {});
@@ -404,35 +400,31 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       return;
     }
 
-    const rects = host.getActiveEngine()?.getMoyuPropClientRects?.();
-    const rawStage = petStageEl?.getBoundingClientRect();
-    const stageRect =
-      rawStage && rawStage.width >= 4 && rawStage.height >= 4
-        ? rawStage
-        : {
-            left: 0,
-            top: 0,
-            right: Math.max(1, window.innerWidth),
-            bottom: Math.max(1, window.innerHeight),
-            width: Math.max(1, window.innerWidth),
-            height: Math.max(1, window.innerHeight),
-          };
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const windowRect = {
+      left: 0,
+      top: 0,
+      right: vw,
+      bottom: vh,
+      width: vw,
+      height: vh,
+    };
 
-    const normalized = rects ? normalizePropRectsForStage(rects, stageRect, 4) : [];
+    const moyuInteractive = Boolean(currentSnap && !currentSnap.bossConcealed && !host.isSuppressed());
+    const rects = moyuInteractive ? host.getActiveEngine()?.getMoyuPropClientRects?.() : null;
+    const normalized = rects ? normalizePropRectsForStage(rects, windowRect, 4) : [];
 
-    // Include interactive wellness bubble / break pill / off-work banner bounds so clicks never pass through!
-    const overlayEls = [wellnessBubbleEl, breakPillEl, offworkBannerEl];
+    // Include interactive pet-window bubbles/banners in full-window normalized coords so clicks
+    // NEVER pass through transparent window regions (including the upward bubble headroom apron).
+    const overlayEls: Array<HTMLElement | null> = moyuInteractive
+      ? [santaHatBubbleEl, wellnessBubbleEl, breakPillEl, offworkBannerEl]
+      : [santaHatBubbleEl];
     for (const el of overlayEls) {
       if (!el || el.classList.contains('hidden')) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width >= 4 && r.height >= 4) {
-        const x0 = Math.max(0, Math.min(1, (r.left - 4 - stageRect.left) / Math.max(1, stageRect.width)));
-        const y0 = Math.max(0, Math.min(1, (r.top - 4 - stageRect.top) / Math.max(1, stageRect.height)));
-        const x1 = Math.max(0, Math.min(1, (r.right + 4 - stageRect.left) / Math.max(1, stageRect.width)));
-        const y1 = Math.max(0, Math.min(1, (r.bottom + 4 - stageRect.top) / Math.max(1, stageRect.height)));
-        if (x1 > x0 && y1 > y0) {
-          normalized.push([x0, y0, x1, y1]);
-        }
+      const norm = normalizeOverlayRectForWindow(el.getBoundingClientRect(), vw, vh, 8);
+      if (norm) {
+        normalized.push(norm);
       }
     }
 

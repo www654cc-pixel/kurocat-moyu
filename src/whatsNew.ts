@@ -1,0 +1,362 @@
+import { CHANGELOG_RELEASES } from './websiteData';
+
+export type WhatsNewCategory = 'new' | 'improve' | 'fix';
+
+export interface WhatsNewHighlight {
+  category: WhatsNewCategory;
+  title: string;
+  detail: string;
+}
+
+export interface WhatsNewQuickAction {
+  tab: 'moyu' | 'looks' | 'interact';
+  label: string;
+}
+
+export interface WhatsNewRelease {
+  version: string;
+  date: string;
+  headline: string;
+  summary: string;
+  highlights: WhatsNewHighlight[];
+  quickAction?: WhatsNewQuickAction;
+  source: 'dynamic' | 'curated' | 'changelog' | 'fallback';
+}
+
+export interface PendingWhatsNewPayload {
+  version: string;
+  pubDate?: string | null;
+  notes: string;
+  releaseUrl?: string | null;
+}
+
+export interface WhatsNewDecisionInput {
+  currentVersion: string;
+  lastSeenVersion?: string | null;
+  onboardingSeen: boolean;
+  hasPendingTab?: boolean;
+  dismissedThisSession?: boolean;
+}
+
+export interface ResolvedWhatsNewData {
+  current: WhatsNewRelease;
+  history: WhatsNewRelease[];
+  releaseUrl?: string;
+}
+
+export function normalizeVersion(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/^[vV]/, '');
+}
+
+export function parseSemver(raw: string | null | undefined): [number, number, number] | null {
+  const clean = normalizeVersion(raw);
+  if (!clean) return null;
+  const parts = clean.split('.');
+  if (parts.length !== 3) return null;
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isSafeInteger(n) || n < 0) return null;
+    nums.push(n);
+  }
+  return [nums[0], nums[1], nums[2]];
+}
+
+export function compareSemver(a: string | null | undefined, b: string | null | undefined): number {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
+  }
+  return 0;
+}
+
+export function isVersionNewer(
+  candidate: string | null | undefined,
+  baseline: string | null | undefined,
+): boolean {
+  const pc = parseSemver(candidate);
+  const pb = parseSemver(baseline);
+  if (!pc || !pb) return false;
+  return compareSemver(candidate, baseline) > 0;
+}
+
+export function shouldShowWhatsNew(input: WhatsNewDecisionInput): boolean {
+  if (!input.onboardingSeen) return false;
+  if (input.hasPendingTab || input.dismissedThisSession) return false;
+  if (!parseSemver(input.currentVersion)) return false;
+  const seenClean = normalizeVersion(input.lastSeenVersion);
+  if (!seenClean) return true;
+  if (!parseSemver(seenClean)) return true;
+  return isVersionNewer(input.currentVersion, seenClean);
+}
+
+function stripMarkdownInline(raw: string): string {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function inferHighlightCategory(text: string): WhatsNewCategory {
+  const lower = text.toLowerCase();
+  if (/(修复|修正|解决|排查|防|避免|fix|fixed|bug|crash|issue|resolve)/i.test(lower)) {
+    return 'fix';
+  }
+  if (/(新增|上线|全新|推出|加入|支持|解锁|彩蛋|new\b|feat|add|added|launch|introduce)/i.test(lower)) {
+    return 'new';
+  }
+  return 'improve';
+}
+
+function splitTitleAndDetail(clean: string): { title: string; detail: string } {
+  const sepMatch = clean.match(/^([^:：—\-]{2,26})(?:[:：]|\s+[—-]\s+)(.+)$/);
+  if (sepMatch) {
+    const title = sepMatch[1].trim();
+    const detail = sepMatch[2].trim();
+    if (title.length >= 2 && detail.length >= 2) {
+      return { title, detail };
+    }
+  }
+  if (clean.length <= 24) {
+    return { title: clean, detail: '' };
+  }
+  const commaIdx = clean.search(/[，,。;；]/);
+  if (commaIdx >= 4 && commaIdx <= 22) {
+    return {
+      title: clean.slice(0, commaIdx).trim(),
+      detail: clean.slice(commaIdx + 1).trim(),
+    };
+  }
+  return { title: clean, detail: '' };
+}
+
+export function parseMarkdownReleaseNotes(rawNotes: string, maxItems = 6): WhatsNewHighlight[] {
+  if (!rawNotes || typeof rawNotes !== 'string') return [];
+  const results: WhatsNewHighlight[] = [];
+  const seen = new Set<string>();
+  let sectionCategory: WhatsNewCategory | null = null;
+
+  for (const rawLine of rawNotes.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      const heading = trimmed.replace(/^#{1,4}\s+/, '').trim();
+      if (/(修复|bug\s*fix|fixes)/i.test(heading)) sectionCategory = 'fix';
+      else if (/(新增功能|新功能|新特性|features|highlights)/i.test(heading)) sectionCategory = 'new';
+      else if (/(优化|改进|体验|improvements|polish|performance)/i.test(heading)) sectionCategory = 'improve';
+      else sectionCategory = null;
+      continue;
+    }
+    if (/^(sha256|md5|checksum|full changelog|https?:\/\/)/i.test(trimmed)) {
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^(?:[-*•·]|\d+[.)])\s+(.+)$/);
+    const body = bulletMatch ? bulletMatch[1] : trimmed;
+    const cleaned = stripMarkdownInline(body);
+    if (cleaned.length < 4) continue;
+    const dedupKey = cleaned.toLowerCase();
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+
+    const { title, detail } = splitTitleAndDetail(cleaned);
+    const inferred = inferHighlightCategory(cleaned);
+    const category =
+      inferred === 'fix' || inferred === 'new'
+        ? inferred
+        : (sectionCategory ?? inferred);
+    results.push({ category, title, detail });
+    if (results.length >= maxItems) break;
+  }
+
+  return results;
+}
+
+function formatPubDate(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const m = raw.trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (!m) return raw.trim().slice(0, 10);
+  const mm = m[2].padStart(2, '0');
+  const dd = m[3].padStart(2, '0');
+  return `${m[1]}.${mm}.${dd}`;
+}
+
+function isChineseLocale(locale: string): boolean {
+  return locale.toLowerCase().startsWith('zh');
+}
+
+const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.4': {
+    version: '1.2.4',
+    date: '2026.12.08',
+    headline: '桌面迎来新玩法与手织彩蛋',
+    summary: '已自动升至最新版，这几个新变化现在就能上手。',
+    quickAction: { tab: 'moyu', label: '去摸鱼面板看看' },
+    highlights: [
+      {
+        category: 'new',
+        title: '摸鱼钓鱼上线',
+        detail: '工位也能悄悄甩竿收鱼，集满图鉴还有专属小惊喜。',
+      },
+      {
+        category: 'new',
+        title: '手织圣诞帽彩蛋',
+        detail: '小猫悄悄为你织好圣诞帽，解锁提醒气泡可直接关闭不再挡视线。',
+      },
+      {
+        category: 'new',
+        title: '版本更新播报',
+        detail: '每次自动更新后首次打开，都会简明告诉你这次新加了什么好玩内容。',
+      },
+      {
+        category: 'improve',
+        title: '角色与气泡体验打磨',
+        detail: '细化草地牛等 3D 角色神态比例，并修复小尺寸窗口顶部气泡裁切问题。',
+      },
+    ],
+  },
+};
+
+const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.4': {
+    version: '1.2.4',
+    date: '2026.12.08',
+    headline: 'Fresh desk play & cozy winter surprises',
+    summary: 'MoyuBox just updated automatically. Here is what is new right now.',
+    quickAction: { tab: 'moyu', label: 'Open Moyu Desk' },
+    highlights: [
+      {
+        category: 'new',
+        title: 'Desk Fishing Mini-Game',
+        detail: 'Cast a line during breaks and fill your cozy desk fish collection.',
+      },
+      {
+        category: 'new',
+        title: 'Hand-Knitted Santa Hat Surprise',
+        detail: 'Your pet secretly knits a festive hat, with a crisp dismissible unlock toast.',
+      },
+      {
+        category: 'new',
+        title: 'Post-Update Release Highlights',
+        detail: 'After every auto-update, the first launch greets you with what changed.',
+      },
+      {
+        category: 'improve',
+        title: '3D Character & Toast Polish',
+        detail: 'Refined character proportions and fixed top-edge toast clipping in compact windows.',
+      },
+    ],
+  },
+};
+
+function releaseFromChangelog(
+  entry: (typeof CHANGELOG_RELEASES)[number],
+  zh: boolean,
+): WhatsNewRelease {
+  const version = normalizeVersion(entry.version);
+  const highlights: WhatsNewHighlight[] = entry.items.slice(0, 5).map((item) => {
+    const cleaned = stripMarkdownInline(item);
+    const { title, detail } = splitTitleAndDetail(cleaned);
+    return {
+      category: inferHighlightCategory(cleaned),
+      title,
+      detail,
+    };
+  });
+  return {
+    version,
+    date: formatPubDate(entry.date),
+    headline: zh ? `v${version} 版本更新` : `Version v${version}`,
+    summary: zh
+      ? `v${version} 版本主要更新内容如下。`
+      : `Highlights from version v${version}.`,
+    highlights,
+    source: 'changelog',
+  };
+}
+
+export function resolveWhatsNewData(
+  currentVersion: string,
+  locale: string,
+  pendingNotes?: PendingWhatsNewPayload | null,
+): ResolvedWhatsNewData {
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.4';
+  const zh = isChineseLocale(locale);
+  const curatedMap = zh ? CURATED_ZH : CURATED_EN;
+
+  let current: WhatsNewRelease | null = null;
+  let releaseUrl: string | undefined;
+
+  if (pendingNotes && normalizeVersion(pendingNotes.version) === cleanVer) {
+    const parsed = parseMarkdownReleaseNotes(pendingNotes.notes, 6);
+    if (pendingNotes.releaseUrl) {
+      releaseUrl = pendingNotes.releaseUrl;
+    }
+    if (parsed.length > 0 && !curatedMap[cleanVer]) {
+      current = {
+        version: cleanVer,
+        date: formatPubDate(pendingNotes.pubDate),
+        headline: zh ? `已更新至 v${cleanVer}` : `Updated to v${cleanVer}`,
+        summary: zh
+          ? '这是本次自动更新带来的最新改动。'
+          : 'Here is everything included in this update.',
+        highlights: parsed,
+        source: 'dynamic',
+      };
+    }
+  }
+
+  if (!current && curatedMap[cleanVer]) {
+    current = {
+      ...curatedMap[cleanVer],
+      source: 'curated',
+    };
+  }
+
+  if (!current) {
+    const matchedChangelog = CHANGELOG_RELEASES.find(
+      (entry) => normalizeVersion(entry.version) === cleanVer,
+    );
+    if (matchedChangelog) {
+      current = releaseFromChangelog(matchedChangelog, zh);
+    }
+  }
+
+  if (!current) {
+    current = {
+      version: cleanVer,
+      date: '',
+      headline: zh ? `欢迎使用 v${cleanVer}` : `Welcome to v${cleanVer}`,
+      summary: zh
+        ? '已自动完成版本升级，带来体验优化与稳定性提升。'
+        : 'MoyuBox has been upgraded with fresh polish and stability improvements.',
+      highlights: [
+        {
+          category: 'improve',
+          title: zh ? '体验与稳定性升级' : 'Experience & Stability Improvements',
+          detail: zh
+            ? '包含最新的界面细节打磨与问题修复，祝你今天摸鱼愉快。'
+            : 'Includes the latest refinements and reliability fixes.',
+        },
+      ],
+      source: 'fallback',
+    };
+  }
+
+  const history: WhatsNewRelease[] = [];
+  for (const entry of CHANGELOG_RELEASES) {
+    const entryVer = normalizeVersion(entry.version);
+    if (entryVer === current.version) continue;
+    history.push(releaseFromChangelog(entry, zh));
+  }
+
+  return { current, history, releaseUrl };
+}

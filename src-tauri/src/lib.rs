@@ -1800,6 +1800,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             prev_always_on_top,
             prev_yield_on_fullscreen,
             prev_onboarding_seen,
+            prev_last_seen_version,
             prev_auto_check_update,
         ) = {
             let s = state.settings.lock().unwrap();
@@ -1815,10 +1816,14 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
                 s.always_on_top,
                 s.yield_on_fullscreen,
                 s.onboarding_seen,
+                s.last_seen_version.clone(),
                 s.auto_check_update,
             )
         };
         patch.onboarding_seen = patch.onboarding_seen || prev_onboarding_seen;
+        if patch.last_seen_version.trim().is_empty() && !prev_last_seen_version.trim().is_empty() {
+            patch.last_seen_version = prev_last_seen_version;
+        }
         patch.autostart_admin = cfg!(windows) && patch.autostart && patch.autostart_admin;
         // Elevated autostart transitions are owned by the async `set_autostart_mode` command so UAC never blocks
         // unrelated setting writes; only apply non-elevated legacy `autostart` toggles inline here.
@@ -2987,7 +2992,7 @@ fn set_moyu_hud_bounds(
             && y1.is_finite()
             && x1 > x0
             && y1 > y0
-            && valid.len() < 4
+            && valid.len() < 12
         {
             valid.push(r);
         }
@@ -4546,6 +4551,11 @@ fn get_app_version() -> String {
 #[tauri::command]
 fn get_cached_update_info() -> Option<updater::UpdateInfo> {
     updater::get_cached_update_info()
+}
+
+#[tauri::command]
+fn get_pending_whats_new() -> Option<updater::PendingWhatsNew> {
+    updater::load_pending_whats_new()
 }
 
 #[tauri::command]
@@ -7695,6 +7705,13 @@ fn start_hit_test_loop(
                             )),
                         ]
                     });
+                    let hud_rects: Vec<(i32, i32, i32, i32)> = moyu_hud_bounds
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .map(|&b| linux_webview::norm_box_to_logical_rect(b, win_log_w, win_log_h))
+                        .filter(|&(_, _, rw, rh)| rw > 0 && rh > 0)
+                        .collect();
                     let spec = linux_webview::LinuxInputRegionSpec {
                         win_log_w,
                         win_log_h,
@@ -7709,6 +7726,7 @@ fn start_hit_test_loop(
                         right_offset_log,
                         is_2d_stage: is_2d_stage_l,
                         picker_rects,
+                        hud_rects,
                     };
                     if last_linux_region_spec.as_ref() != Some(&spec) {
                         let shape = linux_webview::build_linux_input_region_shape(&spec);
@@ -7748,6 +7766,13 @@ fn start_hit_test_loop(
                     (pos.x, pos.y, size.width.max(1) as f64, size.height.max(1) as f64)
                 }
             };
+            // Full-window normalized cursor coords for fixed-position interactive HUD/bubble
+            // overlays (e.g. Santa Hat unlock bubble, wellness reminder) that may sit inside
+            // the upward/horizontal bubble headroom apron.
+            let win_rx = (cx - win_x) as f64 / w.max(1.0);
+            let win_ry = (cy - win_y) as f64 / h.max(1.0);
+            let inside_win =
+                win_rx >= 0.0 && win_rx <= 1.0 && win_ry >= 0.0 && win_ry <= 1.0;
             // The transparent handover stage and top/left/right bubble headroom aprons must not
             // stretch the original hit silhouettes or capture desktop clicks above/beside the cat.
             let ins = bubble_headroom::sanitize_insets_for_window(
@@ -8126,7 +8151,8 @@ fn start_hit_test_loop(
             };
             #[cfg(target_os = "linux")]
             let _ = over_interactive;
-            let over_moyu_ui = inside && (is_moyu_report || moyu_bounds_contains(&hud_bounds, rx, ry));
+            let over_moyu_ui =
+                inside_win && (is_moyu_report || moyu_bounds_contains(&hud_bounds, win_rx, win_ry));
             #[cfg(not(target_os = "linux"))]
             let over_banner = is_banner && inside && ry <= banner_hit_ry_limit(win_log_h);
             // The picker lives inside the pet window, unlike the separate side menu.
@@ -9744,7 +9770,10 @@ pub fn run() {
                 set_pet_visible(&handle, false);
             }
 
-            if !s.onboarding_seen
+            let needs_onboarding = !s.onboarding_seen;
+            let needs_whats_new = s.onboarding_seen
+                && updater::should_prompt_whats_new(updater::CURRENT_VERSION, &s.last_seen_version);
+            if (needs_onboarding || needs_whats_new)
                 && !should_hide_desktop_pet(&s)
                 && !std::env::args().any(|a| a == "--demo")
             {
@@ -9913,6 +9942,7 @@ pub fn run() {
             create_desktop_shortcut,
             get_cached_update_info,
             check_for_update,
+            get_pending_whats_new,
             install_update,
             open_release_page,
             handover_stage::begin_handover_stage,

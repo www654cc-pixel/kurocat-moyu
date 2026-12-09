@@ -120,8 +120,8 @@ test('mapDomCodeToVk maps standard keys and numpad enter cleanly', () => {
   assert.equal(mapDomCodeToVk('UnknownKey'), null);
 });
 
-test('built-in lineup has 8 pets including british-blue and capybara and excludes dafeiyu', () => {
-  assert.equal(BUILTIN_WEB_CATS.length, 8);
+test('built-in lineup has 9 pets including british-blue, capybara, and caodiniu and excludes dafeiyu', () => {
+  assert.equal(BUILTIN_WEB_CATS.length, 9);
   assert.equal(BUILTIN_WEB_CATS.some((c) => c.id === 'dafeiyu'), false);
 
   const blue = BUILTIN_WEB_CATS.find((c) => c.id === 'british-blue');
@@ -170,13 +170,30 @@ test('built-in lineup has 8 pets including british-blue and capybara and exclude
   assert.equal(capyPal.whiskerOpacity, 0);
   assert.equal(getDefaultCatTagName('capybara', undefined, true, 'zh-CN'), '卡皮');
   assert.equal(getDefaultCatTagName('capybara', undefined, true, 'en-US'), 'Capy');
+
+  const cow = BUILTIN_WEB_CATS.find((c) => c.id === 'caodiniu');
+  assert.ok(cow, 'caodiniu should exist in BUILTIN_WEB_CATS');
+  const cowContour = resolveCatContour(cow);
+  assert.equal(cowContour.faceShape, 'caodiniu');
+  assert.equal(cowContour.earShape, 'caodiniu');
+  assert.equal(cowContour.noseShape, 'caodiniu');
+  assert.equal(cowContour.mouthShape, 'caodiniu');
+  assert.equal(cowContour.whiskerLength, 0);
+  const cowPal = resolveFurPalette3D(cow, '3d');
+  assert.equal(cowPal.id, 'caodiniu');
+  assert.equal(cowPal.caodiniu, 1);
+  assert.equal(cowPal.paw, '#201e1d');
+  assert.equal(cowPal.whiskerOpacity, 0);
+  assert.equal(getDefaultCatTagName('caodiniu', undefined, true, 'zh-CN'), '草地牛');
+  assert.equal(getDefaultCatTagName('caodiniu', undefined, true, 'en-US'), 'Moo');
 });
 
-test('official website data exposes 8 pets, self-hosted downloads without GitHub URLs, and today-only changelog', () => {
-  assert.equal(SHOWCASE_CATS.length, 8);
+test('official website data exposes 9 pets, self-hosted downloads without GitHub URLs, and today-only changelog', () => {
+  assert.equal(SHOWCASE_CATS.length, 9);
   assert.equal(SHOWCASE_CATS.some((c) => c.id === 'dafeiyu'), false);
   assert.equal(SHOWCASE_CATS[0].id, 'british-blue');
   assert.equal(SHOWCASE_CATS[1].id, 'capybara');
+  assert.equal(SHOWCASE_CATS[2].id, 'caodiniu');
 
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macos');
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');

@@ -240,3 +240,129 @@ export function computeKnittingPoseTargets(
   return { pawL, pawR, stitchCenter, yarnHome, yarnCtrl };
 }
 
+export interface SantaHatBubbleLayoutInput {
+  stageHeight: number;
+  windowHeight: number;
+  appliedHeadroomPx: number;
+  desiredAnchorBottomPx: number;
+  builtInHeadroomPx: number;
+  agentVisible: boolean;
+  agentStackHeight: number;
+  bubbleHeight: number;
+  stageWidth: number;
+  minStageWidthForBubble: number;
+  handoverActive: boolean;
+  topMargin?: number;
+  stackGap?: number;
+}
+
+export interface SantaHatBubbleLayoutResult {
+  stackedAboveAgent: boolean;
+  bottomPx: number;
+  neededHeadroomLog: number;
+  neededHorizLog: number;
+}
+
+/**
+ * Computes the vertical bottom-anchor and required native window headroom for the
+ * Santa Hat unlock bubble so it:
+ * 1. Sits cleanly above the cat (or stacks cleanly above active AI companion bubbles).
+ * 2. NEVER clips past the top edge of the viewport even on compact pet windows or
+ *    when the window is parked against the top monitor bezel.
+ * 3. Requests enough horizontal/vertical apron headroom on narrow windows so the text
+ *    never collapses into a narrow vertical column.
+ */
+export function computeSantaHatBubbleLayout(
+  input: SantaHatBubbleLayoutInput,
+): SantaHatBubbleLayoutResult {
+  const topMargin = Math.max(2, input.topMargin ?? 6);
+  const stackGap = Math.max(2, input.stackGap ?? 6);
+  const stageH = Math.max(1, input.stageHeight);
+  const effectiveWinH = Math.max(
+    stageH,
+    input.windowHeight,
+    stageH + Math.max(0, input.appliedHeadroomPx),
+  );
+  const bubbleH = Math.max(0, Math.ceil(input.bubbleHeight));
+  const agentH = input.agentVisible ? Math.max(0, Math.ceil(input.agentStackHeight)) : 0;
+  const stackedAboveAgent = input.agentVisible && agentH > 0;
+  const stackOffset = stackedAboveAgent ? agentH + stackGap : 0;
+
+  const desiredBottom = Math.max(0, Math.round(input.desiredAnchorBottomPx + stackOffset));
+  const maxSafeBottom = Math.max(0, Math.floor(effectiveWinH - bubbleH - topMargin));
+  const bottomPx = Math.min(desiredBottom, maxSafeBottom);
+
+  const totalHeightAboveAnchor = bubbleH + stackOffset;
+  const neededHeadroomLog =
+    bubbleH > 0 ? Math.max(0, Math.ceil(totalHeightAboveAnchor - input.builtInHeadroomPx)) : 0;
+  const neededHorizLog =
+    !input.handoverActive
+      ? Math.max(0, Math.ceil(input.minStageWidthForBubble - Math.max(1, input.stageWidth)))
+      : 0;
+
+  return {
+    stackedAboveAgent,
+    bottomPx,
+    neededHeadroomLog,
+    neededHorizLog,
+  };
+}
+
+export interface RectLike {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Normalizes a fixed-position overlay element's client bounding box into full-window
+ * `[x0, y0, x1, y1]` coordinates in `[0, 1]` matching Rust's cursor hit-test space.
+ */
+export function normalizeOverlayRectForWindow(
+  rect: RectLike | null | undefined,
+  viewportWidth: number,
+  viewportHeight: number,
+  padPx = 6,
+): [number, number, number, number] | null {
+  if (!rect || rect.width < 4 || rect.height < 4) return null;
+  const vw = Math.max(1, viewportWidth);
+  const vh = Math.max(1, viewportHeight);
+  const pad = Math.max(0, padPx);
+  const x0 = Math.max(0, Math.min(1, (rect.left - pad) / vw));
+  const y0 = Math.max(0, Math.min(1, (rect.top - pad) / vh));
+  const x1 = Math.max(0, Math.min(1, (rect.right + pad) / vw));
+  const y1 = Math.max(0, Math.min(1, (rect.bottom + pad) / vh));
+  if (x1 <= x0 || y1 <= y0) return null;
+  return [x0, y0, x1, y1];
+}
+
+/**
+ * Merges a snapshot emitted by `KuroCatEngine3D.onKnittingChange` into the host's
+ * persisted knitting state while guaranteeing that a user-dismissed Santa Hat bubble
+ * can never be resurrected by a stale progress/hat/stop callback.
+ */
+export function applyKnittingEngineSnapshot(
+  current: KnittingPersistedState,
+  snap: KnittingPersistedState,
+  reason: string,
+): KnittingPersistedState {
+  const cur = normalizeKnittingPersisted(current);
+  const next = normalizeKnittingPersisted(snap);
+  const isFirstUnlock = reason === 'unlock' && !cur.santaHatUnlocked && next.santaHatUnlocked;
+  const santaHatUnlocked = cur.santaHatUnlocked || next.santaHatUnlocked;
+  const santaHatBubbleDismissed =
+    santaHatUnlocked &&
+    (isFirstUnlock ? next.santaHatBubbleDismissed : cur.santaHatBubbleDismissed || next.santaHatBubbleDismissed);
+  return {
+    enabled: next.enabled,
+    totalSeconds: Math.max(cur.totalSeconds, next.totalSeconds),
+    santaHatUnlocked,
+    wearSantaHat: santaHatUnlocked && next.wearSantaHat,
+    santaHatBubbleDismissed,
+    sessionsCount: Math.max(cur.sessionsCount, next.sessionsCount),
+  };
+}
+

@@ -32,6 +32,7 @@ export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
   siamese: '煤球',
   'british-blue': '蓝胖',
   capybara: '卡皮',
+  caodiniu: '草地牛',
 };
 
 export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
@@ -43,6 +44,7 @@ export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
   siamese: 'Mocha',
   'british-blue': 'Smoky',
   capybara: 'Capy',
+  caodiniu: 'Moo',
 };
 
 export function isChineseTagLocale(locale?: string | null): boolean {
