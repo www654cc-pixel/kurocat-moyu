@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.4',
-  releaseDate: '2026-12-07',
+  version: '1.2.5',
+  releaseDate: '2026-12-09',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -161,9 +161,23 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.5',
+    date: '2026.12.09',
+    label: '最新版本',
+    items: [
+      '新伙伴卡皮巴拉与草地牛上线：桌面伙伴增至九位，卡皮巴拉头顶橘子情绪稳定，草地牛皱着眉陪你一起搬砖',
+      '新增周报 / 月报小票：日报之外一键切换周期战报，本周本月累计到账、目标总薪、出勤连签与最佳摸鱼日一票看完',
+      '新增战报物价换算：小票金额直接换算成冰美式、奶茶、疯狂星期四或盲盒，也能自定义自己的快乐物价',
+      '新增「合法摸鱼」健康提醒：到点弹出喝水 / 护眼 / 拉伸气泡，可一键开始带薪休息或延后，健康与摸鱼两不误',
+      '新增下班准点撤退仪式与发薪日倒计时：下班前 5 分钟提醒、到点彩带庆祝，存钱罐显示屏可切收益 / 下班 / 发薪日',
+      '新增鼠标悬停渐隐穿透与更新说明弹窗：悬停时桌宠自动变淡让点击穿过，菜单「更新说明」随时回看每个版本改了什么',
+      '优化 3D 渲染与窗口交互：细化卡皮巴拉、草地牛等新角色的神态比例，修复多屏与缩放下的穿透判定，并同步上游稳定性修复',
+    ],
+  },
+  {
     version: 'v1.2.4',
     date: '2026.12.07',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '新增「摸鱼钓鱼」小游戏：猫咪随时开竿，休闲 / 防摸鱼双模式，防摸鱼模式下键鼠操作攒竿数、上钩更快',
       '休息时段猫咪会织圣诞帽：闲置一会儿它就掏出毛线开织，织好即可解锁帽子给猫咪戴上',

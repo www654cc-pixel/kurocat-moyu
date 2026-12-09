@@ -194,6 +194,40 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.5': {
+    version: '1.2.5',
+    date: '2026.12.09',
+    headline: '九位伙伴与带薪摸鱼仪式',
+    summary: '新伙伴、周期战报和健康摸鱼一次到位，现在就能上手。',
+    quickAction: { tab: 'moyu', label: '去摸鱼面板看看' },
+    highlights: [
+      {
+        category: 'new',
+        title: '卡皮巴拉与草地牛',
+        detail: '桌面伙伴增至九位：头顶橘子的卡皮巴拉情绪稳定，皱眉的草地牛陪你一起搬砖。',
+      },
+      {
+        category: 'new',
+        title: '周报 / 月报小票',
+        detail: '日报之外一键切换本周、本月战报，累计到账、连签和最佳摸鱼日一票看清。',
+      },
+      {
+        category: 'new',
+        title: '「合法摸鱼」健康提醒',
+        detail: '喝水、护眼、拉伸到点提醒，可一键开始带薪休息或延后，健康与摸鱼两不误。',
+      },
+      {
+        category: 'new',
+        title: '下班撤退与发薪日仪式',
+        detail: '下班前 5 分钟提醒、到点彩带庆祝，存钱罐显示屏还能切到发薪日倒计时。',
+      },
+      {
+        category: 'improve',
+        title: '悬停渐隐与更新说明',
+        detail: '鼠标悬停时桌宠变淡让点击穿过，菜单「更新说明」随时回看版本改动。',
+      },
+    ],
+  },
   '1.2.4': {
     version: '1.2.4',
     date: '2026.12.08',
@@ -226,6 +260,40 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.5': {
+    version: '1.2.5',
+    date: '2026.12.09',
+    headline: 'Nine desk buddies & paid-break rituals',
+    summary: 'New companions, weekly receipts and healthier breaks are ready right now.',
+    quickAction: { tab: 'moyu', label: 'Open Moyu Desk' },
+    highlights: [
+      {
+        category: 'new',
+        title: 'Capybara & Grass Cow',
+        detail: 'Your desk roster grows to nine: a very calm capybara and a grumpy grass cow.',
+      },
+      {
+        category: 'new',
+        title: 'Weekly & Monthly Receipts',
+        detail: 'Switch between daily, weekly and monthly reports with streaks and top slacking days.',
+      },
+      {
+        category: 'new',
+        title: 'Legit Break Reminders',
+        detail: 'Water, eye and stretch nudges with one-tap paid breaks or a quick snooze.',
+      },
+      {
+        category: 'new',
+        title: 'Clock-Out & Payday Rituals',
+        detail: 'A 5-minute heads-up, confetti at clock-out, and a payday countdown on the piggy screen.',
+      },
+      {
+        category: 'improve',
+        title: 'Hover Fade & Release Notes',
+        detail: 'Hover fades the pet for click-through, and the menu keeps every release note.',
+      },
+    ],
+  },
   '1.2.4': {
     version: '1.2.4',
     date: '2026.12.08',
@@ -288,7 +356,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.4';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.5';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 
