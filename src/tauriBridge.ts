@@ -247,7 +247,7 @@ function isUiOverlayTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      '#context-menu, #santa-hat-bubble, #moyu-prop-tooltip, #moyu-report-modal, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
+      '#context-menu, #santa-hat-bubble, #moyu-prop-tooltip, #moyu-report-modal, #moyu-todo-popover, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
     ),
   );
 }
@@ -727,6 +727,9 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       const pngBase64 = typeof args?.pngBase64 === 'string' ? args.pngBase64 : '';
       return triggerPngDownload(date, pngBase64) as unknown as T;
     }
+
+    case 'set_moyu_todo_open':
+      return undefined as unknown as T;
 
     case 'get_mcp_config':
       return JSON.stringify(

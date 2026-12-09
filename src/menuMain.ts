@@ -57,6 +57,7 @@ import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
   normalizeSleepMaskStyle,
+  normalizeTodoStandStyle,
 } from './moyuVisualTypes';
 import {
   computeOffWorkCountdown,
@@ -446,6 +447,8 @@ const swMoyuMaskEl = document.getElementById('sw-moyu-mask') as HTMLButtonElemen
 const moyuMaskStyleRowEl = document.getElementById('moyu-mask-style-row') as HTMLDivElement | null;
 const swMoyuCoffeeEl = document.getElementById('sw-moyu-coffee') as HTMLButtonElement | null;
 const moyuCoffeeStyleRowEl = document.getElementById('moyu-coffee-style-row') as HTMLDivElement | null;
+const swMoyuTodoEl = document.getElementById('sw-moyu-todo') as HTMLButtonElement | null;
+const moyuTodoStyleRowEl = document.getElementById('moyu-todo-style-row') as HTMLDivElement | null;
 const swMoyuCollarEl = document.getElementById('sw-moyu-collar') as HTMLButtonElement | null;
 const swMoyuTrayFishEl = document.getElementById('sw-moyu-tray-fish') as HTMLButtonElement | null;
 const swMoyuSfxEl = document.getElementById('sw-moyu-sfx') as HTMLButtonElement | null;
@@ -1241,6 +1244,7 @@ function renderMoyuUI(): void {
   setToggleSwitch('sw-moyu-hud', s.hudVisible);
   setToggleSwitch('sw-moyu-mask', s.propSleepMask);
   setToggleSwitch('sw-moyu-coffee', s.propCoffeeCup);
+  setToggleSwitch('sw-moyu-todo', s.propTodoStand !== false);
   setToggleSwitch('sw-moyu-collar', s.propCollarTagSync);
   setToggleSwitch('sw-moyu-tray-fish', s.trayFishIconEnabled);
   setToggleSwitch('sw-moyu-sfx', s.sfxEnabled);
@@ -1252,11 +1256,13 @@ function renderMoyuUI(): void {
   const activePiggyScreen = normalizePiggyScreenMode(s.piggyScreenMode);
   const activeCoffeeStyle = normalizeCoffeeCupStyle(s.coffeeCupStyle);
   const activeMaskStyle = normalizeSleepMaskStyle(s.sleepMaskStyle);
+  const activeTodoStyle = normalizeTodoStandStyle(s.todoStandStyle);
   const activeAnchorId = normalizePriceAnchorId(s.priceAnchorId);
   moyuPiggyStyleRowEl?.classList.toggle('is-disabled', !s.hudVisible);
   moyuPiggyScreenRowEl?.classList.toggle('is-disabled', !s.hudVisible);
   moyuCoffeeStyleRowEl?.classList.toggle('is-disabled', !s.propCoffeeCup);
   moyuMaskStyleRowEl?.classList.toggle('is-disabled', !s.propSleepMask);
+  moyuTodoStyleRowEl?.classList.toggle('is-disabled', s.propTodoStand === false);
   moyuCustomAnchorRowEl?.classList.toggle('hidden', activeAnchorId !== 'custom');
   moyuWellnessConfigRowEl?.classList.toggle('is-disabled', s.wellnessEnabled === false);
 
@@ -1277,6 +1283,11 @@ function renderMoyuUI(): void {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-maskstyle]').forEach((btn) => {
     const active = btn.dataset.maskstyle === activeMaskStyle;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-todostyle]').forEach((btn) => {
+    const active = btn.dataset.todostyle === activeTodoStyle;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -3443,6 +3454,7 @@ async function bootstrap(): Promise<void> {
   bindMoyuInstantToggle(swMoyuHudEl, 'hudVisible');
   bindMoyuInstantToggle(swMoyuMaskEl, 'propSleepMask');
   bindMoyuInstantToggle(swMoyuCoffeeEl, 'propCoffeeCup');
+  bindMoyuInstantToggle(swMoyuTodoEl, 'propTodoStand');
   bindMoyuInstantToggle(swMoyuCollarEl, 'propCollarTagSync');
   bindMoyuInstantToggle(swMoyuTrayFishEl, 'trayFishIconEnabled');
   bindMoyuInstantToggle(swMoyuSfxEl, 'sfxEnabled');
@@ -3479,6 +3491,14 @@ async function bootstrap(): Promise<void> {
       e.stopPropagation();
       const style = normalizeSleepMaskStyle(btn.dataset.maskstyle);
       void patchMoyuSettings({ sleepMaskStyle: style, propSleepMask: true }, false);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-todostyle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const style = normalizeTodoStandStyle(btn.dataset.todostyle);
+      void patchMoyuSettings({ todoStandStyle: style, propTodoStand: true }, false);
     });
   });
 

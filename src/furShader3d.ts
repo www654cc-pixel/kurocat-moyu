@@ -876,8 +876,8 @@ export class FurShaderSystem {
           if (uBib > 0.01 || uTuxedo > 0.01 || uStripes > 0.01 || uCalico > 0.01 || (uPoints > 0.5 && uTuxedo > 0.5)) {
             float ang = abs(atan(p.x, p.z));
             if (uBib > 0.01 || uTuxedo > 0.01 || uCalico > 0.01) {
-              float bibW = mix(0.46, 0.74, smoothstep(0.45, 1.35, p.y)) + furEdge * 1.6;
-              bib = (1.0 - smoothstep(bibW * 0.82, bibW, ang)) * (1.0 - smoothstep(1.28, 1.48, p.y));
+              float bibW = mix(0.46, 0.74, smoothstep(0.42, 1.35, p.y)) + furEdge * 1.6;
+              bib = (1.0 - smoothstep(bibW * 0.80, bibW, ang)) * (1.0 - smoothstep(1.28, 1.48, p.y));
               light = max(light, bib * max(uBib, uTuxedo));
             }
 
@@ -1166,7 +1166,7 @@ export class FurShaderSystem {
         #endif
 
         #ifdef TAIL
-          // Fluffy tail tip colour (vAlong: 0 at root -> 1 at tip), feathered over the last stretch
+          // Fluffy tail tip colour (vAlong: 0 at root -> 1 at tip)
           col = mix(col, uTailTip, smoothstep(0.70, 0.90, vAlong) * uTailTipAmt);
         #endif
 

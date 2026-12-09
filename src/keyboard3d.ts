@@ -29,13 +29,15 @@ import {
   type StudioToyMaterial,
   type StudioToyMaterialOptions,
 } from './designerMaterials3d';
-import { CoffeeCup3D, PiggyBank3D } from './moyuProps3d';
+import { CoffeeCup3D, PiggyBank3D, TodoStand3D } from './moyuProps3d';
 import type {
   MoyuCoffeeCupStyle,
   MoyuDeskPropId,
   MoyuPiggyBankStyle,
   MoyuPiggyDisplayState,
   MoyuPropClientRects,
+  MoyuTodoDisplayState,
+  MoyuTodoStandStyle,
 } from './moyuVisualTypes';
 
 export class Spring1D {
@@ -847,6 +849,9 @@ export class KeyboardAndMouse3D {
   private readonly coffeeCupHome = new THREE.Vector3(-1.18, 0.015, 0.44);
   private readonly piggyBank: PiggyBank3D;
   private readonly piggyBankHome = new THREE.Vector3(1.22, 0.015, 0.36);
+  private readonly todoStand: TodoStand3D;
+  private readonly todoStandHome = new THREE.Vector3(1.62, 0.015, 0.44);
+  private lastRightPropSlotKey = '';
 
   private readonly capSideGeo: THREE.CylinderGeometry;
   private readonly capTopBaseGeo: THREE.PlaneGeometry;
@@ -1791,6 +1796,10 @@ export class KeyboardAndMouse3D {
     this.piggyBank.group.position.copy(this.piggyBankHome);
     this.deskGroup.add(this.piggyBank.group);
 
+    this.todoStand = new TodoStand3D((opts) => this.mkToyMat(opts), this.shadowTex);
+    this.todoStand.group.position.copy(this.todoStandHome);
+    this.deskGroup.add(this.todoStand.group);
+
     scene.add(this.deskGroup);
     this.rebuildBoard('65', 'cat');
   }
@@ -1838,6 +1847,44 @@ export class KeyboardAndMouse3D {
     return this.coffeeCup.group.visible && this.deskGroup.visible;
   }
 
+  public setTodoStandStyle(style: MoyuTodoStandStyle): void {
+    this.todoStand.setStyle(style);
+  }
+
+  private updateRightPropHomes(piggyActive: boolean, todoActive: boolean, snap = false): void {
+    const slotKey = `${this.layoutId}|${piggyActive ? 1 : 0}|${todoActive ? 1 : 0}`;
+    if (slotKey !== this.lastRightPropSlotKey || snap) {
+      this.lastRightPropSlotKey = slotKey;
+      const baseX = this.layoutId === '108' ? 1.50 : this.layoutId === '98' ? 1.36 : 1.22;
+      if (piggyActive && todoActive) {
+        this.piggyBankHome.set(baseX - 0.10, 0.015, 0.28);
+        this.todoStandHome.set(baseX + 0.40, 0.015, 0.44);
+      } else if (!piggyActive && todoActive) {
+        this.piggyBankHome.set(baseX, 0.015, 0.36);
+        this.todoStandHome.set(baseX, 0.015, 0.36);
+      } else {
+        this.piggyBankHome.set(baseX, 0.015, 0.36);
+        this.todoStandHome.set(baseX + 0.40, 0.015, 0.44);
+      }
+      if (snap) {
+        this.piggyBank.group.position.copy(this.piggyBankHome);
+        this.todoStand.group.position.copy(this.todoStandHome);
+      }
+    }
+    if (!snap) {
+      if (this.piggyBank.group.scale.x < 0.02) {
+        this.piggyBank.group.position.copy(this.piggyBankHome);
+      } else {
+        this.piggyBank.group.position.lerp(this.piggyBankHome, 0.16);
+      }
+      if (this.todoStand.group.scale.x < 0.02) {
+        this.todoStand.group.position.copy(this.todoStandHome);
+      } else {
+        this.todoStand.group.position.lerp(this.todoStandHome, 0.16);
+      }
+    }
+  }
+
   public setPiggyBankState(
     scale: number,
     display: MoyuPiggyDisplayState | null,
@@ -1851,12 +1898,36 @@ export class KeyboardAndMouse3D {
     this.piggyBank.setState(scale, hoverAmt, bounceOffset);
   }
 
+  public setTodoStandState(
+    scale: number,
+    display: MoyuTodoDisplayState | null,
+    compact: boolean,
+    hoverAmt = 0,
+    bounceOffset = 0,
+    piggyWantVisible = false,
+  ): void {
+    const todoWantVisible = Boolean(display?.visible);
+    this.updateRightPropHomes(piggyWantVisible, todoWantVisible, false);
+    if (display) {
+      this.todoStand.updateDisplay(display, compact, hoverAmt);
+    }
+    this.todoStand.setState(scale, hoverAmt, bounceOffset);
+  }
+
   public getPiggyCoinSlotWorld(out: THREE.Vector3): THREE.Vector3 {
     return this.piggyBank.getCoinSlotWorld(out);
   }
 
+  public getTodoStandTopWorld(out: THREE.Vector3): THREE.Vector3 {
+    return this.todoStand.getTopWorld(out);
+  }
+
   public isPiggyBankVisible(): boolean {
     return this.piggyBank.group.visible && this.deskGroup.visible;
+  }
+
+  public isTodoStandVisible(): boolean {
+    return this.todoStand.group.visible && this.deskGroup.visible;
   }
 
   public hitTestMoyuProp(raycaster: THREE.Raycaster): MoyuDeskPropId | null {
@@ -1868,6 +1939,13 @@ export class KeyboardAndMouse3D {
       if (hits.length > 0 && hits[0].distance < bestDist) {
         bestDist = hits[0].distance;
         bestProp = 'piggy';
+      }
+    }
+    if (this.todoStand.group.visible) {
+      const hits = raycaster.intersectObjects(this.todoStand.hitMeshes, false);
+      if (hits.length > 0 && hits[0].distance < bestDist) {
+        bestDist = hits[0].distance;
+        bestProp = 'todo';
       }
     }
     if (this.coffeeCup.group.visible) {
@@ -1906,11 +1984,12 @@ export class KeyboardAndMouse3D {
 
   public getMoyuPropClientRects(camera: THREE.Camera, canvasRect: DOMRect): MoyuPropClientRects {
     if (!this.deskGroup.visible || canvasRect.width < 4 || canvasRect.height < 4) {
-      return { piggy: null, coffee: null };
+      return { piggy: null, coffee: null, todo: null };
     }
     const piggy = this.piggyBank.projectClientRect(camera, canvasRect);
     const coffee = this.coffeeCup.projectClientRect(camera, canvasRect);
-    return { piggy, coffee };
+    const todo = this.todoStand.projectClientRect(camera, canvasRect);
+    return { piggy, coffee, todo };
   }
 
   private syncDeskVisibility(): void {
@@ -2300,12 +2379,7 @@ export class KeyboardAndMouse3D {
     );
     this.coffeeCupHome.set(this.mouseHome.x - 0.02, 0.015, 0.44);
     this.coffeeCup.group.position.copy(this.coffeeCupHome);
-    this.piggyBankHome.set(
-      layoutId === '108' ? 1.50 : layoutId === '98' ? 1.36 : 1.22,
-      0.015,
-      0.36,
-    );
-    this.piggyBank.group.position.copy(this.piggyBankHome);
+    this.updateRightPropHomes(this.piggyBank.group.visible, this.todoStand.group.visible, true);
     this.tabletHome.set(
       layoutId === '108' ? -1.56 : layoutId === '98' ? -1.42 : -1.26,
       0.015,
@@ -2931,6 +3005,7 @@ export class KeyboardAndMouse3D {
   public dispose(): void {
     this.coffeeCup.dispose();
     this.piggyBank.dispose();
+    this.todoStand.dispose();
     this.clickMarker.material.map?.dispose();
     this.deskGroup.traverse((obj: THREE.Object3D) => {
       const mesh = obj as THREE.Mesh;

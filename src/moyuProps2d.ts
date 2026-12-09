@@ -1,9 +1,11 @@
 import { traceRoundedRect2D } from './designerStyle2d';
-import { formatPiggyScreenDisplay } from './moyuPropFormat';
+import { formatPiggyScreenDisplay, formatTodoStandDisplay } from './moyuPropFormat';
 import type {
   MoyuCoffeeCupStyle,
   MoyuPiggyBankStyle,
   MoyuPiggyDisplayState,
+  MoyuTodoDisplayState,
+  MoyuTodoStandStyle,
 } from './moyuVisualTypes';
 
 export interface MoyuCoffeeCup2DParams {
@@ -1075,4 +1077,86 @@ function paintCyberVaultShell2D(ctx: CanvasRenderingContext2D, hoverAmt: number)
   ctx.fillStyle = '#080c12';
   traceRoundedRect2D(ctx, -7.2, -22.5, 14.4, 2.2, 1.0);
   ctx.fill();
+}
+
+export interface MoyuTodoStand2DParams {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  hoverAmt: number;
+  style: MoyuTodoStandStyle;
+  state: MoyuTodoDisplayState;
+  compact: boolean;
+}
+
+export function paintMoyuTodoStand2D(
+  ctx: CanvasRenderingContext2D,
+  p: MoyuTodoStand2DParams,
+): void {
+  const display = formatTodoStandDisplay(p.state, p.compact);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.scaleX, p.scaleY);
+
+  // Contact shadow
+  ctx.fillStyle = 'rgba(20, 24, 32, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 22, 22, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const isCyber = p.style === 'cyber';
+  const boardBg =
+    p.style === 'wood'
+      ? '#8d5b34'
+      : p.style === 'sakura'
+        ? '#f6cddb'
+        : p.style === 'cat'
+          ? '#efe1cc'
+          : isCyber
+            ? '#1d2534'
+            : '#ece5d6';
+  const boardStroke = isCyber ? '#5df2d6' : '#3d3328';
+
+  // Angled easel backboard
+  ctx.fillStyle = boardBg;
+  ctx.strokeStyle = boardStroke;
+  ctx.lineWidth = 1.5;
+  traceRoundedRect2D(ctx, -18, -22, 36, 42, 4.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner paper pad
+  ctx.fillStyle = isCyber ? '#0b1420' : '#fffdf5';
+  traceRoundedRect2D(ctx, -14.5, -17, 29, 32, 2.6);
+  ctx.fill();
+
+  // Top clip / cat ears
+  if (p.style === 'cat') {
+    ctx.fillStyle = '#efe1cc';
+    ctx.strokeStyle = '#3d3328';
+    ctx.lineWidth = 1.2;
+    for (const side of [-1, 1] as const) {
+      ctx.beginPath();
+      ctx.moveTo(side * 6, -22);
+      ctx.lineTo(side * 12, -30);
+      ctx.lineTo(side * 14, -21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = isCyber ? '#5df2d6' : '#e4be58';
+    traceRoundedRect2D(ctx, -7, -25, 14, 5, 1.8);
+    ctx.fill();
+  }
+
+  // Counter badge text
+  ctx.fillStyle = display.mode === 'done' ? '#2c7a3f' : isCyber ? '#7fffe8' : '#3d3022';
+  ctx.font = '800 10px "JetBrains Mono", ui-monospace, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(display.mode === 'done' ? '✓' : display.badge, 0, -2);
+
+  ctx.restore();
 }

@@ -1,6 +1,6 @@
 import type { MoyuPiggyScreenMode } from './moyuCountdown';
 
-export type MoyuDeskPropId = 'piggy' | 'coffee';
+export type MoyuDeskPropId = 'piggy' | 'coffee' | 'todo';
 
 export const MOYU_COFFEE_CUP_STYLES = [
   'classic',
@@ -28,6 +28,15 @@ export const MOYU_SLEEP_MASK_STYLES = [
   'cyber',
 ] as const;
 export type MoyuSleepMaskStyle = (typeof MOYU_SLEEP_MASK_STYLES)[number];
+
+export const MOYU_TODO_STAND_STYLES = [
+  'classic',
+  'wood',
+  'sakura',
+  'cat',
+  'cyber',
+] as const;
+export type MoyuTodoStandStyle = (typeof MOYU_TODO_STAND_STYLES)[number];
 
 export function normalizeSleepMaskStyle(raw: unknown): MoyuSleepMaskStyle {
   if (typeof raw === 'string') {
@@ -59,9 +68,20 @@ export function normalizePiggyBankStyle(raw: unknown): MoyuPiggyBankStyle {
   return 'classic';
 }
 
+export function normalizeTodoStandStyle(raw: unknown): MoyuTodoStandStyle {
+  if (typeof raw === 'string') {
+    const key = raw.trim().toLowerCase();
+    for (const s of MOYU_TODO_STAND_STYLES) {
+      if (s === key) return s;
+    }
+  }
+  return 'classic';
+}
+
 export interface MoyuPropClientRects {
   piggy: DOMRect | null;
   coffee: DOMRect | null;
+  todo: DOMRect | null;
 }
 
 export interface MoyuPiggyDisplayState {
@@ -85,6 +105,17 @@ export interface MoyuPiggyDisplayState {
   isEnglish?: boolean;
 }
 
+export interface MoyuTodoDisplayState {
+  visible: boolean;
+  totalCount: number;
+  doneCount: number;
+  pendingCount: number;
+  allDone: boolean;
+  topLines: ReadonlyArray<{ text: string; pinned: boolean }>;
+  hiddenPendingCount: number;
+  isEnglish?: boolean;
+}
+
 export interface MoyuVisualOptions {
   /** Whether the companion is actively in Slacking ("摸鱼中") mode. */
   active: boolean;
@@ -104,6 +135,10 @@ export interface MoyuVisualOptions {
   piggyBankStyle?: MoyuPiggyBankStyle;
   /** Optional live state for the desk electronic piggy bank prop. */
   piggyBank?: MoyuPiggyDisplayState;
+  /** Selectable visual style for the desk angled Todo memo stand prop. */
+  todoStandStyle?: MoyuTodoStandStyle;
+  /** Optional live state for the desk Today Todo memo stand prop. */
+  todoDisplay?: MoyuTodoDisplayState;
   /** Whether to temporarily override the collar tag with gold `"摸鱼中"` (defaults to `active`). */
   collarTagOverride?: boolean;
   /** Custom text for the temporary collar override (defaults to `'摸鱼中'`). */

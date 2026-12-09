@@ -1,4 +1,4 @@
-import type { MoyuPiggyDisplayState } from './moyuVisualTypes';
+import type { MoyuPiggyDisplayState, MoyuTodoDisplayState } from './moyuVisualTypes';
 
 function formatCompactCountdown(totalSeconds: number): string {
   const sec = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
@@ -188,8 +188,71 @@ export function formatPiggyScreenDisplay(
   };
 }
 
+export interface TodoStandDisplay {
+  mode: 'empty' | 'active' | 'done';
+  header: string;
+  badge: string;
+  compactText: string;
+  lines: ReadonlyArray<{ text: string; pinned: boolean }>;
+  footer: string;
+  progressPct: number;
+  compact: boolean;
+}
+
+export function formatTodoStandDisplay(
+  state: MoyuTodoDisplayState,
+  compact: boolean,
+): TodoStandDisplay {
+  const en = Boolean(state.isEnglish);
+  const total = Math.max(0, Math.floor(state.totalCount));
+  const done = Math.max(0, Math.min(total, Math.floor(state.doneCount)));
+  const pending = Math.max(0, total - done);
+  const allDone = total > 0 && pending === 0;
+  const header = en ? 'TODAY' : '今日清单';
+  const progressPct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+  if (total === 0) {
+    return {
+      mode: 'empty',
+      header,
+      badge: '0',
+      compactText: 'TODO',
+      lines: [],
+      footer: en ? 'Tap to add' : '点此记一条',
+      progressPct: 0,
+      compact,
+    };
+  }
+
+  if (allDone) {
+    return {
+      mode: 'done',
+      header,
+      badge: `✓ ${done}/${total}`,
+      compactText: `✓ ${done}`,
+      lines: [],
+      footer: en ? 'All done today!' : '今日全部清空!',
+      progressPct: 100,
+      compact,
+    };
+  }
+
+  const lines = state.topLines.slice(0, 3);
+  const hidden = Math.max(0, pending - lines.length);
+  return {
+    mode: 'active',
+    header,
+    badge: `${done}/${total}`,
+    compactText: `${pending}`,
+    lines,
+    footer: hidden > 0 ? (en ? `+${hidden} more` : `+${hidden} 项待办`) : '',
+    progressPct,
+    compact,
+  };
+}
+
 export function normalizePropRectsForStage(
-  rects: { piggy: RectLike | null; coffee: RectLike | null },
+  rects: { piggy: RectLike | null; coffee: RectLike | null; todo?: RectLike | null },
   stageRect: RectLike,
   padPx = 4,
 ): [number, number, number, number][] {
@@ -197,7 +260,7 @@ export function normalizePropRectsForStage(
   const stageH = Math.max(1, Number.isFinite(stageRect.height) ? stageRect.height : 1);
   const out: [number, number, number, number][] = [];
 
-  for (const r of [rects.coffee, rects.piggy]) {
+  for (const r of [rects.coffee, rects.piggy, rects.todo ?? null]) {
     if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top) || r.width < 4 || r.height < 4) {
       continue;
     }

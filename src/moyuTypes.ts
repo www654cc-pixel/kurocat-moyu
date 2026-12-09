@@ -2,7 +2,12 @@ import badgeMasterUrl from './assets/moyu/badge-master.png';
 import badgePunctualUrl from './assets/moyu/badge-punctual.png';
 import badgeRollKingUrl from './assets/moyu/badge-roll-king.png';
 import badgeWellnessUrl from './assets/moyu/badge-wellness.png';
-import type { MoyuCoffeeCupStyle, MoyuPiggyBankStyle, MoyuSleepMaskStyle } from './moyuVisualTypes';
+import type {
+  MoyuCoffeeCupStyle,
+  MoyuPiggyBankStyle,
+  MoyuSleepMaskStyle,
+  MoyuTodoStandStyle,
+} from './moyuVisualTypes';
 import type { MoyuPiggyScreenMode } from './moyuCountdown';
 import type { MoyuPriceAnchorId } from './moyuSummary';
 
@@ -26,6 +31,7 @@ export interface MoyuSettings {
   milestoneYuan: number;
   propSleepMask: boolean;
   propCoffeeCup: boolean;
+  propTodoStand: boolean;
   propCollarTagSync: boolean;
   trayFishIconEnabled: boolean;
   sfxEnabled: boolean;
@@ -34,6 +40,7 @@ export interface MoyuSettings {
   coffeeCupStyle: MoyuCoffeeCupStyle;
   piggyBankStyle: MoyuPiggyBankStyle;
   sleepMaskStyle: MoyuSleepMaskStyle;
+  todoStandStyle: MoyuTodoStandStyle;
   piggyScreenMode: MoyuPiggyScreenMode;
   paydayDay: number;
   offWorkCelebrationEnabled: boolean;
@@ -116,6 +123,7 @@ export const DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   milestoneYuan: 10,
   propSleepMask: true,
   propCoffeeCup: true,
+  propTodoStand: true,
   propCollarTagSync: true,
   trayFishIconEnabled: true,
   sfxEnabled: true,
@@ -124,6 +132,7 @@ export const DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
   sleepMaskStyle: 'classic',
+  todoStandStyle: 'classic',
   piggyScreenMode: 'earnings',
   paydayDay: 15,
   offWorkCelebrationEnabled: true,

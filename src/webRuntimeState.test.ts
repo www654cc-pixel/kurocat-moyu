@@ -53,6 +53,8 @@ test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafei
 
   const migrated = mergeWebSettings(base, { catBreed: 'dafeiyu' });
   assert.equal(migrated.catBreed, 'black');
+  const migratedPom = mergeWebSettings(base, { catBreed: 'pomeranian' });
+  assert.equal(migratedPom.catBreed, 'black');
 });
 
 test('paid window segments exclude lunch break accurately', () => {
@@ -120,9 +122,10 @@ test('mapDomCodeToVk maps standard keys and numpad enter cleanly', () => {
   assert.equal(mapDomCodeToVk('UnknownKey'), null);
 });
 
-test('built-in lineup has 9 pets including british-blue, capybara, and caodiniu and excludes dafeiyu', () => {
+test('built-in lineup has 9 pets including british-blue, capybara, and caodiniu and excludes removed breeds', () => {
   assert.equal(BUILTIN_WEB_CATS.length, 9);
   assert.equal(BUILTIN_WEB_CATS.some((c) => c.id === 'dafeiyu'), false);
+  assert.equal(BUILTIN_WEB_CATS.some((c) => c.id === 'pomeranian'), false);
 
   const blue = BUILTIN_WEB_CATS.find((c) => c.id === 'british-blue');
   assert.ok(blue, 'british-blue should exist in BUILTIN_WEB_CATS');
@@ -191,9 +194,11 @@ test('built-in lineup has 9 pets including british-blue, capybara, and caodiniu 
 test('official website data exposes 9 pets, self-hosted downloads without GitHub URLs, and today-only changelog', () => {
   assert.equal(SHOWCASE_CATS.length, 9);
   assert.equal(SHOWCASE_CATS.some((c) => c.id === 'dafeiyu'), false);
+  assert.equal(SHOWCASE_CATS.some((c) => c.id === 'pomeranian'), false);
   assert.equal(SHOWCASE_CATS[0].id, 'british-blue');
   assert.equal(SHOWCASE_CATS[1].id, 'capybara');
   assert.equal(SHOWCASE_CATS[2].id, 'caodiniu');
+  assert.equal(SHOWCASE_CATS[3].id, 'black');
 
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macos');
   assert.equal(detectVisitorPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
@@ -221,22 +226,31 @@ test('normalizeMoyuSettings preserves valid prop styles and falls back to classi
   assert.equal(WEB_DEFAULT_MOYU_SETTINGS.coffeeCupStyle, 'classic');
   assert.equal(WEB_DEFAULT_MOYU_SETTINGS.piggyBankStyle, 'classic');
   assert.equal(WEB_DEFAULT_MOYU_SETTINGS.sleepMaskStyle, 'classic');
+  assert.equal(WEB_DEFAULT_MOYU_SETTINGS.todoStandStyle, 'classic');
+  assert.equal(WEB_DEFAULT_MOYU_SETTINGS.propTodoStand, true);
 
   const custom = normalizeMoyuSettings({
     coffeeCupStyle: 'matcha',
     piggyBankStyle: 'cyber',
     sleepMaskStyle: 'frog',
+    todoStandStyle: 'sakura',
+    propTodoStand: false,
   });
   assert.equal(custom.coffeeCupStyle, 'matcha');
   assert.equal(custom.piggyBankStyle, 'cyber');
   assert.equal(custom.sleepMaskStyle, 'frog');
+  assert.equal(custom.todoStandStyle, 'sakura');
+  assert.equal(custom.propTodoStand, false);
 
   const fallback = normalizeMoyuSettings({
     coffeeCupStyle: 'not-a-cup' as never,
     piggyBankStyle: 'not-a-piggy' as never,
     sleepMaskStyle: 'not-a-mask' as never,
+    todoStandStyle: 'not-a-todo' as never,
   });
   assert.equal(fallback.coffeeCupStyle, 'classic');
   assert.equal(fallback.piggyBankStyle, 'classic');
   assert.equal(fallback.sleepMaskStyle, 'classic');
+  assert.equal(fallback.todoStandStyle, 'classic');
+  assert.equal(fallback.propTodoStand, true);
 });

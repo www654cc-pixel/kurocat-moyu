@@ -70,6 +70,7 @@ import type {
   MoyuDeskPropId,
   MoyuPiggyDisplayState,
   MoyuPropClientRects,
+  MoyuTodoDisplayState,
   MoyuVisualOptions,
 } from './moyuVisualTypes';
 import {
@@ -84,6 +85,9 @@ import {
   type SleepMaskStyleRig,
 } from './sleepMask3d';
 import { MoyuSkitDirector } from './moyuSkits';
+import type { ShippedLocale } from './i18n';
+import { PetMonologueDirector, type PetMonologuePayload } from './petMonologue';
+import type { MonologueScenario } from './petMonologueCorpus';
 import {
   createStudioToyMaterial,
   STUDIO_KEY_DIR,
@@ -1597,7 +1601,16 @@ export class KuroCatEngine3D {
   private sleepMaskBodyGeo: THREE.BufferGeometry | null = null;
   private moyuSleepMaskStyle: MoyuSleepMaskStyle = 'classic';
   private moyuActive = false;
-  private readonly skitDirector = new MoyuSkitDirector(import.meta.env.DEV);
+  private readonly monologueDirector = new PetMonologueDirector({
+    fast: import.meta.env.DEV || (typeof window !== 'undefined' && window.location.hostname === 'localhost'),
+  });
+  private lastEmittedMonologueKey = '';
+  private monologueSuppressed = false;
+  private readonly skitDirector = new MoyuSkitDirector(
+    import.meta.env.DEV,
+    undefined,
+    () => this.monologueDirector.drawDreamLine(),
+  );
   private skitPeek = 0;
   private skitLook = 0;
   private skitSip = 0;
@@ -1607,20 +1620,28 @@ export class KuroCatEngine3D {
   private skitSatisfy = 0;
   private skitSuppressZzz = false;
   private skitDream: string | null = null;
+  private skitPeekMonologueFired = false;
+  private skitSipMonologueFired = false;
   public onMoyuDream: ((text: string | null) => void) | null = null;
+  public onPetMonologue: ((payload: PetMonologuePayload | null) => void) | null = null;
   private sleepMaskAmt = 0;
   private coffeeCupAmt = 0;
   private coffeeSteamAmt = 0;
   private piggyBankAmt = 0;
+  private todoStandAmt = 0;
   private moyuWantSleepMask = false;
   private moyuWantCoffeeCup = false;
   private moyuWantCoffeeSteaming = false;
   private moyuPiggyState: MoyuPiggyDisplayState | null = null;
+  private moyuTodoState: MoyuTodoDisplayState | null = null;
   private moyuHoveredProp: MoyuDeskPropId | null = null;
   private piggyHoverAmt = 0;
   private coffeeHoverAmt = 0;
+  private todoHoverAmt = 0;
+  private bothRightCamAmt = 0;
   private readonly sPiggyBounce = new Spring1D(0, 5.8, 0.42);
   private readonly sCoffeeBounce = new Spring1D(0, 5.8, 0.44);
+  private readonly sTodoBounce = new Spring1D(0, 6.2, 0.40);
   private lastMoyuPropsVisKey = '';
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
@@ -1628,6 +1649,7 @@ export class KuroCatEngine3D {
   private nextMoyuSteamAt = 0;
   private readonly tmpCoffeeTop = new THREE.Vector3();
   private readonly tmpPiggySlot = new THREE.Vector3();
+  private readonly tmpTodoTop = new THREE.Vector3();
   private readonly tmpSipPawTarget = new THREE.Vector3();
   private readonly tmpSipNormal = new THREE.Vector3();
   private readonly tmpSipWristDir = new THREE.Vector3();
@@ -3628,22 +3650,22 @@ export class KuroCatEngine3D {
             [0.0, 1.848],
           ]
         : [
-            [0.0, 0.0],
-            [0.45 * mix(1, chubby, 0.65), 0.006],
-            [0.62 * chubby, 0.06],
-            [0.76 * chubby, 0.19],
-            [0.80 * chubby, 0.42],
-            [0.75 * chubby, 0.68],
-            [0.65 * chubby, 0.92],
-            [0.54 * mix(chubby, hw, 0.25), 1.12],
-            [0.47 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.26],
-            [0.64 * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05), 1.38],
-            [0.70 * hw * (isFox ? 0.90 : isWide ? 1.05 : 1.0) * (1 + jawSq * 0.05), 1.52],
-            [0.66 * hw * (1 + jawSq * 0.07) * (isOval ? 0.96 : 1.0), 1.67],
-            [0.56 * hw * (1 + jawSq * 0.16) * (isOval ? 0.95 : 1.0), 1.82],
-            [0.38 * hw * (1 + jawSq * 0.34), 1.932 - jawSq * 0.016 + (isOval ? 0.024 : 0)],
-            [0.0, BODY_H - jawSq * 0.020 + (isOval ? 0.04 : 0)],
-          ];
+              [0.0, 0.0],
+              [0.45 * mix(1, chubby, 0.65), 0.006],
+              [0.62 * chubby, 0.06],
+              [0.76 * chubby, 0.19],
+              [0.80 * chubby, 0.42],
+              [0.75 * chubby, 0.68],
+              [0.65 * chubby, 0.92],
+              [0.54 * mix(chubby, hw, 0.25), 1.12],
+              [0.47 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.26],
+              [0.64 * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05), 1.38],
+              [0.70 * hw * (isFox ? 0.90 : isWide ? 1.05 : 1.0) * (1 + jawSq * 0.05), 1.52],
+              [0.66 * hw * (1 + jawSq * 0.07) * (isOval ? 0.96 : 1.0), 1.67],
+              [0.56 * hw * (1 + jawSq * 0.16) * (isOval ? 0.95 : 1.0), 1.82],
+              [0.38 * hw * (1 + jawSq * 0.34), 1.932 - jawSq * 0.016 + (isOval ? 0.024 : 0)],
+              [0.0, BODY_H - jawSq * 0.020 + (isOval ? 0.04 : 0)],
+            ];
 
     const bodyCurve = new THREE.CatmullRomCurve3(
       ctrlPts.map(([r, y]) => new THREE.Vector3(r, y, 0)),
@@ -3831,7 +3853,7 @@ export class KuroCatEngine3D {
     const bScale = contour.blushScale;
 
     for (const e of this.eyes) {
-      // Iconic Capybara tiny chill horizontal eyes sit HIGH & WIDE; 1:1 Original 草地牛 brooding semi-realistic almond eyes sit cleanly on the wide calf face!
+      // Iconic Capybara tiny chill horizontal eyes sit HIGH & WIDE; 草地牛 eyes sit low on calf face!
       const lx = isCapyFace
         ? e.s * 0.344 * hw
         : isCowFace
@@ -3922,7 +3944,9 @@ export class KuroCatEngine3D {
     this.updateMouthTube(contour.mouthShape, contour.mouthScale, NY, contour.mouthOffsetY);
 
     const blepY = NY - 0.034 - contour.mouthOffsetY * 0.048;
-    this.blepMesh.position.set(0, blepY, this.surfaceZ(0, blepY - 0.02) + 0.022);
+    const blepZ = Math.max(this.surfaceZ(0, blepY), this.surfaceZ(0, blepY - 0.025)) + 0.022;
+    this.blepMesh.position.set(0, blepY, blepZ);
+    this.blepMesh.rotation.x = 0;
     this.blepMesh.scale.setScalar(contour.mouthScale);
 
     const oldWhiskers = this.whiskerMesh.geometry;
@@ -4048,7 +4072,7 @@ export class KuroCatEngine3D {
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
 
     if (!this.collarGroup.visible) return;
-    // Both Capybara & 草地牛 have smooth pear-dumpling necks: measure upper-neck radius & hug sides cleanly (ZERO floating hula-hoop!)
+    // Capybara & 草地牛 share broad/pear neck profiles: hug upper chest/neck cleanly without buried clipping!
     const isPearNeck = this.isCapybara || this.isCaodiniu;
     const y = this.isCapybara
       ? 1.15 - 0.07 * clamp(this.headRot.pitch + 0.06, 0, 0.45)
@@ -4657,12 +4681,17 @@ export class KuroCatEngine3D {
       (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
       (this.coffeeSteamAmt > 0.005 && this.coffeeSteamAmt < 0.995) ||
       (this.piggyBankAmt > 0.005 && this.piggyBankAmt < 0.995) ||
+      (this.todoStandAmt > 0.005 && this.todoStandAmt < 0.995) ||
       (this.piggyHoverAmt > 0.005 && this.piggyHoverAmt < 0.995) ||
       (this.coffeeHoverAmt > 0.005 && this.coffeeHoverAmt < 0.995) ||
+      (this.todoHoverAmt > 0.005 && this.todoHoverAmt < 0.995) ||
+      (this.bothRightCamAmt > 0.005 && this.bothRightCamAmt < 0.995) ||
       Math.abs(this.sPiggyBounce.x) > 0.01 ||
       Math.abs(this.sPiggyBounce.v) > 0.02 ||
       Math.abs(this.sCoffeeBounce.x) > 0.01 ||
       Math.abs(this.sCoffeeBounce.v) > 0.02 ||
+      Math.abs(this.sTodoBounce.x) > 0.01 ||
+      Math.abs(this.sTodoBounce.v) > 0.02 ||
       this.skitSipActive ||
       this.skitSipGrip > 0.005 ||
       this.skitPeek > 0.005 ||
@@ -4785,6 +4814,7 @@ export class KuroCatEngine3D {
     this.clearPendingHandoverCoalesce(true);
     if (this.film) this.releaseCastHandover();
     this.currentSkin = skin;
+    this.monologueDirector.setBreed(skin.id);
     const nextCapy = isCapybaraBreedId(skin.id);
     if (nextCapy !== this.isCapybara) {
       this.isCapybara = nextCapy;
@@ -5168,10 +5198,12 @@ export class KuroCatEngine3D {
     }
     this.tailLimb.update(
       (uu, out) => this.tailCurve.getPoint(uu, out),
-      (uu) =>
-        this.isCaodiniu
-          ? mix(0.046, 0.064, smoothstep(0.0, 0.72, uu)) * (1 - 0.35 * smoothstep(0.75, 1.0, uu))
-          : mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI)),
+      (uu) => {
+        if (this.isCaodiniu) {
+          return mix(0.046, 0.064, smoothstep(0.0, 0.72, uu)) * (1 - 0.35 * smoothstep(0.75, 1.0, uu));
+        }
+        return mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI));
+      },
     );
   }
 
@@ -5340,9 +5372,69 @@ export class KuroCatEngine3D {
         this.collarMat.color.set(COLLAR_COLORS[this.collarId as Exclude<CollarColorId, 'none'>]);
       }
     }
+    this.monologueDirector.setPetName(this.userNameTagConfig.name);
     this.placeHeadAndCollar();
     this.updateNameTag3D(1 / 60);
     this.wakeRendering();
+  }
+
+  public setMonologueLocale(locale: ShippedLocale): void {
+    this.monologueDirector.setLocale(locale);
+  }
+
+  public setMonologueSuppressed(suppressed: boolean): void {
+    this.monologueSuppressed = suppressed;
+    if (suppressed) {
+      this.monologueDirector.setSuppressed(true);
+      this.syncMonologueOutput();
+    }
+  }
+
+  public triggerPetMonologue(scenario: MonologueScenario, opts?: { force?: boolean }): PetMonologuePayload | null {
+    const blocked =
+      this.monologueSuppressed ||
+      this.privacyMode ||
+      Boolean(this.externalRenderHook) ||
+      this.treatActive ||
+      this.currentSkin?.id === 'dafeiyu';
+    const res = this.monologueDirector.trigger(scenario, {
+      suppressed: blocked,
+      force: opts?.force,
+    });
+    this.syncMonologueOutput();
+    return res;
+  }
+
+  private getEffectiveMonologuePayload(): PetMonologuePayload | null {
+    const blocked =
+      this.monologueSuppressed ||
+      this.privacyMode ||
+      Boolean(this.externalRenderHook) ||
+      this.treatActive ||
+      this.currentSkin?.id === 'dafeiyu';
+    if (blocked) return null;
+    if (this.skitDream) {
+      return {
+        id: `dream:${this.skitDream}`,
+        scenario: 'dream',
+        mood: 'dream',
+        icon: '💤',
+        text: this.skitDream,
+        durationSec: 6.2,
+      };
+    }
+    return this.monologueDirector.getActivePayload();
+  }
+
+  private syncMonologueOutput(): void {
+    const effective = this.getEffectiveMonologuePayload();
+    const key = effective ? `${effective.id}|${effective.mood}|${effective.text}` : '';
+    if (key === this.lastEmittedMonologueKey) return;
+    this.lastEmittedMonologueKey = key;
+    this.onPetMonologue?.(effective);
+    if (!this.onPetMonologue) {
+      this.onMoyuDream?.(effective ? effective.text : null);
+    }
   }
 
   public setMoyuVisualState(opts: MoyuVisualOptions): void {
@@ -5367,6 +5459,12 @@ export class KuroCatEngine3D {
       this.desk.setPiggyBankStyle(opts.piggyBankStyle);
     }
     this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
+    if (opts.todoStandStyle !== undefined) {
+      this.desk.setTodoStandStyle(opts.todoStandStyle);
+    }
+    if (opts.todoDisplay !== undefined) {
+      this.moyuTodoState = { ...opts.todoDisplay };
+    }
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
       this.moyuCollarText = opts.collarText.trim();
@@ -5385,24 +5483,33 @@ export class KuroCatEngine3D {
       this.skitSipTilt = 0;
       this.skitSatisfy = 0;
       this.skitSuppressZzz = false;
+      this.skitPeekMonologueFired = false;
+      this.skitSipMonologueFired = false;
       if (this.skitDream) {
         this.skitDream = null;
         this.onMoyuDream?.(null);
       }
+      this.syncMonologueOutput();
       this.sleepMaskAmt = 0;
       this.coffeeCupAmt = 0;
       this.coffeeSteamAmt = 0;
       this.piggyBankAmt = 0;
+      this.todoStandAmt = 0;
       this.piggyHoverAmt = 0;
       this.coffeeHoverAmt = 0;
+      this.todoHoverAmt = 0;
+      this.bothRightCamAmt = 0;
+      this.camAnchor.x = 0.06;
       this.moyuHoveredProp = null;
       this.sPiggyBounce.set(0);
       this.sCoffeeBounce.set(0);
+      this.sTodoBounce.set(0);
       this.sleepAmt = 0;
       this.asleep = false;
       this.sleepMaskGroup.visible = false;
       this.desk.setCoffeeCupState(0, 0, 0, 0);
       this.desk.setPiggyBankState(0, null, false, 0, 0);
+      this.desk.setTodoStandState(0, null, false, 0, 0, false);
       this.clearMoyuFxSprites();
     } else if (isDaFeiYu) {
       this.sleepMaskAmt = 0;
@@ -5422,6 +5529,8 @@ export class KuroCatEngine3D {
   public triggerMoyuPropTap(prop: MoyuDeskPropId): void {
     if (prop === 'piggy') {
       this.sPiggyBounce.kick(-7.5);
+    } else if (prop === 'todo') {
+      this.sTodoBounce.kick(7.5);
     } else {
       this.sCoffeeBounce.kick(7.0);
     }
@@ -5447,7 +5556,7 @@ export class KuroCatEngine3D {
 
   public getMoyuPropClientRects(): MoyuPropClientRects {
     if (this.privacyMode || this.peekAmt > 0.35 || this.isHandoverActive()) {
-      return { piggy: null, coffee: null };
+      return { piggy: null, coffee: null, todo: null };
     }
     this.camera.updateMatrixWorld(false);
     return this.desk.getMoyuPropClientRects(this.camera, this.canvas.getBoundingClientRect());
@@ -5541,6 +5650,9 @@ export class KuroCatEngine3D {
       );
     }
     this.sSquash.kick(0.22);
+    if (n >= 2) {
+      this.triggerPetMonologue('payday');
+    }
   }
 
   public triggerMoyuFishFx(): void {
@@ -5601,6 +5713,43 @@ export class KuroCatEngine3D {
     }
     this.triggerMoyuCoinFx(2);
     this.director.triggerCelebrate(this.elapsed);
+    this.triggerPetMonologue('payday', { force: true });
+  }
+
+  public triggerMoyuTodoCheckFx(allDone = false): void {
+    if (this.privacyMode) return;
+    this.sTodoBounce.kick(allDone ? 9.5 : 7.5);
+    if (this.todoStandAmt > 0.35 && this.desk.isTodoStandVisible()) {
+      this.desk.getTodoStandTopWorld(this.tmpTodoTop);
+      const count = allDone ? 8 : 4;
+      const palette = ['#64e6c1', '#f5c451', '#7cc6fe', '#ff8fb8'];
+      for (let i = 0; i < count; i += 1) {
+        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const spd = 0.45 + Math.random() * 0.45;
+        this.spawnMoyuFx(
+          'confetti',
+          new THREE.Vector3(
+            this.tmpTodoTop.x + (Math.random() - 0.5) * 0.14,
+            this.tmpTodoTop.y + 0.02,
+            this.tmpTodoTop.z + 0.03,
+          ),
+          new THREE.Vector3(
+            Math.cos(ang) * spd * 0.55,
+            0.78 + Math.random() * 0.36,
+            0.04,
+          ),
+          0.95 + Math.random() * 0.25,
+          0.14 + Math.random() * 0.04,
+          palette[i % palette.length],
+        );
+      }
+    }
+    this.sSquash.kick(allDone ? 0.22 : 0.12);
+    this.triggerPetMonologue('todo', { force: allDone });
+    if (allDone) {
+      this.triggerMoyuCelebrateFx();
+    }
+    this.wakeRendering();
   }
 
   private updateMoyuFrame(dt: number, t: number): void {
@@ -5642,6 +5791,10 @@ export class KuroCatEngine3D {
     this.piggyBankAmt += (wantPiggy - this.piggyBankAmt) * approach(wantPiggy ? 6.0 : 8.5, dt);
     if (this.piggyBankAmt < 0.003 && !wantPiggy) this.piggyBankAmt = 0;
 
+    const wantTodo = this.moyuTodoState?.visible && !this.privacyMode && !fishingOverride ? 1 : 0;
+    this.todoStandAmt += (wantTodo - this.todoStandAmt) * approach(wantTodo ? 6.0 : 8.5, dt);
+    if (this.todoStandAmt < 0.003 && !wantTodo) this.todoStandAmt = 0;
+
     const wantPiggyHover = this.moyuHoveredProp === 'piggy' && wantPiggy > 0 ? 1 : 0;
     this.piggyHoverAmt += (wantPiggyHover - this.piggyHoverAmt) * approach(14, dt);
     if (this.piggyHoverAmt < 0.003 && !wantPiggyHover) this.piggyHoverAmt = 0;
@@ -5650,8 +5803,13 @@ export class KuroCatEngine3D {
     this.coffeeHoverAmt += (wantCoffeeHover - this.coffeeHoverAmt) * approach(14, dt);
     if (this.coffeeHoverAmt < 0.003 && !wantCoffeeHover) this.coffeeHoverAmt = 0;
 
+    const wantTodoHover = this.moyuHoveredProp === 'todo' && wantTodo > 0 ? 1 : 0;
+    this.todoHoverAmt += (wantTodoHover - this.todoHoverAmt) * approach(14, dt);
+    if (this.todoHoverAmt < 0.003 && !wantTodoHover) this.todoHoverAmt = 0;
+
     const piggyBounce = this.sPiggyBounce.step(0, dt);
     const coffeeBounce = this.sCoffeeBounce.step(0, dt);
+    const todoBounce = this.sTodoBounce.step(0, dt);
     const compact = (this.canvas.parentElement?.clientWidth ?? 420) < 250;
 
     this.desk.setCoffeeCupState(this.coffeeCupAmt, this.coffeeSteamAmt, this.coffeeHoverAmt, coffeeBounce);
@@ -5676,8 +5834,16 @@ export class KuroCatEngine3D {
       this.piggyHoverAmt,
       piggyBounce,
     );
+    this.desk.setTodoStandState(
+      this.todoStandAmt,
+      this.moyuTodoState,
+      compact,
+      this.todoHoverAmt,
+      todoBounce,
+      Boolean(wantPiggy),
+    );
 
-    const propsVisKey = `${this.desk.isPiggyBankVisible() ? 1 : 0}|${this.desk.isCoffeeCupVisible() ? 1 : 0}`;
+    const propsVisKey = `${this.desk.isPiggyBankVisible() ? 1 : 0}|${this.desk.isCoffeeCupVisible() ? 1 : 0}|${this.desk.isTodoStandVisible() ? 1 : 0}`;
     if (propsVisKey !== this.lastMoyuPropsVisKey) {
       this.lastMoyuPropsVisKey = propsVisKey;
       this.onCameraBoundsChanged?.();
@@ -5830,6 +5996,7 @@ export class KuroCatEngine3D {
         0.78 + i * 0.14,
       );
     }
+    this.triggerPetMonologue('pet');
     this.wakeRendering();
   }
 
@@ -6512,6 +6679,7 @@ export class KuroCatEngine3D {
     this.sEars.kick(1.8);
     if (this.isCapybara) this.capybaraTangerine.kickBounce(0.58);
     catAudio.playBoopSneeze();
+    this.triggerPetMonologue('boop');
     this.wakeRendering();
   }
 
@@ -6525,6 +6693,7 @@ export class KuroCatEngine3D {
     this.curiousUntil = -100;
     this.chinUntil = Math.max(this.chinUntil, this.elapsed + durSec);
     this.nextHeartAt = Math.min(this.nextHeartAt, this.elapsed + 0.08);
+    this.triggerPetMonologue('pet');
     this.wakeRendering();
   }
 
@@ -6561,8 +6730,12 @@ export class KuroCatEngine3D {
         this.wakeRendering();
       });
       this.triggerCrossDemo();
+      this.triggerPetMonologue('boop');
     } else {
       catAudio.playTailFlick(false);
+      if (this.tailPokeTimes.length === 1) {
+        this.triggerPetMonologue('boop');
+      }
     }
     this.wakeRendering();
   }
@@ -7689,6 +7862,7 @@ export class KuroCatEngine3D {
       this.annoy = Math.max(this.annoy, 0.44);
       this.lastPoke = t - 1.2;
       this.wakeAt = -100;
+      this.triggerPetMonologue('boop');
     }
   }
 
@@ -7846,16 +8020,31 @@ export class KuroCatEngine3D {
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
     const stageGeom = this.desktopStage?.geometry;
+    const wantBothRight =
+      this.moyuPiggyState?.visible &&
+      this.moyuTodoState?.visible &&
+      !this.privacyMode &&
+      !this.externalRenderHook
+        ? 1
+        : 0;
+    this.bothRightCamAmt += (wantBothRight - this.bothRightCamAmt) * approach(8.5, dt);
+    if (this.bothRightCamAmt < 0.003 && !wantBothRight) this.bothRightCamAmt = 0;
+    if (this.bothRightCamAmt > 0.997 && wantBothRight) this.bothRightCamAmt = 1;
+    this.camAnchor.x = 0.06 + this.bothRightCamAmt * 0.13;
+
     const nativeWindowScale = computeNativeWindowScale(
       layoutId,
       stageGeom ? stageGeom.baseWidth : (this.canvas.parentElement?.clientWidth ?? 420),
       stageGeom ? stageGeom.baseHeight : (this.canvas.parentElement?.clientHeight ?? 440),
     );
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${nativeWindowScale.toFixed(4)}`;
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${nativeWindowScale.toFixed(4)}|${this.bothRightCamAmt.toFixed(3)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
-      const reqHalfW = (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) + tabletPad * 0.12;
+      const reqHalfW =
+        (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) +
+        tabletPad * 0.12 +
+        this.bothRightCamAmt * 0.14;
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
       const dist = compute3DCameraDistance({
@@ -8156,7 +8345,39 @@ export class KuroCatEngine3D {
     }
     if (skit.dream !== this.skitDream) {
       this.skitDream = skit.dream;
-      this.onMoyuDream?.(skit.dream);
+      this.syncMonologueOutput();
+    }
+    if (skit.id === 'peek') {
+      if (!this.skitPeekMonologueFired && skit.peek >= 0.72) {
+        this.skitPeekMonologueFired = true;
+        this.triggerPetMonologue('peek');
+      }
+    } else {
+      this.skitPeekMonologueFired = false;
+    }
+    if (skit.id === 'sip') {
+      if (!this.skitSipMonologueFired && skit.satisfy >= 0.72) {
+        this.skitSipMonologueFired = true;
+        this.triggerPetMonologue('sip');
+      }
+    } else {
+      this.skitSipMonologueFired = false;
+    }
+
+    const monologueSuppressed =
+      this.monologueSuppressed ||
+      this.privacyMode ||
+      Boolean(this.externalRenderHook) ||
+      this.treatActive ||
+      this.currentSkin?.id === 'dafeiyu';
+    const monologueRes = this.monologueDirector.update(dt, {
+      suppressed: monologueSuppressed,
+      sleeping: this.asleep || this.moyuActive || this.moyuForcedIdle || this.knittingActive,
+      typingActive: t - this.lastKey < 3.5 && cps >= 1.5,
+      idleSec,
+    });
+    if (monologueRes.changed) {
+      this.syncMonologueOutput();
     }
 
     this.privacyClose += ((this.privacyMode ? 1 : 0) - this.privacyClose) * approach(14, dt);
@@ -8165,6 +8386,7 @@ export class KuroCatEngine3D {
       this.petting = false;
       if (this.hadHeartyPet) {
         this.petEndedAt = t;
+        this.triggerPetMonologue('pet');
       }
     }
     const petActive = this.petting && !this.privacyMode && !this.isCross && !scruffWanted && !boopActive && !dizzyActive;
@@ -8204,6 +8426,7 @@ export class KuroCatEngine3D {
         this.thumpPhase = 0;
         this.curiousUntil = -100;
         this.idleAct = null;
+        this.triggerPetMonologue('boop');
       } else if (this.isCross && this.annoy < 0.26 && t - this.crossSince > 3.2) {
         this.isCross = false;
       }
@@ -9112,7 +9335,7 @@ export class KuroCatEngine3D {
           -0.03,
         );
       } else {
-        // Living feline ear radar: ears subtly swivel toward gaze direction & perk asynchronously!
+        // Living feline ear radar
         const gazePerk = Math.max(0, e.s * gazeX) * 0.045 * (1 - cross) * (1 - this.sleepAmt);
         e.group.rotation.z = -e.s * (e.tilt + airplaneFold - (earState + gazePerk) * 0.28 + flick) + lagRoll * 0.62;
         e.group.rotation.x = -0.06 - cross * 0.14 - this.yawnAmt * 0.16 + curious * 0.10 + lagPitch * 0.62;
@@ -9221,7 +9444,7 @@ export class KuroCatEngine3D {
           : this.isCaodiniu
             ? 0.120 * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.06)
             : 0.156 * eScale * (1 + curious * 0.06 + scruff * 0.09 + dizzy * 0.05);
-        // Keep iris round for cats; iconic chill horizontal bean-slit for Capybara; semi-realistic brooding almond eyes for 草地牛!
+        // Keep iris round for cats; chill bean-slit for Capybara; brooding almond for 草地牛!
         const irisRy = this.isCapybara
           ? Math.max(0.015, 0.024 * (1 + curious * 0.16 + scruff * 0.18 + dizzy * 0.25) * (1 - lidCurtain * 0.48))
           : this.isCaodiniu

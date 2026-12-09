@@ -12,6 +12,7 @@ import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
   normalizeSleepMaskStyle,
+  normalizeTodoStandStyle,
 } from './moyuVisualTypes';
 import { normalizePaydayDay, normalizePiggyScreenMode } from './moyuCountdown';
 import { normalizePriceAnchorId } from './moyuSummary';
@@ -112,6 +113,7 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   milestoneYuan: 10,
   propSleepMask: true,
   propCoffeeCup: true,
+  propTodoStand: true,
   propCollarTagSync: true,
   trayFishIconEnabled: true,
   sfxEnabled: true,
@@ -120,6 +122,7 @@ export const WEB_DEFAULT_MOYU_SETTINGS: MoyuSettings = {
   coffeeCupStyle: 'classic',
   piggyBankStyle: 'classic',
   sleepMaskStyle: 'classic',
+  todoStandStyle: 'classic',
   piggyScreenMode: 'earnings',
   paydayDay: 15,
   offWorkCelebrationEnabled: true,
@@ -222,7 +225,7 @@ export function mergeWebSettings(
     : [...DEFAULT_TAIL_KEY_IDS];
   merged.catNameTags =
     merged.catNameTags && typeof merged.catNameTags === 'object' ? { ...merged.catNameTags } : {};
-  if (merged.catBreed === 'dafeiyu') {
+  if (merged.catBreed === 'dafeiyu' || merged.catBreed === 'pomeranian') {
     merged.catBreed = 'black';
   }
   merged.treatFedCount =
@@ -274,6 +277,7 @@ export function normalizeMoyuSettings(
     milestoneYuan: clampInt(s.milestoneYuan, 1, 1000, base.milestoneYuan),
     propSleepMask: Boolean(s.propSleepMask),
     propCoffeeCup: Boolean(s.propCoffeeCup),
+    propTodoStand: s.propTodoStand === undefined ? base.propTodoStand : Boolean(s.propTodoStand),
     propCollarTagSync: Boolean(s.propCollarTagSync),
     trayFishIconEnabled: Boolean(s.trayFishIconEnabled),
     sfxEnabled: Boolean(s.sfxEnabled),
@@ -282,6 +286,7 @@ export function normalizeMoyuSettings(
     coffeeCupStyle: normalizeCoffeeCupStyle(s.coffeeCupStyle),
     piggyBankStyle: normalizePiggyBankStyle(s.piggyBankStyle),
     sleepMaskStyle: normalizeSleepMaskStyle(s.sleepMaskStyle),
+    todoStandStyle: normalizeTodoStandStyle(s.todoStandStyle),
     piggyScreenMode: normalizePiggyScreenMode(s.piggyScreenMode),
     paydayDay: normalizePaydayDay(s.paydayDay, base.paydayDay),
     offWorkCelebrationEnabled:

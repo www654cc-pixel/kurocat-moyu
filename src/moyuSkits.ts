@@ -135,6 +135,7 @@ export class MoyuSkitDirector {
   constructor(
     private readonly fast = false,
     private readonly dreamLines?: readonly string[],
+    private readonly pickDreamLine?: () => string | null,
   ) {
     this.dozeFor = fast ? 3.5 : 9;
   }
@@ -167,8 +168,13 @@ export class MoyuSkitDirector {
       this.id = next;
       this.t = 0;
       if (next === 'dream') {
-        this.dreamIndex = Math.floor(Math.random() * 4);
-        this.dreamLine = this.dreamLines?.[this.dreamIndex] ?? t(`moyu.dream_${this.dreamIndex + 1}`);
+        const custom = this.pickDreamLine?.();
+        if (custom) {
+          this.dreamLine = custom;
+        } else {
+          this.dreamIndex = Math.floor(Math.random() * 4);
+          this.dreamLine = this.dreamLines?.[this.dreamIndex] ?? t(`moyu.dream_${this.dreamIndex + 1}`);
+        }
       }
     }
 

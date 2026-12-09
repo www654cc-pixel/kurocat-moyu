@@ -72,6 +72,7 @@ import {
 } from './fishingTypes';
 import {
   applyDomTranslations,
+  getActiveLocale,
   isMacPlatform,
   isWindowsPlatform,
   localizeBreedName,
@@ -81,6 +82,7 @@ import {
   setActiveLocaleAsync,
   t,
 } from './i18n';
+import type { PetMonologuePayload } from './petMonologue';
 
 type HeadphoneMode = 'auto' | 'on' | 'off';
 
@@ -1034,6 +1036,7 @@ function syncSantaHatBubbleUI(): void {
   moyuController?.syncHudBounds();
   syncHoverFadeOpacity();
   syncWin7OverlayFn?.(false);
+  syncPetMonologueSuppression();
 }
 
 function dismissSantaHatBubble(): void {
@@ -1239,6 +1242,7 @@ function applyAgentBubbleStackPosition(): {
     }
   }
 
+  syncPetMonologueSuppression();
   return {
     neededHeadroomLog: Math.max(agentNeededHeadroom, santaNeededHeadroom),
     neededHorizLog: Math.max(agentNeededHoriz, santaNeededHoriz),
@@ -1644,17 +1648,49 @@ function syncEngine3DState(): void {
   if (!sliderDragging) {
     engine3d.setRenderScale(settings.scale);
   }
+  engine3d.setMonologueLocale(getActiveLocale());
   engine3d.resize();
   moyuController?.syncEngineProps();
+  syncPetMonologueSuppression();
 }
 
 const moyuDreamBubbleEl = document.getElementById('moyu-dream-bubble');
 
-/** Dream-mumble speech bubble driven by the moyu skit director (2D & 3D). */
-function setMoyuDreamBubble(text: string | null): void {
+function shouldSuppressPetMonologue(): boolean {
+  const agentVisible = Boolean(
+    agentBubbleEl &&
+      !agentBubbleEl.classList.contains('hidden') &&
+      agentCompanion.getActiveSessionCount() > 0,
+  );
+  return Boolean(
+    privacyActive ||
+      treatModeActive ||
+      tailPickerOpen ||
+      fishingSnapshot.active ||
+      moyuController?.isBossConcealed() ||
+      moyuController?.hasInteractiveOverlay() ||
+      isSantaHatBubbleVisible() ||
+      agentVisible,
+  );
+}
+
+function syncPetMonologueSuppression(): void {
+  const suppressed = shouldSuppressPetMonologue();
+  engine3d?.setMonologueSuppressed(suppressed);
+  if (suppressed && moyuDreamBubbleEl) {
+    moyuDreamBubbleEl.classList.remove('show');
+    moyuDreamBubbleEl.classList.add('hidden');
+  }
+}
+
+/** Pet self-talk / monologue speech bubble driven by the 3D engine & moyu skit director. */
+function setPetMonologueBubble(payload: PetMonologuePayload | null): void {
   if (!moyuDreamBubbleEl) return;
-  if (text) {
-    moyuDreamBubbleEl.textContent = `💤 ${text}`;
+  if (payload && !shouldSuppressPetMonologue()) {
+    moyuDreamBubbleEl.dataset.mood = payload.mood;
+    moyuDreamBubbleEl.dataset.scenario = payload.scenario;
+    moyuDreamBubbleEl.dataset.peek = currentPeekEdge === 'right' ? 'right' : 'none';
+    moyuDreamBubbleEl.textContent = `${payload.icon} ${payload.text}`;
     moyuDreamBubbleEl.classList.remove('hidden');
     moyuDreamBubbleEl.classList.remove('show');
     void moyuDreamBubbleEl.offsetWidth;
@@ -1662,7 +1698,24 @@ function setMoyuDreamBubble(text: string | null): void {
   } else {
     moyuDreamBubbleEl.classList.remove('show');
     moyuDreamBubbleEl.classList.add('hidden');
+    delete moyuDreamBubbleEl.dataset.mood;
+    delete moyuDreamBubbleEl.dataset.scenario;
   }
+}
+
+function setMoyuDreamBubble(text: string | null): void {
+  if (!text) {
+    setPetMonologueBubble(null);
+    return;
+  }
+  setPetMonologueBubble({
+    id: `dream:${text}`,
+    scenario: 'dream',
+    mood: 'dream',
+    icon: '💤',
+    text,
+    durationSec: 6.2,
+  });
 }
 
 /** 2D fallback removed: tell the user when WebGL is unavailable instead of silently swapping engines. */
@@ -1773,6 +1826,9 @@ function activateRenderEngine(): void {
           syncSantaHatBubbleUI();
         };
         engine3d.onMoyuDream = setMoyuDreamBubble;
+        engine3d.onPetMonologue = setPetMonologueBubble;
+        engine3d.setMonologueLocale(getActiveLocale());
+        engine3d.setMonologueSuppressed(shouldSuppressPetMonologue());
         activateRenderEngine();
       })
       .catch((err) => {
@@ -1945,6 +2001,7 @@ function syncMenuUI(): void {
   fishingController?.refreshLocale?.();
   applyDomTranslations();
   engine3d?.syncPrivacyLabel();
+  engine3d?.setMonologueLocale(getActiveLocale());
 
   if (!opacitySliderDragging) {
     applyPetOpacity(settings.opacity);
@@ -3991,6 +4048,9 @@ async function bootstrap(): Promise<void> {
     const downAt = performance.now();
 
     const clickedProp = hitTestClickableMoyuProp(downX, downY, e.altKey);
+    if (moyuController?.isTodoOpen() && clickedProp !== 'todo') {
+      moyuController.closeTodoPopover();
+    }
     if (clickedProp) {
       e.preventDefault();
       const DRAG_THRESHOLD_PX = 6;
@@ -4723,6 +4783,7 @@ async function bootstrap(): Promise<void> {
     onWin7OverlayChange: () => {
       syncWin7OverlayFn?.(false);
       syncHoverFadeOpacity();
+      syncPetMonologueSuppression();
     },
     openSalarySettings: () => {
       // Panel window opens on the "moyu" tab with the salary field focused.

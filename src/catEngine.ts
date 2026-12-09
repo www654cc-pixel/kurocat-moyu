@@ -35,15 +35,18 @@ import {
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
-import { paintMoyuCoffeeCup2D, paintMoyuPiggyBank2D } from './moyuProps2d';
+import { paintMoyuCoffeeCup2D, paintMoyuPiggyBank2D, paintMoyuTodoStand2D } from './moyuProps2d';
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeTodoStandStyle,
   type MoyuCoffeeCupStyle,
   type MoyuDeskPropId,
   type MoyuPiggyBankStyle,
   type MoyuPiggyDisplayState,
   type MoyuPropClientRects,
+  type MoyuTodoDisplayState,
+  type MoyuTodoStandStyle,
   type MoyuVisualOptions,
 } from './moyuVisualTypes';
 import {
@@ -379,7 +382,9 @@ export class KuroCatEngine {
   private moyuWantCoffeeSteaming = false;
   private moyuCoffeeCupStyle: MoyuCoffeeCupStyle = 'classic';
   private moyuPiggyBankStyle: MoyuPiggyBankStyle = 'classic';
+  private moyuTodoStandStyle: MoyuTodoStandStyle = 'classic';
   private moyuPiggyState: MoyuPiggyDisplayState | null = null;
+  private moyuTodoState: MoyuTodoDisplayState | null = null;
   private moyuWantCollarOverride = false;
   private moyuCollarText = '摸鱼中';
   private moyuForcedIdle = false;
@@ -387,13 +392,17 @@ export class KuroCatEngine {
   private coffeeCupAmt = 0;
   private coffeeSteamAmt = 0;
   private piggyBankAmt = 0;
+  private todoStandAmt = 0;
   private moyuHoveredProp: MoyuDeskPropId | null = null;
   private piggyHoverAmt = 0;
   private coffeeHoverAmt = 0;
+  private todoHoverAmt = 0;
   private piggyBouncePos = 0;
   private piggyBounceVel = 0;
   private coffeeBouncePos = 0;
   private coffeeBounceVel = 0;
+  private todoBouncePos = 0;
+  private todoBounceVel = 0;
   private nextMoyuSteamAt = 0;
   private catTail = {
     heldVks: new Set<number>(),
@@ -1401,6 +1410,12 @@ export class KuroCatEngine {
       this.moyuPiggyBankStyle = normalizePiggyBankStyle(opts.piggyBankStyle);
     }
     this.moyuPiggyState = opts.piggyBank ? { ...opts.piggyBank } : null;
+    if (opts.todoStandStyle !== undefined) {
+      this.moyuTodoStandStyle = normalizeTodoStandStyle(opts.todoStandStyle);
+    }
+    if (opts.todoDisplay !== undefined) {
+      this.moyuTodoState = { ...opts.todoDisplay };
+    }
     this.moyuWantCollarOverride = active ? opts.collarTagOverride ?? true : (opts.collarTagOverride ?? false);
     if (opts.collarText !== undefined && opts.collarText.trim()) {
       this.moyuCollarText = opts.collarText.trim();
@@ -1416,13 +1431,17 @@ export class KuroCatEngine {
       this.coffeeCupAmt = 0;
       this.coffeeSteamAmt = 0;
       this.piggyBankAmt = 0;
+      this.todoStandAmt = 0;
       this.piggyHoverAmt = 0;
       this.coffeeHoverAmt = 0;
+      this.todoHoverAmt = 0;
       this.moyuHoveredProp = null;
       this.piggyBouncePos = 0;
       this.piggyBounceVel = 0;
       this.coffeeBouncePos = 0;
       this.coffeeBounceVel = 0;
+      this.todoBouncePos = 0;
+      this.todoBounceVel = 0;
       this.sleepAmount = 0;
       this.asleep = false;
       this.fxParticles = this.fxParticles.filter(
@@ -1439,9 +1458,15 @@ export class KuroCatEngine {
   private getMoyuPropLogicalCenters(): {
     coffee: { x: number; y: number; rx: number; ry: number };
     piggy: { x: number; y: number; rx: number; ry: number };
+    todo: { x: number; y: number; rx: number; ry: number };
   } {
     const piggyOffsetX =
       this.keyboardLayout === '108' ? 196 : this.keyboardLayout === '98' ? 174 : 158;
+    const bothRight = this.piggyBankAmt > 0.05 && this.todoStandAmt > 0.05;
+    const piggyX = Math.min(this.logicalW - (bothRight ? 68 : 44), this.catCenterX + piggyOffsetX - (bothRight ? 18 : 0));
+    const todoX = bothRight
+      ? Math.min(this.logicalW - 26, piggyX + 48)
+      : Math.min(this.logicalW - 40, this.catCenterX + piggyOffsetX);
     return {
       coffee: {
         x: Math.max(26, this.mouseBaseX - 4),
@@ -1450,10 +1475,16 @@ export class KuroCatEngine {
         ry: 20,
       },
       piggy: {
-        x: Math.min(this.logicalW - 44, this.catCenterX + piggyOffsetX),
+        x: piggyX,
         y: this.mouseBaseY - 52 + this.deskHopY,
         rx: 38,
         ry: 31,
+      },
+      todo: {
+        x: todoX,
+        y: this.mouseBaseY - (bothRight ? 38 : 48) + this.deskHopY,
+        rx: 22,
+        ry: 25,
       },
     };
   }
@@ -1467,6 +1498,8 @@ export class KuroCatEngine {
   public triggerMoyuPropTap(prop: MoyuDeskPropId): void {
     if (prop === 'piggy') {
       this.piggyBounceVel -= 5.2;
+    } else if (prop === 'todo') {
+      this.todoBounceVel += 5.2;
     } else {
       this.coffeeBounceVel += 4.8;
     }
@@ -1479,7 +1512,12 @@ export class KuroCatEngine {
     }
     const pt = this.clientToLogical(clientX, clientY);
     if (!pt) return null;
-    const { coffee, piggy } = this.getMoyuPropLogicalCenters();
+    const { coffee, piggy, todo } = this.getMoyuPropLogicalCenters();
+    if (this.todoStandAmt > 0.05) {
+      const dx = (pt.x - todo.x) / todo.rx;
+      const dy = (pt.y - todo.y) / todo.ry;
+      if (dx * dx + dy * dy <= 1.08) return 'todo';
+    }
     if (this.piggyBankAmt > 0.05) {
       const dx = (pt.x - piggy.x) / piggy.rx;
       const dy = (pt.y - piggy.y) / piggy.ry;
@@ -1495,15 +1533,15 @@ export class KuroCatEngine {
 
   public getMoyuPropClientRects(): MoyuPropClientRects {
     if (this.privacyMode || this.peekAmount > 0.35) {
-      return { piggy: null, coffee: null };
+      return { piggy: null, coffee: null, todo: null };
     }
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) {
-      return { piggy: null, coffee: null };
+      return { piggy: null, coffee: null, todo: null };
     }
     const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
     if (uniformScale <= 0.001) {
-      return { piggy: null, coffee: null };
+      return { piggy: null, coffee: null, todo: null };
     }
     const sx = rect.width / this.canvas.width;
     const sy = rect.height / this.canvas.height;
@@ -1514,7 +1552,7 @@ export class KuroCatEngine {
       const height = ry * 2 * uniformScale * sy;
       return new DOMRect(left, top, width, height);
     };
-    const { coffee, piggy } = this.getMoyuPropLogicalCenters();
+    const { coffee, piggy, todo } = this.getMoyuPropLogicalCenters();
     return {
       piggy:
         this.piggyBankAmt > 0.005 || Boolean(this.moyuPiggyState?.visible)
@@ -1523,6 +1561,10 @@ export class KuroCatEngine {
       coffee:
         this.coffeeCupAmt > 0.005 || this.moyuWantCoffeeCup
           ? toRect(coffee.x, coffee.y, coffee.rx, coffee.ry)
+          : null,
+      todo:
+        this.todoStandAmt > 0.005 || Boolean(this.moyuTodoState?.visible)
+          ? toRect(todo.x, todo.y, todo.rx, todo.ry)
           : null,
     };
   }
@@ -1624,6 +1666,17 @@ export class KuroCatEngine {
         phase: Math.random() * Math.PI * 2,
         gravity: 110,
       });
+    }
+    this.wakeAction(now);
+  }
+
+  public triggerMoyuTodoCheckFx(allDone = false): void {
+    if (this.privacyMode) return;
+    const now = performance.now();
+    this.todoBounceVel += allDone ? 7.2 : 5.4;
+    this.squashSpring.kick(allDone ? 1.4 : 0.7);
+    if (allDone) {
+      this.triggerMoyuCelebrateFx();
     }
     this.wakeAction(now);
   }
@@ -2706,12 +2759,16 @@ export class KuroCatEngine {
       (this.coffeeCupAmt > 0.005 && this.coffeeCupAmt < 0.995) ||
       (this.coffeeSteamAmt > 0.005 && this.coffeeSteamAmt < 0.995) ||
       (this.piggyBankAmt > 0.005 && this.piggyBankAmt < 0.995) ||
+      (this.todoStandAmt > 0.005 && this.todoStandAmt < 0.995) ||
       (this.piggyHoverAmt > 0.005 && this.piggyHoverAmt < 0.995) ||
       (this.coffeeHoverAmt > 0.005 && this.coffeeHoverAmt < 0.995) ||
+      (this.todoHoverAmt > 0.005 && this.todoHoverAmt < 0.995) ||
       Math.abs(this.piggyBouncePos) > 0.01 ||
       Math.abs(this.piggyBounceVel) > 0.02 ||
       Math.abs(this.coffeeBouncePos) > 0.01 ||
       Math.abs(this.coffeeBounceVel) > 0.02 ||
+      Math.abs(this.todoBouncePos) > 0.01 ||
+      Math.abs(this.todoBounceVel) > 0.02 ||
       Math.abs(this.headsetSpring.v) > 0.02 ||
       Math.abs(this.headsetSpring.x - (this.headphonesOn ? 1 : 0)) > 0.01 ||
       now < this.celebrateUntil ||
@@ -4792,6 +4849,10 @@ export class KuroCatEngine {
     this.piggyBankAmt += (wantPiggy - this.piggyBankAmt) * (1 - Math.exp(-(wantPiggy ? 6.0 : 8.5) * dt));
     if (this.piggyBankAmt < 0.003 && !wantPiggy) this.piggyBankAmt = 0;
 
+    const wantTodo = this.moyuTodoState?.visible && !this.privacyMode ? 1 : 0;
+    this.todoStandAmt += (wantTodo - this.todoStandAmt) * (1 - Math.exp(-(wantTodo ? 6.0 : 8.5) * dt));
+    if (this.todoStandAmt < 0.003 && !wantTodo) this.todoStandAmt = 0;
+
     const wantPiggyHover = this.moyuHoveredProp === 'piggy' && wantPiggy > 0 ? 1 : 0;
     this.piggyHoverAmt += (wantPiggyHover - this.piggyHoverAmt) * (1 - Math.exp(-14 * dt));
     if (this.piggyHoverAmt < 0.003 && !wantPiggyHover) this.piggyHoverAmt = 0;
@@ -4799,6 +4860,10 @@ export class KuroCatEngine {
     const wantCoffeeHover = this.moyuHoveredProp === 'coffee' && wantCoffee > 0 ? 1 : 0;
     this.coffeeHoverAmt += (wantCoffeeHover - this.coffeeHoverAmt) * (1 - Math.exp(-14 * dt));
     if (this.coffeeHoverAmt < 0.003 && !wantCoffeeHover) this.coffeeHoverAmt = 0;
+
+    const wantTodoHover = this.moyuHoveredProp === 'todo' && wantTodo > 0 ? 1 : 0;
+    this.todoHoverAmt += (wantTodoHover - this.todoHoverAmt) * (1 - Math.exp(-14 * dt));
+    if (this.todoHoverAmt < 0.003 && !wantTodoHover) this.todoHoverAmt = 0;
 
     const springW = 2 * Math.PI * 5.8;
     const subSteps = Math.max(1, Math.ceil(dt * 120));
@@ -4808,6 +4873,8 @@ export class KuroCatEngine {
       this.piggyBouncePos += this.piggyBounceVel * subDt;
       this.coffeeBounceVel += (-springW * springW * this.coffeeBouncePos - 2 * 0.44 * springW * this.coffeeBounceVel) * subDt;
       this.coffeeBouncePos += this.coffeeBounceVel * subDt;
+      this.todoBounceVel += (-springW * springW * this.todoBouncePos - 2 * 0.40 * springW * this.todoBounceVel) * subDt;
+      this.todoBouncePos += this.todoBounceVel * subDt;
     }
 
     if (this.coffeeCupAmt > 0.72 && this.coffeeSteamAmt > 0.55 && now >= this.nextMoyuSteamAt) {
@@ -5399,6 +5466,9 @@ export class KuroCatEngine {
         if (this.piggyBankAmt > 0.005) {
           this.drawMoyuPiggyBank2D(ctx);
         }
+        if (this.todoStandAmt > 0.005) {
+          this.drawMoyuTodoStand2D(ctx);
+        }
         if (this.mouseVisible) {
           this.drawMiniMouse(ctx);
         }
@@ -5456,7 +5526,7 @@ export class KuroCatEngine {
     const peekP = Math.max(0, Math.min(1, this.peekAmount));
     if (peekP < 0.78) {
       if (this.gamepadActive) {
-        if (this.coffeeCupAmt > 0.005 || this.piggyBankAmt > 0.005) {
+        if (this.coffeeCupAmt > 0.005 || this.piggyBankAmt > 0.005 || this.todoStandAmt > 0.005) {
           ctx.save();
           if (peekP > 0.01) {
             ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
@@ -5467,6 +5537,9 @@ export class KuroCatEngine {
           }
           if (this.piggyBankAmt > 0.005) {
             this.drawMoyuPiggyBank2D(ctx);
+          }
+          if (this.todoStandAmt > 0.005) {
+            this.drawMoyuTodoStand2D(ctx);
           }
           ctx.restore();
         }
@@ -5482,6 +5555,9 @@ export class KuroCatEngine {
         }
         if (this.piggyBankAmt > 0.005) {
           this.drawMoyuPiggyBank2D(ctx);
+        }
+        if (this.todoStandAmt > 0.005) {
+          this.drawMoyuTodoStand2D(ctx);
         }
         if (this.tabletActive) {
           this.drawDrawingTablet(ctx);
@@ -5844,6 +5920,30 @@ export class KuroCatEngine {
       scaleY: s * hoverScale * bounceY,
       hoverAmt: this.piggyHoverAmt,
       style: this.moyuPiggyBankStyle,
+      state,
+      compact,
+    });
+  }
+
+  private drawMoyuTodoStand2D(ctx: CanvasRenderingContext2D): void {
+    const s = Math.max(0, Math.min(1, this.todoStandAmt));
+    const state = this.moyuTodoState;
+    if (s <= 0.005 || !state) return;
+
+    const { todo } = this.getMoyuPropLogicalCenters();
+    const x = todo.x;
+    const y = todo.y - this.todoHoverAmt * 2.5;
+    const bounceY = Math.max(0.76, Math.min(1.26, 1 + this.todoBouncePos * 0.16));
+    const bounceX = Math.max(0.84, Math.min(1.20, 1 - this.todoBouncePos * 0.10));
+    const hoverScale = 1 + this.todoHoverAmt * 0.065;
+    const compact = this.canvas.clientWidth > 0 && this.canvas.clientWidth < 250;
+    paintMoyuTodoStand2D(ctx, {
+      x,
+      y,
+      scaleX: s * hoverScale * bounceX,
+      scaleY: s * hoverScale * bounceY,
+      hoverAmt: this.todoHoverAmt,
+      style: this.moyuTodoStandStyle,
       state,
       compact,
     });

@@ -240,7 +240,8 @@
     "tuxedo": "Tuxedo",
     "siamese": "Siamese",
     "british-blue": "British Blue",
-    "capybara": "Capybara"
+    "capybara": "Capybara",
+    "pomeranian": "Pomeranian"
   },
   "toast": {
     "checking": "🔍 Checking for updates...",
@@ -495,7 +496,27 @@
     "wellness_breaking_pill": "Legit Break {time}",
     "wellness_end_early": "End Early",
     "wellness_break_done_toast": "✨ Recharged! Back to focus mode.",
-    "wellness_snoozed_toast": "⏳ Snoozed reminder for 10 minutes~"
+    "wellness_snoozed_toast": "⏳ Snoozed reminder for 10 minutes~",
+    "label_prop_todo": "Desk Today Todo Stand (Click to Edit)",
+    "label_todo_style": "Memo Stand Style",
+    "todo_style_classic": "Cream Easel",
+    "todo_style_wood": "Oak Desk",
+    "todo_style_sakura": "Sakura Pink",
+    "todo_style_cat": "Cat-Ear Wood",
+    "todo_style_cyber": "Cyber Neon",
+    "todo_title": "Today's List",
+    "todo_input_placeholder": "Add one thing to tackle today…",
+    "todo_add_btn": "Add",
+    "todo_empty_hint": "Nothing on today's list yet ~",
+    "todo_all_done_toast": "✨ All today's tasks cleared! Nicely done~",
+    "todo_clear_done_btn": "Clear Done",
+    "todo_pin_title": "Pin to top",
+    "todo_unpin_title": "Unpin",
+    "todo_edit_title": "Click to edit",
+    "todo_delete_title": "Delete",
+    "todo_prop_tip_empty": "📝 Today's list is empty · Click to add",
+    "todo_prop_tip_count": "📝 Today {done}/{total} · {pending} left · Click to open",
+    "todo_prop_tip_done": "✅ All {total} tasks done today · Click to view"
   },
   "guide": {
     "eyebrow": "SERIES 01 · UNBOXING MANUAL",

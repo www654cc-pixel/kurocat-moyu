@@ -2119,6 +2119,43 @@ class CatAudio {
     }
   }
 
+  public playTodoCheck(allDone = false): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.006;
+      if (allDone) {
+        // Uplifting major triad sparkle when Today's list is cleared
+        this.scheduleMoyuTone(ctx, out, 'sine', 659.25, 659.25, t0, 0.11, 0.08);
+        this.scheduleMoyuTone(ctx, out, 'sine', 830.61, 830.61, t0 + 0.075, 0.12, 0.085);
+        this.scheduleMoyuTone(ctx, out, 'sine', 1046.5, 1046.5, t0 + 0.15, 0.26, 0.095);
+        this.scheduleMoyuTone(ctx, out, 'triangle', 1318.51, 1318.51, t0 + 0.22, 0.28, 0.06);
+      } else {
+        // Crisp 2-note stationery pen-tick chime
+        this.scheduleMoyuTone(ctx, out, 'sine', 783.99, 880.0, t0, 0.07, 0.07);
+        this.scheduleMoyuTone(ctx, out, 'sine', 1174.66, 1174.66, t0 + 0.052, 0.14, 0.075);
+      }
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  public playTodoAdd(): void {
+    if (this.isEffectivelyMuted()) return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.005;
+      // Soft wooden pencil tap pop
+      this.scheduleMoyuTone(ctx, out, 'triangle', 520, 680, t0, 0.055, 0.055);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
   public stopAllMoyuAudio(): void {
     try {
       for (const cleanup of [...this.moyuStopCallbacks]) {

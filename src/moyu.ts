@@ -19,8 +19,23 @@ import type {
   MoyuDeskPropId,
   MoyuPiggyDisplayState,
   MoyuPropClientRects,
+  MoyuTodoDisplayState,
   MoyuVisualOptions,
 } from './moyuVisualTypes';
+import {
+  MOYU_TODO_STORAGE_KEY,
+  addTodoItem,
+  clearCompletedTodoItems,
+  computeTodoSummary,
+  deleteTodoItem,
+  loadTodoStoreFromStorage,
+  rolloverTodoStore,
+  saveTodoStoreToStorage,
+  togglePinTodoItem,
+  toggleTodoItem,
+  updateTodoItemText,
+  type MoyuTodoStore,
+} from './moyuTodo';
 import {
   aggregateMoyuPeriodReport,
   computePriceAnchorEquivalence,
@@ -58,6 +73,7 @@ export interface MoyuEngineTarget {
   triggerMoyuCelebrateFx(): void;
   setMoyuPropHover?(prop: MoyuDeskPropId | null): void;
   triggerMoyuPropTap?(prop: MoyuDeskPropId): void;
+  triggerMoyuTodoCheckFx?(allDone?: boolean): void;
   getMoyuPropClientRects?(): MoyuPropClientRects;
 }
 
@@ -79,6 +95,8 @@ export interface MoyuController {
   getReportRect(): DOMRect | null;
   isBossConcealed(): boolean;
   isReportOpen(): boolean;
+  isTodoOpen(): boolean;
+  closeTodoPopover(): void;
   hasInteractiveOverlay(): boolean;
 }
 
@@ -181,6 +199,21 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     document.querySelectorAll<HTMLButtonElement>('[data-receiptanchor]'),
   );
 
+  // Today Todo popover elements
+  const todoPopoverEl = document.getElementById('moyu-todo-popover') as HTMLDivElement | null;
+  const todoDateEl = document.getElementById('moyu-todo-date') as HTMLSpanElement | null;
+  const todoCountEl = document.getElementById('moyu-todo-count') as HTMLSpanElement | null;
+  const todoProgressFillEl = document.getElementById(
+    'moyu-todo-progress-fill',
+  ) as HTMLDivElement | null;
+  const btnTodoCloseEl = document.getElementById('btn-moyu-todo-close') as HTMLButtonElement | null;
+  const todoFormEl = document.getElementById('moyu-todo-form') as HTMLFormElement | null;
+  const todoInputEl = document.getElementById('moyu-todo-input') as HTMLInputElement | null;
+  const todoEmptyEl = document.getElementById('moyu-todo-empty') as HTMLDivElement | null;
+  const todoListEl = document.getElementById('moyu-todo-list') as HTMLUListElement | null;
+  const todoFootEl = document.getElementById('moyu-todo-foot') as HTMLDivElement | null;
+  const btnTodoClearEl = document.getElementById('btn-moyu-todo-clear') as HTMLButtonElement | null;
+
   let currentSnap: MoyuSnapshot | null = null;
   let currentPeriod: MoyuReportPeriod = 'day';
   let currentAnchorDate = formatLocalDateISO();
@@ -200,11 +233,28 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   let offWorkBannerOpen = false;
   let prevWasOffWork: boolean | null = null;
 
+  // Today Todo state
+  let todoStore: MoyuTodoStore = loadTodoStoreFromStorage(
+    typeof window !== 'undefined' ? window.localStorage : null,
+    formatLocalDateISO(),
+  );
+  let todoPopoverOpen = false;
+  let todoAnimToken = 0;
+  let todoCloseTimer: number | null = null;
+  let editingTodoId: string | null = null;
+
   const petStageEl = document.getElementById('pet-stage');
   const isPreviewEmbed = (): boolean =>
     document.documentElement.classList.contains('pet-preview-embed');
 
   const isReportOpen = (): boolean => Boolean(modalEl && !modalEl.classList.contains('hidden'));
+  const isTodoOpen = (): boolean =>
+    Boolean(
+      todoPopoverOpen &&
+        todoPopoverEl &&
+        !todoPopoverEl.classList.contains('hidden') &&
+        !todoPopoverEl.classList.contains('is-closing'),
+    );
   const isWellnessPromptVisible = (): boolean =>
     Boolean(wellnessBubbleEl && !wellnessBubbleEl.classList.contains('hidden'));
   const isBreakPillVisible = (): boolean =>
@@ -214,6 +264,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
   const hasInteractiveOverlay = (): boolean =>
     isReportOpen() ||
+    isTodoOpen() ||
     isWellnessPromptVisible() ||
     isBreakPillVisible() ||
     isOffWorkBannerVisible();
@@ -306,6 +357,340 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     };
   };
 
+  const buildTodoDisplayState = (visible: boolean): MoyuTodoDisplayState => {
+    const summary = computeTodoSummary(todoStore, 3);
+    return {
+      visible,
+      totalCount: summary.totalCount,
+      doneCount: summary.doneCount,
+      pendingCount: summary.pendingCount,
+      allDone: summary.allDone,
+      topLines: summary.topLines,
+      hiddenPendingCount: summary.hiddenPendingCount,
+      isEnglish: !getActiveLocale().toLowerCase().startsWith('zh'),
+    };
+  };
+
+  const formatTodoDateBadge = (iso: string): string => {
+    const parts = iso.split('-');
+    if (parts.length !== 3) return iso;
+    return `${parts[1]}.${parts[2]}`;
+  };
+
+  const applyTodoStandOriginVars = (): void => {
+    if (!todoPopoverEl) return;
+    const popRect = todoPopoverEl.getBoundingClientRect();
+    const standRect = host.getActiveEngine()?.getMoyuPropClientRects?.()?.todo ?? null;
+    if (popRect.width < 12 || popRect.height < 12) {
+      todoPopoverEl.style.setProperty('--todo-origin-dx', '28px');
+      todoPopoverEl.style.setProperty('--todo-origin-dy', '36px');
+      todoPopoverEl.style.setProperty('--todo-origin-scale', '0.24');
+      return;
+    }
+    const popCx = popRect.left + popRect.width * 0.5;
+    const popCy = popRect.top + popRect.height * 0.5;
+    if (standRect && standRect.width >= 6 && standRect.height >= 6) {
+      const standCx = standRect.left + standRect.width * 0.5;
+      const standCy = standRect.top + standRect.height * 0.5;
+      const dx = Math.round(standCx - popCx);
+      const dy = Math.round(standCy - popCy);
+      const scale = Math.max(
+        0.16,
+        Math.min(0.4, standRect.width / Math.max(1, popRect.width)),
+      );
+      todoPopoverEl.style.setProperty('--todo-origin-dx', `${dx}px`);
+      todoPopoverEl.style.setProperty('--todo-origin-dy', `${dy}px`);
+      todoPopoverEl.style.setProperty('--todo-origin-scale', scale.toFixed(3));
+    } else {
+      todoPopoverEl.style.setProperty('--todo-origin-dx', '34px');
+      todoPopoverEl.style.setProperty('--todo-origin-dy', '42px');
+      todoPopoverEl.style.setProperty('--todo-origin-scale', '0.24');
+    }
+  };
+
+  const renderTodoPopover = (): void => {
+    if (!todoPopoverEl) return;
+    const concealed = Boolean(currentSnap?.bossConcealed) || host.isSuppressed();
+    const standStyle = currentSnap?.settings.todoStandStyle ?? 'classic';
+    todoPopoverEl.dataset.todostyle = standStyle;
+    todoPopoverEl.classList.toggle('theme-cyber', standStyle === 'cyber');
+    if (!todoPopoverOpen || concealed || isReportOpen()) {
+      if (!todoPopoverEl.classList.contains('is-closing')) {
+        todoPopoverEl.classList.add('hidden');
+      }
+      return;
+    }
+
+    todoPopoverEl.classList.remove('hidden');
+    const summary = computeTodoSummary(todoStore, 3);
+    if (todoDateEl) {
+      todoDateEl.textContent = formatTodoDateBadge(todoStore.date || formatLocalDateISO());
+    }
+    if (todoCountEl) {
+      todoCountEl.textContent = `${summary.doneCount}/${summary.totalCount}`;
+    }
+    if (todoProgressFillEl) {
+      const pct =
+        summary.totalCount > 0 ? Math.round((summary.doneCount / summary.totalCount) * 100) : 0;
+      todoProgressFillEl.style.width = `${pct}%`;
+    }
+    if (todoEmptyEl) {
+      todoEmptyEl.classList.toggle('hidden', summary.totalCount > 0);
+    }
+    if (todoFootEl) {
+      todoFootEl.classList.toggle('hidden', summary.doneCount === 0);
+    }
+    if (todoListEl) {
+      todoListEl.classList.toggle('hidden', summary.totalCount === 0);
+      todoListEl.innerHTML = '';
+      for (const item of todoStore.items) {
+        const li = document.createElement('li');
+        li.className = 'moyu-todo-item';
+        if (item.pinned && !item.done) li.classList.add('is-pinned');
+        if (item.done) li.classList.add('is-done');
+        li.dataset.todoId = item.id;
+
+        const checkBtn = document.createElement('button');
+        checkBtn.type = 'button';
+        checkBtn.className = 'moyu-todo-check';
+        checkBtn.setAttribute('aria-pressed', item.done ? 'true' : 'false');
+        checkBtn.setAttribute(
+          'aria-label',
+          item.done ? `Reopen "${item.text}"` : `Complete "${item.text}"`,
+        );
+        checkBtn.textContent = item.done ? '✓' : '';
+        checkBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          editingTodoId = null;
+          const res = toggleTodoItem(todoStore, item.id, Date.now(), formatLocalDateISO());
+          persistTodoStore(res.store);
+          if (res.justCompleted) {
+            if (currentSnap?.settings.sfxEnabled ?? true) {
+              catAudio.playTodoCheck(res.allDoneNow);
+            }
+            host.getActiveEngine()?.triggerMoyuTodoCheckFx?.(res.allDoneNow);
+            if (res.allDoneNow) {
+              host.onShowToast?.(t('moyu.todo_all_done_toast'));
+            }
+          }
+        });
+        li.appendChild(checkBtn);
+
+        if (editingTodoId === item.id) {
+          const editInput = document.createElement('input');
+          editInput.type = 'text';
+          editInput.className = 'moyu-todo-edit-input';
+          editInput.maxLength = 60;
+          editInput.value = item.text;
+          editInput.setAttribute('aria-label', `Edit "${item.text}"`);
+          let finished = false;
+          const commitEdit = () => {
+            if (finished) return;
+            finished = true;
+            editingTodoId = null;
+            const res = updateTodoItemText(todoStore, item.id, editInput.value, formatLocalDateISO());
+            if (res.updated) {
+              persistTodoStore(res.store);
+            } else {
+              renderTodoPopover();
+            }
+          };
+          const cancelEdit = () => {
+            if (finished) return;
+            finished = true;
+            editingTodoId = null;
+            renderTodoPopover();
+          };
+          editInput.addEventListener('keydown', (ev) => {
+            ev.stopPropagation();
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              commitEdit();
+            } else if (ev.key === 'Escape') {
+              ev.preventDefault();
+              cancelEdit();
+            }
+          });
+          editInput.addEventListener('blur', commitEdit);
+          li.appendChild(editInput);
+          requestAnimationFrame(() => {
+            editInput.focus();
+            editInput.select();
+          });
+        } else {
+          const textBtn = document.createElement('button');
+          textBtn.type = 'button';
+          textBtn.className = 'moyu-todo-text-btn';
+          textBtn.textContent = item.text;
+          textBtn.title = `${item.text} (${t('moyu.todo_edit_title')})`;
+          textBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            editingTodoId = item.id;
+            renderTodoPopover();
+          });
+          li.appendChild(textBtn);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'moyu-todo-item-actions';
+
+        if (!item.done) {
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'moyu-todo-pin-btn';
+          if (item.pinned) pinBtn.classList.add('active');
+          pinBtn.title = item.pinned ? t('moyu.todo_unpin_title') : t('moyu.todo_pin_title');
+          pinBtn.setAttribute(
+            'aria-label',
+            `${item.pinned ? 'Unpin' : 'Pin'} "${item.text}"`,
+          );
+          pinBtn.setAttribute('aria-pressed', item.pinned ? 'true' : 'false');
+          pinBtn.textContent = item.pinned ? '★' : '☆';
+          pinBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            editingTodoId = null;
+            const res = togglePinTodoItem(todoStore, item.id, formatLocalDateISO());
+            persistTodoStore(res.store);
+          });
+          actions.appendChild(pinBtn);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'moyu-todo-del-btn';
+        delBtn.title = t('moyu.todo_delete_title');
+        delBtn.setAttribute('aria-label', `Delete "${item.text}"`);
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (editingTodoId === item.id) editingTodoId = null;
+          const res = deleteTodoItem(todoStore, item.id, formatLocalDateISO());
+          persistTodoStore(res.store);
+        });
+        actions.appendChild(delBtn);
+
+        li.appendChild(actions);
+        todoListEl.appendChild(li);
+      }
+    }
+  };
+
+  const persistTodoStore = (next: MoyuTodoStore): void => {
+    todoStore = next;
+    saveTodoStoreToStorage(todoStore, typeof window !== 'undefined' ? window.localStorage : null);
+    renderTodoPopover();
+    syncEngineProps();
+  };
+
+  const finalizeTodoHidden = (token: number): void => {
+    if (token !== todoAnimToken || todoPopoverOpen || !todoPopoverEl) return;
+    if (todoCloseTimer !== null) {
+      window.clearTimeout(todoCloseTimer);
+      todoCloseTimer = null;
+    }
+    todoPopoverEl.classList.remove('is-closing', 'is-opening');
+    todoPopoverEl.classList.add('hidden');
+    syncHudBounds();
+    host.onWin7OverlayChange?.();
+  };
+
+  const closeTodoPopover = (instant = false): void => {
+    if (
+      !todoPopoverOpen &&
+      (!todoPopoverEl ||
+        todoPopoverEl.classList.contains('hidden') ||
+        todoPopoverEl.classList.contains('is-closing'))
+    ) {
+      return;
+    }
+    todoPopoverOpen = false;
+    editingTodoId = null;
+    todoAnimToken += 1;
+    const token = todoAnimToken;
+    if (todoCloseTimer !== null) {
+      window.clearTimeout(todoCloseTimer);
+      todoCloseTimer = null;
+    }
+    void invoke('set_moyu_todo_open', { open: false }).catch(() => {});
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (instant || reducedMotion || !todoPopoverEl || todoPopoverEl.classList.contains('hidden')) {
+      todoPopoverEl?.classList.remove('is-opening', 'is-closing');
+      todoPopoverEl?.classList.add('hidden');
+      syncHudBounds();
+      host.onWin7OverlayChange?.();
+      return;
+    }
+
+    todoPopoverEl.classList.remove('is-opening');
+    applyTodoStandOriginVars();
+    void todoPopoverEl.offsetWidth;
+    todoPopoverEl.classList.add('is-closing');
+    host.getActiveEngine()?.triggerMoyuPropTap?.('todo');
+
+    const onEnd = (ev: AnimationEvent) => {
+      if (ev.target !== todoPopoverEl) return;
+      todoPopoverEl.removeEventListener('animationend', onEnd);
+      finalizeTodoHidden(token);
+    };
+    todoPopoverEl.addEventListener('animationend', onEnd);
+    todoCloseTimer = window.setTimeout(() => {
+      todoPopoverEl.removeEventListener('animationend', onEnd);
+      finalizeTodoHidden(token);
+    }, 310);
+  };
+
+  const openTodoPopover = (): void => {
+    if (!todoPopoverEl) return;
+    const todayIso = formatLocalDateISO();
+    const rolled = rolloverTodoStore(todoStore, todayIso);
+    if (rolled.changed) {
+      todoStore = rolled.store;
+      saveTodoStoreToStorage(todoStore, typeof window !== 'undefined' ? window.localStorage : null);
+    }
+    todoAnimToken += 1;
+    const token = todoAnimToken;
+    if (todoCloseTimer !== null) {
+      window.clearTimeout(todoCloseTimer);
+      todoCloseTimer = null;
+    }
+    todoPopoverOpen = true;
+    editingTodoId = null;
+    hoveredProp = null;
+    tooltipEl?.classList.add('hidden');
+
+    todoPopoverEl.classList.remove('is-closing', 'is-opening', 'hidden');
+    renderTodoPopover();
+    applyTodoStandOriginVars();
+    void todoPopoverEl.offsetWidth;
+    todoPopoverEl.classList.add('is-opening');
+
+    const finishOpen = () => {
+      if (token !== todoAnimToken || !todoPopoverOpen) return;
+      todoPopoverEl.classList.remove('is-opening');
+      syncHudBounds();
+    };
+    const onOpenEnd = (ev: AnimationEvent) => {
+      if (ev.target !== todoPopoverEl) return;
+      todoPopoverEl.removeEventListener('animationend', onOpenEnd);
+      finishOpen();
+    };
+    todoPopoverEl.addEventListener('animationend', onOpenEnd);
+    window.setTimeout(() => {
+      todoPopoverEl.removeEventListener('animationend', onOpenEnd);
+      finishOpen();
+    }, 410);
+
+    void invoke('set_moyu_todo_open', { open: true }).catch(() => {});
+    syncHudBounds();
+    host.onWin7OverlayChange?.();
+    requestAnimationFrame(() => {
+      todoInputEl?.focus();
+    });
+  };
+
   const renderTooltip = (): void => {
     if (!tooltipEl) return;
     const snap = currentSnap;
@@ -313,6 +698,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       hoveredProp === null ||
       host.isSuppressed() ||
       isReportOpen() ||
+      isTodoOpen() ||
       !snap ||
       snap.bossConcealed
     ) {
@@ -321,7 +707,12 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     }
 
     const rects = host.getActiveEngine()?.getMoyuPropClientRects?.();
-    const propRect = hoveredProp === 'piggy' ? rects?.piggy : rects?.coffee;
+    const propRect =
+      hoveredProp === 'piggy'
+        ? rects?.piggy
+        : hoveredProp === 'todo'
+          ? rects?.todo
+          : rects?.coffee;
     if (!propRect || propRect.width < 4 || propRect.height < 4) {
       tooltipEl.classList.add('hidden');
       return;
@@ -330,6 +721,19 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     let tipText = '';
     if (hoveredProp === 'coffee') {
       tipText = snap.isFishing ? t('moyu.prop_coffee_stop_tip') : t('moyu.prop_coffee_start_tip');
+    } else if (hoveredProp === 'todo') {
+      const summary = computeTodoSummary(todoStore, 3);
+      if (summary.totalCount === 0) {
+        tipText = t('moyu.todo_prop_tip_empty');
+      } else if (summary.allDone) {
+        tipText = t('moyu.todo_prop_tip_done', { total: summary.totalCount });
+      } else {
+        tipText = t('moyu.todo_prop_tip_count', {
+          done: summary.doneCount,
+          total: summary.totalCount,
+          pending: summary.pendingCount,
+        });
+      }
     } else if (snap.settings.annualSalaryCents <= 0 && snap.settings.piggyScreenMode === 'earnings') {
       tipText = t('moyu.prop_piggy_setup_tip');
     } else {
@@ -418,10 +822,10 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     // Include interactive pet-window bubbles/banners in full-window normalized coords so clicks
     // NEVER pass through transparent window regions (including the upward bubble headroom apron).
     const overlayEls: Array<HTMLElement | null> = moyuInteractive
-      ? [santaHatBubbleEl, wellnessBubbleEl, breakPillEl, offworkBannerEl]
+      ? [santaHatBubbleEl, wellnessBubbleEl, breakPillEl, offworkBannerEl, todoPopoverEl]
       : [santaHatBubbleEl];
     for (const el of overlayEls) {
-      if (!el || el.classList.contains('hidden')) continue;
+      if (!el || el.classList.contains('hidden') || el.classList.contains('is-closing')) continue;
       const norm = normalizeOverlayRectForWindow(el.getBoundingClientRect(), vw, vh, 8);
       if (norm) {
         normalized.push(norm);
@@ -443,6 +847,9 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     if (!snap || snap.bossConcealed) {
       hoveredProp = null;
       tooltipEl?.classList.add('hidden');
+      if (todoPopoverOpen || (todoPopoverEl && !todoPopoverEl.classList.contains('hidden'))) {
+        closeTodoPopover(true);
+      }
       renderWellnessOverlays();
       eng.setMoyuVisualState({
         active: false,
@@ -451,6 +858,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
         coffeeCup: false,
         coffeeSteaming: false,
         piggyBank: buildPiggyDisplayState(null, false),
+        todoDisplay: buildTodoDisplayState(false),
         collarTagOverride: false,
         instant: Boolean(snap?.bossConcealed),
       });
@@ -462,6 +870,15 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     const suppressed = host.isSuppressed();
     const showPiggy = !suppressed && snap.settings.hudVisible;
     const showCoffee = !suppressed && snap.settings.propCoffeeCup;
+    const showTodo = !suppressed && snap.settings.propTodoStand !== false;
+    if (
+      !showTodo &&
+      (todoPopoverOpen || (todoPopoverEl && !todoPopoverEl.classList.contains('hidden')))
+    ) {
+      closeTodoPopover(true);
+    } else if (todoPopoverOpen) {
+      renderTodoPopover();
+    }
 
     eng.setMoyuVisualState({
       active: fishing,
@@ -473,6 +890,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       coffeeCupStyle: snap.settings.coffeeCupStyle,
       piggyBankStyle: snap.settings.piggyBankStyle,
       piggyBank: buildPiggyDisplayState(snap, showPiggy),
+      todoStandStyle: snap.settings.todoStandStyle,
+      todoDisplay: buildTodoDisplayState(showTodo),
       collarTagOverride: fishing && snap.settings.propCollarTagSync,
       collarText: t('moyu.collar_tag_text'),
     });
@@ -759,6 +1178,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
     modalEl.classList.remove('boss-concealed', 'hidden');
     statusEl?.classList.add('hidden');
+    closeTodoPopover(true);
     hoveredProp = null;
     renderTooltip();
     renderWellnessOverlays();
@@ -780,6 +1200,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     offWorkBannerOpen = false;
     tooltipEl?.classList.add('hidden');
     if (modalEl) modalEl.classList.add('boss-concealed', 'hidden');
+    closeTodoPopover(true);
     statusEl?.classList.add('hidden');
     renderWellnessOverlays();
 
@@ -795,6 +1216,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       coffeeCup: false,
       coffeeSteaming: false,
       piggyBank: buildPiggyDisplayState(null, false),
+      todoDisplay: buildTodoDisplayState(false),
       collarTagOverride: false,
       instant: true,
     });
@@ -865,6 +1287,15 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
   const handlePropClick = (prop: MoyuDeskPropId, opts?: { shiftKey?: boolean }): void => {
     host.getActiveEngine()?.triggerMoyuPropTap?.(prop);
+    if (prop === 'todo') {
+      if (isTodoOpen()) {
+        closeTodoPopover();
+      } else {
+        openTodoPopover();
+      }
+      return;
+    }
+    closeTodoPopover();
     if (prop === 'coffee') {
       void invoke<MoyuSnapshot>('toggle_moyu_mode', { source: 'desk_coffee' })
         .then((snap) => applySnapshot(snap))
@@ -924,11 +1355,39 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   };
 
   // Block pet drag/tap events underneath overlays
-  for (const el of [cardEl, wellnessBubbleEl, breakPillEl, offworkBannerEl]) {
+  for (const el of [cardEl, todoPopoverEl, wellnessBubbleEl, breakPillEl, offworkBannerEl]) {
     if (!el) continue;
     el.addEventListener('mousedown', (e) => e.stopPropagation());
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
+
+  btnTodoCloseEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeTodoPopover();
+  });
+
+  todoFormEl?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!todoInputEl) return;
+    const res = addTodoItem(todoStore, todoInputEl.value, Date.now(), formatLocalDateISO());
+    if (!res.added) return;
+    todoInputEl.value = '';
+    persistTodoStore(res.store);
+    if (currentSnap?.settings.sfxEnabled ?? true) {
+      catAudio.playTodoAdd();
+    }
+    todoInputEl.focus();
+  });
+
+  btnTodoClearEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    editingTodoId = null;
+    const res = clearCompletedTodoItems(todoStore, formatLocalDateISO());
+    if (res.removedCount > 0) {
+      persistTodoStore(res.store);
+    }
+  });
 
   btnWellnessStartEl?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1075,20 +1534,46 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isReportOpen()) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeReportModal();
+    if (e.key === 'Escape') {
+      if (isReportOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeReportModal();
+      } else if (isTodoOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTodoPopover();
+      }
     }
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (e.key !== MOYU_TODO_STORAGE_KEY) return;
+    todoStore = loadTodoStoreFromStorage(window.localStorage, formatLocalDateISO());
+    editingTodoId = null;
+    if (todoPopoverOpen) renderTodoPopover();
+    syncEngineProps();
   });
 
   // 1-second local ticker for countdown piggy display, off-work ritual, and wellness reminder timer
   window.setInterval(() => {
+    const now = new Date();
+    const todayIso = formatLocalDateISO(now);
+
+    if (todoStore.date !== todayIso) {
+      const rolled = rolloverTodoStore(todoStore, todayIso);
+      if (rolled.changed) {
+        todoStore = rolled.store;
+        saveTodoStoreToStorage(todoStore, window.localStorage);
+        editingTodoId = null;
+        if (todoPopoverOpen) renderTodoPopover();
+        syncEngineProps();
+      }
+    }
+
     const snap = currentSnap;
     if (!snap || snap.bossConcealed || isPreviewEmbed()) return;
 
-    const now = new Date();
-    const todayIso = formatLocalDateISO(now);
     const secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     const s = snap.settings;
 
@@ -1159,6 +1644,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   onLocaleLoaded(() => {
     syncEngineProps();
     renderWellnessOverlays();
+    if (todoPopoverOpen) renderTodoPopover();
     if (currentSummary) {
       renderSummaryCard(currentSummary);
     }
@@ -1264,6 +1750,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       isReportOpen() && cardEl ? cardEl.getBoundingClientRect() : null,
     isBossConcealed: () => Boolean(currentSnap?.bossConcealed),
     isReportOpen,
+    isTodoOpen,
+    closeTodoPopover: () => closeTodoPopover(),
     hasInteractiveOverlay,
   };
 }

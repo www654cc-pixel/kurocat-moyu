@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import type { StudioToyMaterial, StudioToyMaterialOptions } from './designerMaterials3d';
-import { formatPiggyScreenDisplay } from './moyuPropFormat';
+import { formatPiggyScreenDisplay, formatTodoStandDisplay } from './moyuPropFormat';
 import { computeSipLiftArc, getCoffeeCupSipProfile } from './moyuSkits';
 import {
   normalizeCoffeeCupStyle,
   normalizePiggyBankStyle,
+  normalizeTodoStandStyle,
   type MoyuCoffeeCupStyle,
   type MoyuPiggyBankStyle,
   type MoyuPiggyDisplayState,
+  type MoyuTodoDisplayState,
+  type MoyuTodoStandStyle,
 } from './moyuVisualTypes';
 
 function makeRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
@@ -1582,6 +1585,808 @@ export class CoffeeCup3D {
     for (const lx of [-0.17, 0.16]) {
       for (const ly of [0.0, maxYLocal]) {
         for (const lz of [-0.16, 0.16]) {
+          this.tmpCorner
+            .set(
+              this.tmpWorldOrigin.x + lx,
+              this.tmpWorldOrigin.y + ly,
+              this.tmpWorldOrigin.z + lz,
+            )
+            .project(camera);
+          if (!Number.isFinite(this.tmpCorner.x) || !Number.isFinite(this.tmpCorner.y)) continue;
+          const cx = canvasRect.left + (this.tmpCorner.x * 0.5 + 0.5) * canvasRect.width;
+          const cy = canvasRect.top + (-this.tmpCorner.y * 0.5 + 0.5) * canvasRect.height;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+        }
+      }
+    }
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+    return new DOMRect(minX, minY, maxX - minX, maxY - minY);
+  }
+
+  public dispose(): void {
+    this.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) {
+        for (const m of mat) m.dispose();
+      } else if (mat) {
+        mat.dispose();
+      }
+    });
+  }
+}
+
+const DEFAULT_TODO_DISPLAY: MoyuTodoDisplayState = {
+  visible: true,
+  totalCount: 0,
+  doneCount: 0,
+  pendingCount: 0,
+  allDone: false,
+  topLines: [],
+  hiddenPendingCount: 0,
+  isEnglish: false,
+};
+
+interface TodoStylePalette {
+  boardColor: string;
+  boardRoughness: number;
+  boardMetalness: number;
+  boardClearcoat: number;
+  ledgeColor: string;
+  strutColor: string;
+  paperEdgeColor: string;
+  pencilColor: string;
+  accentEmissive: string;
+  paperBgTop: string;
+  paperBgBottom: string;
+  paperBorder: string;
+  headerBg: string;
+  headerText: string;
+  badgeBg: string;
+  badgeText: string;
+  ruleColor: string;
+  lineText: string;
+  pinTint: string;
+  doneBg: string;
+  doneText: string;
+  progressTrack: string;
+  progressFill: string;
+}
+
+const TODO_STYLE_PALETTES: Record<MoyuTodoStandStyle, TodoStylePalette> = {
+  classic: {
+    boardColor: '#ece5d6',
+    boardRoughness: 0.44,
+    boardMetalness: 0.08,
+    boardClearcoat: 0.36,
+    ledgeColor: '#d9ceb8',
+    strutColor: '#b7a98d',
+    paperEdgeColor: '#f7f1df',
+    pencilColor: '#f4b942',
+    accentEmissive: '#f5c451',
+    paperBgTop: '#fffdf4',
+    paperBgBottom: '#fbf4de',
+    paperBorder: '#e2d7b8',
+    headerBg: '#f4ecd4',
+    headerText: '#51412b',
+    badgeBg: '#e4c36a',
+    badgeText: '#3b2b10',
+    ruleColor: 'rgba(148, 128, 92, 0.20)',
+    lineText: '#3a3022',
+    pinTint: '#d4741c',
+    doneBg: '#e9f6e8',
+    doneText: '#2c7a3f',
+    progressTrack: 'rgba(130, 110, 74, 0.16)',
+    progressFill: '#4fa866',
+  },
+  wood: {
+    boardColor: '#8d5b34',
+    boardRoughness: 0.68,
+    boardMetalness: 0.04,
+    boardClearcoat: 0.18,
+    ledgeColor: '#754927',
+    strutColor: '#5c371c',
+    paperEdgeColor: '#f5ebd6',
+    pencilColor: '#d87a4a',
+    accentEmissive: '#e8a866',
+    paperBgTop: '#fdf7eb',
+    paperBgBottom: '#f4e8d1',
+    paperBorder: '#d6be96',
+    headerBg: '#ead8b8',
+    headerText: '#4c3018',
+    badgeBg: '#9a6234',
+    badgeText: '#fff8ec',
+    ruleColor: 'rgba(122, 82, 42, 0.22)',
+    lineText: '#3b2615',
+    pinTint: '#c85224',
+    doneBg: '#ebf5e4',
+    doneText: '#356d34',
+    progressTrack: 'rgba(105, 68, 32, 0.18)',
+    progressFill: '#5a9c52',
+  },
+  sakura: {
+    boardColor: '#f6cddb',
+    boardRoughness: 0.26,
+    boardMetalness: 0.05,
+    boardClearcoat: 0.72,
+    ledgeColor: '#eab6c8',
+    strutColor: '#cf95aa',
+    paperEdgeColor: '#fff5f8',
+    pencilColor: '#f58cae',
+    accentEmissive: '#ff9ec2',
+    paperBgTop: '#fffafc',
+    paperBgBottom: '#fceef3',
+    paperBorder: '#f0cad7',
+    headerBg: '#fbe3ec',
+    headerText: '#6f324b',
+    badgeBg: '#ec7ba3',
+    badgeText: '#ffffff',
+    ruleColor: 'rgba(204, 118, 152, 0.22)',
+    lineText: '#4d2738',
+    pinTint: '#df4a80',
+    doneBg: '#edf9f0',
+    doneText: '#2f7d4b',
+    progressTrack: 'rgba(216, 128, 162, 0.20)',
+    progressFill: '#ea6c99',
+  },
+  cat: {
+    boardColor: '#efe1cc',
+    boardRoughness: 0.34,
+    boardMetalness: 0.06,
+    boardClearcoat: 0.56,
+    ledgeColor: '#dfccb2',
+    strutColor: '#bfa98d',
+    paperEdgeColor: '#fff9ef',
+    pencilColor: '#e29d62',
+    accentEmissive: '#ffd27a',
+    paperBgTop: '#fffdf7',
+    paperBgBottom: '#faf0de',
+    paperBorder: '#e6d3b5',
+    headerBg: '#f6e7ce',
+    headerText: '#583f26',
+    badgeBg: '#e2a34b',
+    badgeText: '#3d2508',
+    ruleColor: 'rgba(164, 128, 86, 0.20)',
+    lineText: '#3e2d1b',
+    pinTint: '#d66828',
+    doneBg: '#eaf6ea',
+    doneText: '#327844',
+    progressTrack: 'rgba(156, 120, 82, 0.18)',
+    progressFill: '#54a46a',
+  },
+  cyber: {
+    boardColor: '#1d2534',
+    boardRoughness: 0.32,
+    boardMetalness: 0.72,
+    boardClearcoat: 0.44,
+    ledgeColor: '#263246',
+    strutColor: '#151c28',
+    paperEdgeColor: '#12202d',
+    pencilColor: '#5df2d6',
+    accentEmissive: '#5df2d6',
+    paperBgTop: '#0b1420',
+    paperBgBottom: '#102030',
+    paperBorder: '#2f8c82',
+    headerBg: '#122838',
+    headerText: '#7fffe8',
+    badgeBg: '#3cd8be',
+    badgeText: '#07151a',
+    ruleColor: 'rgba(93, 242, 214, 0.16)',
+    lineText: '#d9faf3',
+    pinTint: '#ffd36b',
+    doneBg: '#102e2b',
+    doneText: '#6ef7c8',
+    progressTrack: 'rgba(93, 242, 214, 0.16)',
+    progressFill: '#5df2d6',
+  },
+};
+
+export class TodoStand3D {
+  public readonly group = new THREE.Group();
+  public readonly visual = new THREE.Group();
+  public readonly hitMeshes: THREE.Object3D[] = [];
+
+  private readonly easelGroup = new THREE.Group();
+  private readonly boardMat: StudioToyMaterial;
+  private readonly ledgeMat: StudioToyMaterial;
+  private readonly strutMat: StudioToyMaterial;
+  private readonly paperEdgeMat: StudioToyMaterial;
+  private readonly pencilBodyMat: StudioToyMaterial;
+  private readonly crownLayer = new THREE.Group();
+  private readonly crowns: Record<MoyuTodoStandStyle, THREE.Group>;
+  private readonly cyberTrimMat: StudioToyMaterial;
+
+  private readonly noteCanvas: HTMLCanvasElement;
+  private readonly noteCtx: CanvasRenderingContext2D;
+  private readonly noteTex: THREE.CanvasTexture;
+  private readonly noteMat: THREE.MeshBasicMaterial;
+  private readonly topLocal = new THREE.Vector3(0, 0.42, 0.04);
+  private readonly tmpCorner = new THREE.Vector3();
+  private readonly tmpWorldOrigin = new THREE.Vector3();
+
+  private currentStyle: MoyuTodoStandStyle = 'classic';
+  private lastDisplay: MoyuTodoDisplayState = DEFAULT_TODO_DISPLAY;
+  private lastCompact = false;
+  private lastHoverAmt = 0;
+  private lastRenderKey = '';
+
+  constructor(
+    mkToyMat: (opts: StudioToyMaterialOptions) => StudioToyMaterial,
+    shadowTex: THREE.Texture,
+  ) {
+    // Grounded radial contact shadow (y <= 0.01, rotation.x = -PI/2)
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.38),
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.54,
+      }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(0, 0.002, 0.015);
+    this.group.add(shadowPlane);
+
+    const initPal = TODO_STYLE_PALETTES.classic;
+    this.boardMat = mkToyMat({
+      color: initPal.boardColor,
+      roughness: initPal.boardRoughness,
+      metalness: initPal.boardMetalness,
+      clearcoat: initPal.boardClearcoat,
+      rimColor: '#ffffff',
+      rimStrength: 0.22,
+    });
+    this.ledgeMat = mkToyMat({
+      color: initPal.ledgeColor,
+      roughness: 0.48,
+      metalness: 0.10,
+      clearcoat: 0.24,
+    });
+    this.strutMat = mkToyMat({
+      color: initPal.strutColor,
+      roughness: 0.60,
+      metalness: 0.16,
+    });
+    this.paperEdgeMat = mkToyMat({
+      color: initPal.paperEdgeColor,
+      roughness: 0.78,
+      clearcoat: 0.06,
+    });
+    this.pencilBodyMat = mkToyMat({
+      color: initPal.pencilColor,
+      roughness: 0.42,
+      clearcoat: 0.32,
+    });
+
+    // Rear A-frame kickstand strut anchored cleanly on desk at y=0.005
+    const strutGeo = new THREE.BoxGeometry(0.056, 0.255, 0.018);
+    const strut = new THREE.Mesh(strutGeo, this.strutMat);
+    strut.position.set(0, 0.125, -0.072);
+    strut.rotation.x = 0.38;
+    const strutFoot = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.016, 0.036), this.strutMat);
+    strutFoot.position.set(0, 0.009, -0.114);
+    this.visual.add(strut, strutFoot);
+
+    // Tilted easel board assembly (leans back ~19 deg for natural front readability)
+    this.easelGroup.position.set(0, 0.188, 0.018);
+    this.easelGroup.rotation.x = -0.33;
+
+    const boardShape = makeRoundedRectShape(0.328, 0.368, 0.032);
+    const boardGeo = new THREE.ExtrudeGeometry(boardShape, {
+      depth: 0.016,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+      curveSegments: 8,
+    });
+    const boardMesh = new THREE.Mesh(boardGeo, this.boardMat);
+    boardMesh.position.z = -0.008;
+    this.easelGroup.add(boardMesh);
+
+    // Bottom tray ledge supporting the memo stack
+    const ledgeShape = makeRoundedRectShape(0.340, 0.026, 0.010);
+    const ledgeGeo = new THREE.ExtrudeGeometry(ledgeShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+      curveSegments: 6,
+    });
+    const ledgeMesh = new THREE.Mesh(ledgeGeo, this.ledgeMat);
+    ledgeMesh.position.set(0, -0.178, -0.006);
+    this.easelGroup.add(ledgeMesh);
+
+    // Sculpted resting mini pencil sitting along the tray ledge
+    const miniPencil = new THREE.Group();
+    miniPencil.position.set(0.058, -0.158, 0.030);
+    miniPencil.rotation.set(0, 0, Math.PI / 2 - 0.03);
+    const pencilBarrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.009, 0.009, 0.118, 10),
+      this.pencilBodyMat,
+    );
+    const brassFerrule = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0095, 0.0095, 0.015, 10),
+      mkToyMat({ color: '#e4be58', metalness: 0.85, roughness: 0.22 }),
+    );
+    brassFerrule.position.y = 0.066;
+    const eraserTip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.009, 0.009, 0.012, 10),
+      mkToyMat({ color: '#f298a8', roughness: 0.68 }),
+    );
+    eraserTip.position.y = 0.078;
+    const woodCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.009, 0.022, 10),
+      mkToyMat({ color: '#e8c49a', roughness: 0.72 }),
+    );
+    woodCone.rotation.x = Math.PI;
+    woodCone.position.y = -0.070;
+    const leadTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.0035, 0.009, 8),
+      mkToyMat({ color: '#2a2a32', roughness: 0.55 }),
+    );
+    leadTip.rotation.x = Math.PI;
+    leadTip.position.y = -0.080;
+    miniPencil.add(pencilBarrel, brassFerrule, eraserTip, woodCone, leadTip);
+    this.easelGroup.add(miniPencil);
+
+    // Stacked paper pad block (gives realistic paper thickness behind the CanvasTexture face)
+    const padShape = makeRoundedRectShape(0.288, 0.312, 0.016);
+    const padGeo = new THREE.ExtrudeGeometry(padShape, {
+      depth: 0.012,
+      bevelEnabled: false,
+      curveSegments: 6,
+    });
+    const padBlock = new THREE.Mesh(padGeo, this.paperEdgeMat);
+    padBlock.position.set(0, -0.008, 0.011);
+    this.easelGroup.add(padBlock);
+
+    // Dynamic 512x580 CanvasTexture displaying Today's Todo list
+    this.noteCanvas = document.createElement('canvas');
+    this.noteCanvas.width = 512;
+    this.noteCanvas.height = 580;
+    const ctx = this.noteCanvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Failed to create TodoStand3D 2D context');
+    }
+    this.noteCtx = ctx;
+    this.noteTex = new THREE.CanvasTexture(this.noteCanvas);
+    this.noteTex.colorSpace = THREE.SRGBColorSpace;
+    this.noteTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.noteTex.magFilter = THREE.LinearFilter;
+    this.noteTex.anisotropy = 4;
+
+    this.noteMat = new THREE.MeshBasicMaterial({
+      map: this.noteTex,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const noteFace = new THREE.Mesh(new THREE.PlaneGeometry(0.282, 0.306), this.noteMat);
+    noteFace.position.set(0, -0.008, 0.0245);
+    this.easelGroup.add(noteFace);
+
+    // ─── Style-Specific Crown / Frame Ornaments ───
+    const brassClipMat = mkToyMat({
+      color: '#e5be58',
+      metalness: 0.84,
+      roughness: 0.22,
+      clearcoat: 0.56,
+    });
+    const darkMetalMat = mkToyMat({ color: '#383d48', metalness: 0.65, roughness: 0.38 });
+
+    // 1) Classic: Brass bulldog binder clip + twin wire handles
+    const classicCrown = new THREE.Group();
+    const clipBar = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.028, 0.032), brassClipMat);
+    clipBar.position.set(0, 0.172, 0.012);
+    const clipLoopGeo = new THREE.TorusGeometry(0.022, 0.0045, 8, 18, Math.PI * 1.15);
+    for (const side of [-1, 1] as const) {
+      const wire = new THREE.Mesh(clipLoopGeo, brassClipMat);
+      wire.position.set(side * 0.024, 0.194, 0.006);
+      wire.rotation.z = -0.15;
+      classicCrown.add(wire);
+    }
+    classicCrown.add(clipBar);
+
+    // 2) Wood: Twin antique copper spiral binding rings + walnut header bar
+    const woodCrown = new THREE.Group();
+    const copperMat = mkToyMat({ color: '#c87a42', metalness: 0.82, roughness: 0.28, clearcoat: 0.48 });
+    const clipStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.140, 0.022, 0.028),
+      mkToyMat({ color: '#5c381e', roughness: 0.62 }),
+    );
+    clipStrip.position.set(0, 0.168, 0.012);
+    woodCrown.add(clipStrip);
+    const ringGeo = new THREE.TorusGeometry(0.020, 0.0045, 8, 18);
+    for (const rx of [-0.075, -0.025, 0.025, 0.075]) {
+      const ring = new THREE.Mesh(ringGeo, copperMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(rx, 0.184, 0.014);
+      woodCrown.add(ring);
+    }
+
+    // 3) Sakura: Enamel header clasp + 5-petal sakura blossom charm
+    const sakuraCrown = new THREE.Group();
+    const sakuraClasp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.124, 0.024, 0.028),
+      mkToyMat({ color: '#ec7ba3', roughness: 0.28, clearcoat: 0.68 }),
+    );
+    sakuraClasp.position.set(0, 0.170, 0.012);
+    const blossom = new THREE.Group();
+    blossom.position.set(0.105, 0.154, 0.026);
+    const petalMat = mkToyMat({ color: '#fff3f7', roughness: 0.26, clearcoat: 0.60 });
+    const petalGeo = new THREE.SphereGeometry(0.018, 10, 8);
+    petalGeo.scale(1.15, 0.72, 0.45);
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i * Math.PI * 2) / 5;
+      const p = new THREE.Mesh(petalGeo, petalMat);
+      p.position.set(Math.cos(a) * 0.020, Math.sin(a) * 0.020, 0);
+      p.rotation.z = a;
+      blossom.add(p);
+    }
+    const stamen = new THREE.Mesh(
+      new THREE.SphereGeometry(0.010, 10, 8),
+      mkToyMat({ color: '#f7c84d', roughness: 0.30, clearcoat: 0.55 }),
+    );
+    stamen.position.z = 0.008;
+    blossom.add(stamen);
+    sakuraCrown.add(sakuraClasp, blossom);
+
+    // 4) Cat: Sculpted top kitty ears + gold bell pin
+    const catCrown = new THREE.Group();
+    const catOuterEarMat = mkToyMat({ color: '#efe1cc', roughness: 0.34, clearcoat: 0.54 });
+    const catInnerEarMat = mkToyMat({ color: '#f4b8c4', roughness: 0.46 });
+    const catEarOuterGeo = new THREE.ConeGeometry(0.044, 0.088, 12);
+    const catEarInnerGeo = new THREE.ConeGeometry(0.026, 0.056, 10);
+    for (const side of [-1, 1] as const) {
+      const ear = new THREE.Group();
+      ear.position.set(side * 0.104, 0.204, 0.002);
+      ear.rotation.z = -side * 0.24;
+      const eo = new THREE.Mesh(catEarOuterGeo, catOuterEarMat);
+      eo.scale.set(1.0, 1.0, 0.48);
+      const ei = new THREE.Mesh(catEarInnerGeo, catInnerEarMat);
+      ei.scale.set(0.9, 0.9, 0.36);
+      ei.position.set(0, -0.006, 0.012);
+      ear.add(eo, ei);
+      catCrown.add(ear);
+    }
+    const goldBell = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10), brassClipMat);
+    goldBell.position.set(0, 0.172, 0.022);
+    catCrown.add(goldBell);
+
+    // 5) Cyber: Anodized HUD bezel header bar + corner hex studs
+    const cyberCrown = new THREE.Group();
+    this.cyberTrimMat = mkToyMat({
+      color: '#5df2d6',
+      roughness: 0.22,
+      metalness: 0.35,
+      clearcoat: 0.72,
+    });
+    const hudBar = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.014, 0.024), this.cyberTrimMat);
+    hudBar.position.set(0, 0.172, 0.016);
+    cyberCrown.add(hudBar);
+    const studGeo = new THREE.CylinderGeometry(0.010, 0.010, 0.014, 6);
+    for (const [sx, sy] of [
+      [-0.144, 0.162],
+      [0.144, 0.162],
+      [-0.144, -0.152],
+      [0.144, -0.152],
+    ] as const) {
+      const stud = new THREE.Mesh(studGeo, darkMetalMat);
+      stud.rotation.x = Math.PI / 2;
+      stud.position.set(sx, sy, 0.014);
+      cyberCrown.add(stud);
+    }
+
+    this.crowns = {
+      classic: classicCrown,
+      wood: woodCrown,
+      sakura: sakuraCrown,
+      cat: catCrown,
+      cyber: cyberCrown,
+    };
+    for (const key of Object.keys(this.crowns) as MoyuTodoStandStyle[]) {
+      const cr = this.crowns[key];
+      cr.visible = key === this.currentStyle;
+      this.crownLayer.add(cr);
+    }
+    this.easelGroup.add(this.crownLayer);
+
+    this.visual.add(this.easelGroup);
+    this.visual.rotation.y = -0.26;
+    this.group.add(this.visual);
+
+    // Invisible generous collider box so clicks and hover over the stand respond reliably
+    const hitCollider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.48, 0.36),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+      }),
+    );
+    hitCollider.position.set(0, 0.23, 0.01);
+    hitCollider.renderOrder = -1;
+    this.group.add(hitCollider);
+    this.hitMeshes.push(hitCollider);
+
+    this.group.scale.setScalar(0);
+    this.group.visible = false;
+    this.setStyle('classic');
+    this.updateDisplay(DEFAULT_TODO_DISPLAY, false, 0);
+  }
+
+  public setStyle(style: MoyuTodoStandStyle): void {
+    const next = normalizeTodoStandStyle(style);
+    const changed = next !== this.currentStyle;
+    this.currentStyle = next;
+    for (const key of Object.keys(this.crowns) as MoyuTodoStandStyle[]) {
+      this.crowns[key].visible = key === next;
+    }
+    const pal = TODO_STYLE_PALETTES[next];
+    this.boardMat.color.set(pal.boardColor);
+    if (this.boardMat.uniforms.uRoughness) {
+      this.boardMat.uniforms.uRoughness.value = pal.boardRoughness;
+    }
+    if (this.boardMat.uniforms.uMetalness) {
+      this.boardMat.uniforms.uMetalness.value = pal.boardMetalness;
+    }
+    if (this.boardMat.uniforms.uClearcoat) {
+      this.boardMat.uniforms.uClearcoat.value = pal.boardClearcoat;
+    }
+    this.ledgeMat.color.set(pal.ledgeColor);
+    this.strutMat.color.set(pal.strutColor);
+    this.paperEdgeMat.color.set(pal.paperEdgeColor);
+    this.pencilBodyMat.color.set(pal.pencilColor);
+    if (changed) {
+      this.lastRenderKey = '';
+      this.updateDisplay(this.lastDisplay, this.lastCompact, this.lastHoverAmt);
+    }
+  }
+
+  public updateDisplay(state: MoyuTodoDisplayState, compact: boolean, hoverAmt: number): void {
+    this.lastDisplay = state;
+    this.lastCompact = compact;
+    this.lastHoverAmt = hoverAmt;
+    const display = formatTodoStandDisplay(state, compact);
+    const hoverFlag = hoverAmt > 0.2 ? 1 : 0;
+    const linesKey = display.lines.map((l) => `${l.pinned ? '!' : ''}${l.text}`).join('\u001f');
+    const key = `${this.currentStyle}|${display.mode}|${display.badge}|${display.footer}|${display.progressPct}|${compact ? 1 : 0}|${hoverFlag}|${linesKey}`;
+    if (key === this.lastRenderKey) return;
+    this.lastRenderKey = key;
+
+    const pal = TODO_STYLE_PALETTES[this.currentStyle];
+    const ctx = this.noteCtx;
+    const w = this.noteCanvas.width;
+    const h = this.noteCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Stationery paper / Cyber e-ink sheet
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, pal.paperBgTop);
+    bgGrad.addColorStop(1, pal.paperBgBottom);
+    ctx.fillStyle = bgGrad;
+    drawRoundedRectPath(ctx, 6, 6, w - 12, h - 12, 22);
+    ctx.fill();
+
+    ctx.strokeStyle = hoverFlag ? pal.badgeBg : pal.paperBorder;
+    ctx.lineWidth = hoverFlag ? 6 : 4;
+    drawRoundedRectPath(ctx, 8, 8, w - 16, h - 16, 20);
+    ctx.stroke();
+
+    if (compact) {
+      // Compact tiny-dock mode: large header strip + crisp oversized count
+      ctx.fillStyle = pal.headerBg;
+      drawRoundedRectPath(ctx, 20, 20, w - 40, 88, 16);
+      ctx.fill();
+
+      ctx.fillStyle = pal.headerText;
+      ctx.font = '800 38px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(display.header, w * 0.5, 65, w - 64);
+
+      ctx.fillStyle = display.mode === 'done' ? pal.doneText : pal.lineText;
+      ctx.font = '900 176px "JetBrains Mono", ui-monospace, "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(display.compactText, w * 0.5, h * 0.56, w - 56);
+
+      if (state.totalCount > 0) {
+        const barX = 44;
+        const barY = h - 52;
+        const barW = w - 88;
+        ctx.fillStyle = pal.progressTrack;
+        drawRoundedRectPath(ctx, barX, barY, barW, 18, 9);
+        ctx.fill();
+        if (display.progressPct > 0) {
+          ctx.fillStyle = pal.progressFill;
+          drawRoundedRectPath(ctx, barX, barY, Math.max(18, (barW * display.progressPct) / 100), 18, 9);
+          ctx.fill();
+        }
+      }
+      this.noteTex.needsUpdate = true;
+      return;
+    }
+
+    // Header band with title + tabular counter badge
+    ctx.fillStyle = pal.headerBg;
+    drawRoundedRectPath(ctx, 20, 20, w - 40, 82, 14);
+    ctx.fill();
+
+    ctx.fillStyle = pal.headerText;
+    ctx.font = '800 34px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(display.header, 38, 62, 270);
+
+    // Pill counter badge on header right
+    ctx.font = '800 28px "JetBrains Mono", ui-monospace, "SF Mono", system-ui, sans-serif';
+    const badgeW = Math.max(82, Math.min(168, ctx.measureText(display.badge).width + 36));
+    const badgeX = w - 34 - badgeW;
+    ctx.fillStyle = display.mode === 'done' ? pal.doneText : pal.badgeBg;
+    drawRoundedRectPath(ctx, badgeX, 36, badgeW, 50, 25);
+    ctx.fill();
+
+    ctx.fillStyle = display.mode === 'done' ? '#ffffff' : pal.badgeText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(display.badge, badgeX + badgeW * 0.5, 62, badgeW - 14);
+
+    // Subtle ruled lines across note body
+    ctx.strokeStyle = pal.ruleColor;
+    ctx.lineWidth = 2;
+    for (let row = 0; row < 4; row += 1) {
+      const ly = 218 + row * 82;
+      ctx.beginPath();
+      ctx.moveTo(34, ly);
+      ctx.lineTo(w - 34, ly);
+      ctx.stroke();
+    }
+
+    if (display.mode === 'empty') {
+      ctx.fillStyle = pal.headerText;
+      ctx.globalAlpha = 0.72;
+      ctx.font = '700 36px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(display.footer, w * 0.5, h * 0.52, w - 72);
+      ctx.globalAlpha = 1;
+    } else if (display.mode === 'done') {
+      ctx.fillStyle = pal.doneBg;
+      drawRoundedRectPath(ctx, 40, 176, w - 80, 224, 24);
+      ctx.fill();
+
+      ctx.fillStyle = pal.doneText;
+      ctx.font = '900 84px "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✓', w * 0.5, 252);
+
+      ctx.font = '800 36px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+      ctx.fillText(display.footer, w * 0.5, 344, w - 104);
+    } else {
+      const rowStartY = 166;
+      const rowStep = 82;
+      ctx.font = '700 31px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+      for (let i = 0; i < display.lines.length; i += 1) {
+        const line = display.lines[i];
+        const cy = rowStartY + i * rowStep;
+
+        if (line.pinned) {
+          ctx.fillStyle = pal.pinTint;
+          ctx.font = '800 28px "PingFang SC", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('★', 54, cy + 1);
+        } else {
+          ctx.strokeStyle = pal.headerText;
+          ctx.lineWidth = 3.5;
+          drawRoundedRectPath(ctx, 40, cy - 14, 28, 28, 7);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = pal.lineText;
+        ctx.font = '700 31px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const maxTextW = w - 116;
+        let label = line.text;
+        while (label.length > 1 && ctx.measureText(label).width > maxTextW) {
+          label = `${label.slice(0, -2)}…`;
+        }
+        ctx.fillText(label, 84, cy, maxTextW);
+      }
+
+      if (display.footer) {
+        ctx.fillStyle = pal.headerText;
+        ctx.globalAlpha = 0.78;
+        ctx.font = '700 25px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(display.footer, w - 38, h - 78, w - 80);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Bottom completion progress bar
+    if (state.totalCount > 0) {
+      const barX = 34;
+      const barY = h - 42;
+      const barW = w - 68;
+      const barH = 14;
+      ctx.fillStyle = pal.progressTrack;
+      drawRoundedRectPath(ctx, barX, barY, barW, barH, 7);
+      ctx.fill();
+      if (display.progressPct > 0) {
+        ctx.fillStyle = pal.progressFill;
+        drawRoundedRectPath(ctx, barX, barY, Math.max(14, (barW * display.progressPct) / 100), barH, 7);
+        ctx.fill();
+      }
+    }
+
+    this.noteTex.needsUpdate = true;
+
+    const glowStrength =
+      this.currentStyle === 'cyber'
+        ? hoverFlag
+          ? 0.42
+          : 0.24
+        : hoverFlag
+          ? 0.16
+          : 0;
+    this.boardMat.setEmissive(pal.accentEmissive, glowStrength * 0.55);
+    this.cyberTrimMat.setEmissive('#5df2d6', this.currentStyle === 'cyber' ? (hoverFlag ? 0.65 : 0.35) : 0);
+  }
+
+  public setState(scale: number, hoverAmt: number, bounceOffset: number): void {
+    const s = Math.max(0, scale);
+    if (s <= 0.005) {
+      this.group.visible = false;
+      this.group.scale.setScalar(0);
+      return;
+    }
+    this.group.visible = true;
+    const t = Math.min(1, s);
+    const pop = t < 1 ? Math.sin(t * Math.PI) * 0.12 : 0;
+    const hoverScale = 1 + hoverAmt * 0.075;
+    const squashY = Math.max(0.76, Math.min(1.26, 1 + bounceOffset * 0.16));
+    const squashXZ = Math.max(0.84, Math.min(1.20, 1 - bounceOffset * 0.10));
+    const sy = s * (1 + pop) * hoverScale * squashY;
+    const sxz = s * (1 + pop * 0.65) * hoverScale * squashXZ;
+    this.group.scale.set(sxz, sy, sxz);
+    this.visual.position.y = hoverAmt * 0.024;
+    this.visual.rotation.y = -0.26 + hoverAmt * 0.07;
+    this.easelGroup.rotation.x = -0.33 + hoverAmt * 0.06;
+  }
+
+  public getTopWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.group.updateMatrixWorld(true);
+    out.copy(this.topLocal);
+    return this.group.localToWorld(out);
+  }
+
+  public projectClientRect(camera: THREE.Camera, canvasRect: DOMRect): DOMRect | null {
+    if (!this.group.visible || canvasRect.width < 4 || canvasRect.height < 4) {
+      return null;
+    }
+    this.group.updateMatrixWorld(true);
+    this.group.getWorldPosition(this.tmpWorldOrigin);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const lx of [-0.21, 0.21]) {
+      for (const ly of [0.0, 0.46]) {
+        for (const lz of [-0.18, 0.18]) {
           this.tmpCorner
             .set(
               this.tmpWorldOrigin.x + lx,

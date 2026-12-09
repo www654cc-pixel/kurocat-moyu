@@ -95,6 +95,12 @@ fn moyu_report_target_scale(layout: &str, current_scale: f64) -> f64 {
     current_scale.clamp(0.20, 1.50).max(readable_scale).min(1.50)
 }
 
+fn moyu_todo_target_scale(layout: &str, current_scale: f64) -> f64 {
+    let (bw, bh) = base_dimensions(layout);
+    let readable_scale = (296.0 / bw).max(300.0 / bh);
+    current_scale.clamp(0.20, 1.50).max(readable_scale).min(1.50)
+}
+
 /// Clamps a dragged pet window's top-left physical position against the virtual desktop bounds
 /// while explicitly allowing the transparent headspace above the cat's ears (~17% of window height)
 /// to slide above the screen top edge (`y < v_top`), so the cat itself can reach the very top bezel
@@ -1168,6 +1174,8 @@ pub struct AppState {
     pub moyu_hud_bounds: Arc<Mutex<Vec<[f64; 4]>>>,
     pub moyu_report_open: Arc<AtomicBool>,
     moyu_report_restore_scale: Arc<Mutex<Option<f64>>>,
+    pub moyu_todo_open: Arc<AtomicBool>,
+    moyu_todo_restore_scale: Arc<Mutex<Option<f64>>>,
     pub menu_creating: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
@@ -3032,6 +3040,46 @@ fn set_moyu_report_open(app: AppHandle, open: bool) {
         let restore = state.moyu_report_restore_scale.lock().unwrap().take();
         if let Some(original_scale) = restore {
             // Do not undo a deliberate scale change the user made while the report was open.
+            if (current_scale - original_scale).abs() <= 0.005 {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = resize_window_anchored_bottom_right(&win, &layout, original_scale);
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn set_moyu_todo_open(app: AppHandle, open: bool) {
+    let state = app.state::<AppState>();
+    state.moyu_todo_open.store(open, Ordering::Relaxed);
+    let (layout, current_scale) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.keyboard_layout.clone(), settings.scale)
+    };
+
+    if open {
+        let target = moyu_todo_target_scale(&layout, current_scale);
+        if target > current_scale + 0.005 {
+            let mut restore = state.moyu_todo_restore_scale.lock().unwrap();
+            if restore.is_none() {
+                *restore = Some(current_scale);
+            }
+            drop(restore);
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = resize_window_anchored_bottom_right(&win, &layout, target);
+            }
+        }
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_focusable(true);
+            let _ = win.set_focus();
+        }
+    } else {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_focusable(false);
+        }
+        let restore = state.moyu_todo_restore_scale.lock().unwrap().take();
+        if let Some(original_scale) = restore {
             if (current_scale - original_scale).abs() <= 0.005 {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = resize_window_anchored_bottom_right(&win, &layout, original_scale);
@@ -7325,6 +7373,7 @@ fn start_hit_test_loop(
     let tail_picker_bounds = app.state::<AppState>().tail_picker_bounds.clone();
     let moyu_hud_bounds = app.state::<AppState>().moyu_hud_bounds.clone();
     let moyu_report_open = app.state::<AppState>().moyu_report_open.clone();
+    let moyu_todo_open = app.state::<AppState>().moyu_todo_open.clone();
     let peek_edge_state = app.state::<AppState>().peek_edge.clone();
     let treat_active = app.state::<AppState>().treat_active.clone();
     std::thread::spawn(move || {
@@ -7828,6 +7877,8 @@ fn start_hit_test_loop(
             let picker_bounds = *tail_picker_bounds.lock().unwrap();
             let hud_bounds = moyu_hud_bounds.lock().unwrap().clone();
             let is_moyu_report = moyu_report_open.load(Ordering::Relaxed);
+            #[cfg(not(target_os = "linux"))]
+            let is_moyu_todo = moyu_todo_open.load(Ordering::Relaxed);
             #[cfg(windows)]
             let is_drag =
                 dragging.load(Ordering::Acquire) || WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
@@ -8277,7 +8328,16 @@ fn start_hit_test_loop(
             let win_drag_armed = false;
 
             #[cfg(not(target_os = "linux"))]
-            let should_ignore = if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat || is_moyu_report {
+            let allow_moyu_todo_ui = is_moyu_todo && over_moyu_ui;
+            #[cfg(not(target_os = "linux"))]
+            let should_ignore = if is_drag
+                || win_drag_armed
+                || over_banner
+                || over_tail_picker
+                || is_treat
+                || is_moyu_report
+                || allow_moyu_todo_ui
+            {
                 false
             } else if effective_locked || hover_fade_active {
                 true
@@ -9405,6 +9465,8 @@ pub fn run() {
             moyu_hud_bounds: Arc::new(Mutex::new(Vec::new())),
             moyu_report_open: Arc::new(AtomicBool::new(false)),
             moyu_report_restore_scale: Arc::new(Mutex::new(None)),
+            moyu_todo_open: Arc::new(AtomicBool::new(false)),
+            moyu_todo_restore_scale: Arc::new(Mutex::new(None)),
             menu_creating,
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
@@ -9927,6 +9989,7 @@ pub fn run() {
             set_tail_picker_bounds,
             set_moyu_hud_bounds,
             set_moyu_report_open,
+            set_moyu_todo_open,
             save_tail_picker_selection,
             set_dragging,
             set_peek_edge,

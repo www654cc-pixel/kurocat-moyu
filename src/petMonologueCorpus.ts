@@ -1,0 +1,1336 @@
+import type { ShippedLocale } from './i18n';
+
+export type MonologueScenario =
+  | 'dream'
+  | 'peek'
+  | 'sip'
+  | 'typing'
+  | 'idle'
+  | 'pet'
+  | 'boop'
+  | 'todo'
+  | 'payday'
+  | 'morning'
+  | 'lunch'
+  | 'afternoon'
+  | 'night';
+
+export type MonologueMood =
+  | 'dream'
+  | 'peek'
+  | 'sip'
+  | 'focus'
+  | 'idle'
+  | 'affection'
+  | 'spicy'
+  | 'cheer'
+  | 'cozy';
+
+export type BuiltinBreedMonologueKey =
+  | 'black'
+  | 'ragdoll'
+  | 'orange-tabby'
+  | 'calico'
+  | 'tuxedo'
+  | 'siamese'
+  | 'british-blue'
+  | 'capybara'
+  | 'caodiniu';
+
+export interface MonologueEntry {
+  readonly id: string;
+  readonly text: string;
+  readonly mood: MonologueMood;
+  readonly icon: string;
+}
+
+export interface MonologueLocaleCorpus {
+  readonly scenarios: Record<MonologueScenario, readonly string[]>;
+  readonly breeds: Record<BuiltinBreedMonologueKey, readonly string[]>;
+}
+
+export const SCENARIO_META: Record<MonologueScenario, { mood: MonologueMood; icon: string }> = {
+  dream: { mood: 'dream', icon: '💤' },
+  peek: { mood: 'peek', icon: '👀' },
+  sip: { mood: 'sip', icon: '☕' },
+  typing: { mood: 'focus', icon: '⌨️' },
+  idle: { mood: 'idle', icon: '💭' },
+  pet: { mood: 'affection', icon: '💛' },
+  boop: { mood: 'spicy', icon: '💢' },
+  todo: { mood: 'cheer', icon: '📝' },
+  payday: { mood: 'cheer', icon: '🪙' },
+  morning: { mood: 'cozy', icon: '🌅' },
+  lunch: { mood: 'cozy', icon: '🍱' },
+  afternoon: { mood: 'cozy', icon: '🧋' },
+  night: { mood: 'cozy', icon: '🌙' },
+};
+
+export const BREED_MONOLOGUE_ICON: Record<BuiltinBreedMonologueKey, string> = {
+  black: '🐈‍⬛',
+  ragdoll: '🩵',
+  'orange-tabby': '🍊',
+  calico: '🌸',
+  tuxedo: '🎩',
+  siamese: '🤎',
+  'british-blue': '🐾',
+  capybara: '🍊',
+  caodiniu: '🐮',
+};
+
+const ZH_CN_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      '这个需求…明天再说…',
+      '别叫醒我…在带薪做梦…',
+      '再摸五分钟…就五分钟…',
+      '工资到账的声音…真好听…',
+      '梦里买下了整座小鱼干仓库…',
+      '老板说今天全员提前四小时下班…嘿嘿…',
+      '闹钟…一定是按了静音…',
+      'bug 自己长出翅膀飞走了…真乖…',
+      '呼噜…这片云朵怎么是芝士味的…',
+      '再翻个身…就把加班压在肚皮底下了…',
+      '发薪日快跑过来…我在终点等你…',
+      '周报…我已经用意念写完了…',
+      '只要我不睁眼…周一就追不上我…',
+      '存钱罐在梦里胖成了大西瓜…',
+      '键盘变成了软绵绵的猫窝…',
+      '今天风很大…适合盖着被子领薪水…',
+      '梦里在给小鱼干办终身 VIP…',
+      '唔…谁把下午茶端到我梦里来了…',
+    ],
+    peek: [
+      '偷偷瞄一眼…老板应该没路过吧？',
+      '把眼罩推上去一毫米…侦查敌情！',
+      '脚步声？没有没有，虚惊一场～',
+      '万一被看见，我就假装在沉思架构！',
+      '刚才那阵风吓我一跳，差点正襟危坐…',
+      '左看右看…安全！继续合眼养生～',
+      '表情管理到位：此刻我正在深度思考',
+      '只要我躺回得够快，摸鱼就没发生过～',
+      '雷达扫描完毕：方圆十米零风险！',
+      '屏幕怎么一直不动…先假装敲两下回车？',
+      '小声确认一下，背后没人对吧？',
+      '好险好险，差点因为太舒服笑出声了…',
+    ],
+    sip: [
+      '嘶溜一口…苦中带薪，香得刚刚好～',
+      '咖啡因到账，灵魂缓慢加载中…',
+      '温度刚刚好！比开会舒服一万倍～',
+      '悄悄吨吨两口，心情瞬间回血 +20%',
+      '没有这杯续命水，键盘都要打瞌睡啦',
+      '喝一口压压惊，刚才差点想认真加班了',
+      '这一口，敬稳稳跳动的秒薪数字！',
+      '杯子暖呼呼的，抱住就不想撒爪了～',
+      '先润润嗓子，等会儿再想好点子',
+      '好香！连空气都变成假日的味道了～',
+      '喝完这一口，继续理直气壮地发呆～',
+      '神仙快乐水续杯成功，状态拉满！',
+    ],
+    typing: [
+      '这手速！键盘轴体都要感动哭了',
+      '哒哒哒的节奏真好听，我替你打着节拍～',
+      '每敲一下，存钱罐就悄悄亮一格！',
+      '全神贯注的时候好帅，我在桌角给你打气！',
+      '稳住这波手感，写完这段就歇十秒～',
+      '左爪右爪跟上！今天我们是神仙搭档',
+      '听这清脆回弹声，像在下小鱼干雨！',
+      '屏幕亮晶晶的，你敲出的每行都在发光诶',
+      '别忘了喝口水呀，{name} 替你守着工位～',
+      '这波连击太丝滑，老板路过都要点头',
+      '咔哒咔哒…是在造大火箭还是写日报呀？',
+      '你的指尖自带 BGM，我尾巴都跟着摇起来了',
+      '这一行改完，应该就能一次顺利跑通吧～',
+      'Ctrl+S 记得多按两下，安全感拉满！',
+      '灵感爆棚中…需要我帮你喊一声加油吗？',
+      '键盘都要冒幸福的小火花了，继续冲！',
+      '忙完这小块记得去清单打个钩，超有成就感！',
+      '安静陪敲中…有我在桌角，难题会变温柔一点',
+    ],
+    idle: [
+      '刚才空气里好像飘过一根看不见的猫毛…',
+      '盯住光标看了十秒，它好像也在看我诶',
+      '伸个长长的懒腰，脊椎发出幸福的咔哒声～',
+      '耳朵痒痒的，是不是有人在心里夸我可爱？',
+      '桌子左边和右边，哪边晒太阳更香呢…',
+      '摸摸胸口的小鱼牌，「{name}」这名字真顺耳～',
+      '今天桌面风平浪静，适合做一只快乐陪班宠',
+      '刚才差点闭眼打盹，幸好理智拍醒了我',
+      '发呆不叫偷懒，叫大脑低功耗节能待机！',
+      '光标晃来晃去的，是在偷偷逗我玩吗？',
+      '如果天降一盘三文鱼，我一定分你一半香味',
+      '踩奶热身完毕，随时准备为你鼓掌！',
+      '窗外云朵飘过去的样子，好像蓬松棉花糖',
+      '你忙你的，我就在桌角安静做个气氛组～',
+      '刚才打了个超大哈欠，差点把铃铛吸进去…',
+      '好久没被揉揉脑袋了，暗示得够明显了吧？',
+      '尾巴自己晃起来了，这真不归我管哦',
+      '算一算今天入账，够买几根豪华冻干啦？',
+      '顺顺胡须，准备迎接下一个开心瞬间～',
+      '偶尔抬眼看看远方，眼睛才不会酸嘛',
+      '我在桌角偷偷数你的回车键，今天它最忙～',
+      '空气里有点安静…要不点开今日清单看看？',
+    ],
+    pet: [
+      '呼噜呼噜…你的掌心怎么这么暖和呀～',
+      '再揉两下！耳根后面那块最舒服了！',
+      '被叫到「{name}」的时候，耳朵会自动竖起来～',
+      '下巴挠得太精准了…腿都要软成棉花糖啦',
+      '收到满满一格偏爱电量，幸福指数 +99！',
+      '嘿嘿，摸我的时候允许你少看一分钟表格',
+      '今天心情满分！因为有你顺手揉了揉我～',
+      '宠物电量已充满，接下来换我给你加油！',
+      '轻一点重一点我都喜欢，只要是你摸的都算数',
+      '小鱼牌晃呀晃，心情也跟着叮铃铃响～',
+      '别停嘛，下巴下面还可以再多挠三秒钟～',
+      '好烫好软的一只爪，谢谢投喂份量十足的温柔！',
+      '被偏爱到眯起眼睛…今天什么都能原谅啦',
+      '摸完头以后，记得去完成一件小事奖励自己～',
+    ],
+    boop: [
+      '阿嚏！小鼻头是开关，不能随便乱戳的！',
+      '喂！尾巴是尊严所在地，禁止偷偷拉扯！',
+      '敲这么快键盘要冒火星啦，让我喘口气嘛～',
+      '鼻尖被点了一下的瞬间，大脑直接宕机半秒',
+      '哎呀！飞机耳已自动展开，请立即安抚！',
+      '好家伙，这手速是在和谁对线吗？冷静冷静～',
+      '再戳鼻子我就要拉下眼罩装睡抗议了哦！',
+      '尾巴翘起来表示严肃抗议！（其实没真生气啦）',
+      '鼻头酥酥麻麻的…下次先递猫条当通行证！',
+      '哼，给个台阶我就下来——揉两下头就算和好～',
+      '警报！有人企图用手指偷袭可爱桌面生物！',
+      '手下留情呀，我只是只弱小无助的桌角小伴侣～',
+    ],
+    todo: [
+      '叮！清单又划掉一项，强迫症瞬间被治愈～',
+      '看你一个一个打钩，比抓到毛线球还开心！',
+      '小夹子上的任务又少一条，自由在招手啦！',
+      '今日清单全部搞定！今天也太帅了吧 ✨',
+      '清零的那一刻，连空气都是橘子汽水味的～',
+      '每划掉一条，我就替你鼓三秒钟小肉垫！',
+      '这行动力，今晚值得奖励自己一杯好喝的！',
+      '一条一条清空的感觉真踏实，稳稳推进中～',
+      '小小待办稳步拿下！{name} 为你疯狂点赞！',
+      '完成感像温热阳光，整张桌子都亮堂起来了',
+      '做完一件是一件，不慌不忙才最厉害～',
+      '打完钩记得伸个懒腰，成果值得庆祝一下！',
+    ],
+    payday: [
+      '叮当！金币乖乖掉进存钱罐，安全感 +1～',
+      '存钱罐屏幕上的数字一直在涨，是最好的白噪音',
+      '只要安稳坐在这里，每一秒都在替你攒快乐！',
+      '离下一次发薪日又近了一天，顶住！',
+      '存钱罐肚子圆滚滚的，全靠你一点一滴攒出来',
+      '合法摸鱼也是续航的一部分，这叫战略性回血～',
+      '小金库稳步增长中，今天加个蛋不过分吧？',
+      '劳逸结合才是长久之道，你今天已经很努力啦',
+      '又攒出一杯冰美式啦！这波稳赚不赔～',
+      '看着进度条一格一格往前走，莫名好治愈',
+      '今日份薪水已稳稳落袋，记得给自己留点甜头',
+      '叮咚！来自工位的正反馈已送达，请查收 🪙',
+    ],
+    morning: [
+      '早安！先接杯温水，再慢悠悠把今天启动起来～',
+      '上午脑子最清醒，先挑最轻松或最关键那件做吧',
+      '新的一天开机成功！{name} 今天也会乖乖陪着你',
+      '早上的阳光软软的，适合配一杯香香的热拿铁',
+      '先把桌角今日清单写上一两条，心里就不慌啦',
+      '深呼吸三秒钟，今天也是稳稳拿捏的一天！',
+      '早起敲第一行字的感觉，像踩进松软雪地～',
+      '早上好呀！昨晚睡得怎么样？有黑眼圈的话我帮你藏着',
+    ],
+    lunch: [
+      '饭点雷达滴滴响！再忙也要去吃顿热乎饭呀',
+      '灵魂发问：今天中午吃面、吃饭，还是点个轻食？',
+      '天大地大吃饭最大！键盘让我替你看着～',
+      '午休时间最适合放空十分钟，给大脑充个电',
+      '刚才好像闻到红烧肉香味了…是我在做白日梦吗？',
+      '中午别一直盯着屏幕啦，站起来走几步消化一下',
+      '吃饱喝足下午才有精神摸…咳，继续搬砖！',
+      '午间小休模式开启，祝你今天午饭超级合胃口～',
+    ],
+    afternoon: [
+      '下午茶时间到～困了就伸个懒腰眺望一下窗外',
+      '太阳慢慢往西滑啦，再撑一会儿就靠近收工！',
+      '下午两三点最容易眼皮打架，要不要喝口咖啡？',
+      '午后进度条稳步过半，{name} 给你送上一阵小风～',
+      '卡壳的时候别硬刚，喝口水回来灵感自己就冒出来了',
+      '傍晚的光线快上线了，今日清单进展还顺利吗？',
+      '下午也要记得眨眨眼、松松肩膀哦～',
+      '加把劲儿！再过一阵就能准点打卡收工啦',
+    ],
+    night: [
+      '夜色这么深啦，记得随手保存，别忙太晚哦',
+      '熬夜会让明天困成一团毛线球，早点去休息好不好？',
+      '这么晚还亮着屏幕呀…{name} 会一直安静陪你的',
+      '月光都在打哈欠了，做完手头这一小段就收工吧',
+      '晚风微凉，泡杯热茶或者早点钻被窝都很棒～',
+      '黑眼圈快跟我一样圆了！今晚一定要睡个好觉',
+      '深夜工作效率高归高，可别透支明天的精神头呀',
+      '辛苦啦，今天已经非常了不起了，剩下的交给明天吧',
+      '把今天最后一件小事收个尾，就可以安心关灯啦',
+      '晚安预备！键盘也快打盹了，你也该歇歇啦～',
+    ],
+  },
+  breeds: {
+    black: [
+      '纯黑显瘦！哪怕关了灯也只有亮晶晶的瞳孔在营业 ✨',
+      '我是暗夜工位小保安，专门替你把 bug 挡在门外',
+      '别看我一身煤球黑，内心其实亮着一盏荧光绿小灯～',
+      '潜伏在暗影里的优雅黑猫，最擅长陪你深夜冲刺',
+      '黑猫招财又辟邪，今天提交代码肯定一遍过！',
+      '在黑色的屏幕和黑色的键盘中间，我是最酷的那个点缀',
+    ],
+    ragdoll: [
+      '长毛每天都要精心打理，才能配得上你的高颜值桌面',
+      '蓝眼睛盯着你的时候，是不是觉得工作都变温柔了？',
+      '本仙猫申请成为你桌角最柔软的解压抱枕～',
+      '轻轻碰一下我，可能会收获一团蓬松的温柔云朵',
+      '虽然我叫布偶猫，但脾气好不代表能随便戳鼻子哦',
+      '今天也是精致护理好蓬松大尾巴的优雅布偶～',
+    ],
+    'british-blue': [
+      '再说一次！这叫天生大脸发腮，绝对不是吃胖了！',
+      '英短的稳重在于：就算天塌下来也先坐着端详两秒',
+      '琥珀色大眼睛紧盯进度条，看起来像不像个老干部？',
+      '灰蓝绒面手感一级棒，欢迎随时伸手rua一把～',
+      '稳如泰山的圆滚滚身材，专门镇住各种突发崩溃',
+      '蓝胖绅士今天也在优雅陪伴，绝不掉链子～',
+    ],
+    'orange-tabby': [
+      '十只橘猫九只…算了，先把下一顿零食记在小本本上',
+      '我这么暖呼呼的橘色，看着就能驱散一半低气压吧！',
+      '肚皮好像又饿了…刚刚存钱罐的钱够买几包小鱼干？',
+      '大橘为重！意思是你今天要把开心和吃饭放在第一位',
+      '阳光色的小脑瓜里，装的不是焦虑，全都是美味加餐～',
+      '只要大橘在桌角坐镇，今日幸福感肯定稳稳超标！',
+    ],
+    calico: [
+      '三花小福星在线护航，今天沟通顺顺利利一次过！',
+      '白底配黑橘花色，拼出了今天的好运幸运签～',
+      '传说三花猫自带财运，看存钱罐跳得是不是比平时欢？',
+      '耳朵左边一片橘、右边一片黑，对称强迫症表示很酷！',
+      '今天份三花祝福已派送：少开无用会，早点去吃饭～',
+      '高颜值三花在此营业，心情不好看我一眼就会多云转晴',
+    ],
+    tuxedo: [
+      '燕尾服穿得笔挺，但心里随时准备着干点调皮小事～',
+      '白手套已戴好，随时准备为你上演一段闪电打字！',
+      '外表是体面打工绅士，内心其实是桌角最强气氛担当',
+      '黑白配最经典不过时，就像你敲出的整洁排班～',
+      '我把白袜子擦得干干净净，绝不在键盘上留脚印！',
+      '别笑，奶牛猫认真起来也是能扛起整个工位的气质！',
+    ],
+    siamese: [
+      '挖煤工今天也在努力营业！感觉脸颊又烤焦了一度～',
+      '作为好奇心最强的暹罗，屏幕里的每个窗口我都想瞄一眼',
+      '湛蓝小眼睛透着机灵劲儿，刚才那个快捷键我记住了！',
+      '天冷的时候我的耳朵会更深一点，就像刚出炉焦糖布丁',
+      '虽然叫小话痨，但我会在你需要专注时乖乖闭嘴陪敲～',
+      '巧克力色小手套敲起空格键来，节奏感简直没话说！',
+    ],
+    capybara: [
+      '头顶的小橘子纹丝不动，这就是顶级情绪稳定 🍊',
+      '天大的需求先放一放，让我们先佛系地呼一口长气～',
+      '不管世界有多吵闹，我永远选择慢悠悠地嚼一口空气',
+      '精神状态已领先一百年：不急、不躁、按时领薪水',
+      '只要头顶的橘子没掉下来，今天就算稳住了局面～',
+      '来，跟着我一起眼神放空十秒，瞬间远离一切内耗',
+    ],
+    caodiniu: [
+      '别误会，我只是天生皱着眉头思考牛生…其实心情超好',
+      '工位老实牛在线反刍：急什么，先把咖啡续上再干 🐮',
+      '看我一脸“今天又加啥需求”的表情，是不是替你演出来了？',
+      '虽然外表看起来有点怨种，但我超乐意陪你一起熬过工时！',
+      '侧眼瞥一瞥键盘：嗯，今天也在认真替自己赚钱，不错',
+      '皱眉归皱眉，该打的卡、该攒的钱一分都不会少～',
+    ],
+  },
+};
+
+const EN_US_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'That feature... maybe tomorrow...',
+      "Don't wake me... getting paid to dream...",
+      'Five more minutes... just five...',
+      'The sound of payday... so sweet...',
+      'Dreaming of an entire warehouse of dried fish...',
+      'The boss just declared half-day Fridays... heh...',
+      'Pretty sure my alarm clock is set to silent...',
+      'The bugs sprouted wings and flew out of prod...',
+      'Purr... why does this cloud taste like cheddar...',
+      'Roll over... squash Monday right under my tummy...',
+      'Payday is jogging toward us... see you at the finish...',
+      'Weekly status report... already submitted via telepathy...',
+      'If I keep my eyes shut... Slack notifications cannot find me...',
+      'The piggy bank grew as round as a watermelon...',
+      'The keycaps turned into a warm velvet pillow...',
+      'Perfect weather for earning money under a blanket...',
+      'Issuing myself a lifetime VIP pass to snack mountain...',
+      'Mmph... who delivered iced matcha into my dream...',
+    ],
+    peek: [
+      'Quick peek... coast is clear, right?',
+      'Lifting the sleep mask one millimeter... recon mode!',
+      'Footsteps? Nope, just the AC... false alarm~',
+      'If anyone looks over, I am deeply pondering architecture!',
+      'Whew, almost sat upright like a responsible adult...',
+      'Left clear, right clear... back to cozy snoozing!',
+      'Expression check: intensely contemplating Q4 roadmap...',
+      'If I drop the mask fast enough, slacking never happened~',
+      'Radar sweep complete: zero supervisors within ten meters!',
+      'Screen froze too long... better tap Enter twice just in case?',
+      'Just checking quietly—nobody behind us, right?',
+      'Close call, nearly laughed out loud from how comfy this is...',
+    ],
+    sip: [
+      'Tiny sip... slightly bitter, nicely paid, hits the spot~',
+      'Caffeine incoming... brain cells slowly booting up...',
+      'Just the right warmth! Ten times better than a status call~',
+      'Sneaking a sip... mood battery immediately up 20%',
+      'Without this magic brew, even the keyboard would fall asleep',
+      'Sipping to calm down—almost worked overtime by accident',
+      'A toast to every cent ticking into the piggy bank!',
+      'Warm mug, cozy paws... never letting go of this cup~',
+      'Lubricating vocal cords before writing brilliant thoughts',
+      'Smells so good... even the desk feels like a weekend cafe~',
+      'One more sip, then back to dignified daydreaming~',
+      'Liquid inspiration refilled, morale topped right off!',
+    ],
+    typing: [
+      'Look at that WPM! Even the switches are tearing up',
+      'Click-clack cadence sounds crisp—I am keeping the beat!',
+      'Every keystroke nudges the piggy bank a little closer~',
+      'You look sharp when focused! Cheering from the desk corner!',
+      'Ride that flow state, then take a breather after this block~',
+      'Left paw, right paw—unstoppable duo on duty today!',
+      'That snappy typing sounds like a gentle rain of treats!',
+      'Every line glowing on your screen has real craft in it',
+      "Don't forget a sip of water—{name} is guarding the desk~",
+      'Combo so smooth even a code reviewer would smile',
+      'Tap tap tap... launching a rocket or finishing emails?',
+      'Your fingers bring their own soundtrack; my tail is vibing',
+      'One more clean tweak here and it should run like magic~',
+      'Hit Ctrl+S one extra time for pure peace of mind!',
+      'Sparks of inspiration flying—need an extra cheer?',
+      'Keys are practically humming! Keep that momentum rolling!',
+      'Check something off the todo pad after this burst—so good!',
+      'Quietly typing beside you; tough tasks feel lighter together',
+    ],
+    idle: [
+      'Swear I just saw a mysterious speck of dust float by...',
+      'Stared at the cursor for ten seconds. It stared right back.',
+      'Big long stretch... spine goes pop in the nicest way~',
+      'Ears twitching... is someone secretly calling me cute?',
+      'Left corner or right corner—which spot catches better sunbeams?',
+      'Tapping my fish tag... "{name}" really suits me, huh~',
+      'Calm seas on the desk today. Peak cozy deskmate weather.',
+      'Almost drifted off—good thing discipline booped me awake',
+      'Zoning out is not slacking, it is low-power eco mode!',
+      'Cursor keeps darting around—are you playing tag with me?',
+      'If salmon magically appeared right now, I would share the aroma',
+      'Kneading warm-up complete! Ready to applaud whenever you win!',
+      'Clouds drifting outside look suspiciously like marshmallow puffs',
+      'You do your thing—I am just providing premium desk ambiance~',
+      'Just yawned so big I nearly inhaled my collar bell...',
+      'Been a minute since my last headpat... subtle hint, right?',
+      'Tail started wagging on its own. Not taking responsibility.',
+      'Doing mental math: how many fancy treats is today worth?',
+      'Grooming whiskers... ready for the next happy little spark~',
+      'Remember to look away from the screen for a second!',
+      'Quietly counting your Enter hits today—that key works hard!',
+      'Kinda peaceful right now... peek at the sticky todo note?',
+    ],
+    pet: [
+      'Purrrrr... how are your palms always this warm?',
+      'A little more! Right behind the ear is the magic spot!',
+      'My ears automatically perk up when I hear "{name}"~',
+      'Chin scritches so accurate my legs are turning to jelly...',
+      'Affection battery charged to 100%! Happiness overflow!',
+      'Heh, while petting me you get an excuse to ignore spreadsheets',
+      'Instant 10/10 day just because you stopped to ruffle my fur~',
+      'Pet tank topped up—my turn to beam good luck your way!',
+      'Gentle pats or vigorous rubs, anything from you is elite',
+      'Fish tag goes jingle-jangle along with my mood~',
+      "Don't stop yet... three more seconds under the chin please~",
+      'Warm hands, soft paws—thank you for the top-tier affection!',
+      'Squinting from pure bliss... all bugs are forgiven today',
+      'Post-pet buff active! Go knock one tiny task off the list~',
+    ],
+    boop: [
+      'Achoo!! The tiny nose is a sacred button, not a doorbell!',
+      'Hey! Hands off the tail—dignity zone strictly enforced!',
+      'Easy on the keycaps, they are about to catch sparks!',
+      'One nose boop and my brain rebooted for half a second...',
+      'Whoa! Airplane ears deployed! Immediate headpats required!',
+      'Whoa there, speed-typing champion—let me catch my breath!',
+      'Poke my nose again and I am pulling the sleep mask down!',
+      'Tail swish = official protest! (Okay, mostly playful...)',
+      'Nose feels tingly... next time bring a treat as a toll!',
+      'Hmph, give me one gentle pat and all is forgiven~',
+      'Alert! Finger ambush detected on defenseless desk buddy!',
+      'Mercy! I am merely a small adorable creature of the desk~',
+    ],
+    todo: [
+      'Ding! Another checkbox ticked—pure serotonin delivered~',
+      'Watching you check off tasks beats chasing yarn any day!',
+      'Sticky pad is getting lighter! Freedom is waving at us!',
+      'Every todo done!! Look at that unstoppable momentum ✨',
+      'Zero items left tastes like sparkling citrus soda~',
+      'Giving you three crisp paw-claps for every checkmark!',
+      'With focus like this, you definitely earned a nice treat later!',
+      'Crossing tasks off one by one feels wonderfully grounded~',
+      'Crushing it! {name} awards you gold stars across the board!',
+      'A completed list makes the whole desk shine a bit brighter',
+      'One small step at a time—calm and steady always wins~',
+      'Stretch those shoulders after ticking that box—celebrate!',
+    ],
+    payday: [
+      'Clink! Another coin tucked safely into the piggy bank~',
+      'That tiny OLED counter ticking up is the finest white noise',
+      'Just sitting steady at the desk earns you real rewards every second!',
+      'One whole day closer to payday—steady as a rock!',
+      'Piggy bank belly getting rounder thanks to your steady grind',
+      'Legal breaks count as battery maintenance—strategic recharge!',
+      'Treasury steadily climbing—totally justifies an extra snack tonight',
+      'Rest plus focus is the secret formula. Proud of you today!',
+      'Look at that—another iced coffee basically paid for itself~',
+      'Watching that progress bar creep forward is strangely soothing',
+      'Today’s coin haul is locked in—save something sweet for yourself',
+      'Ding-ding! Desktop progress update delivered fresh 🪙',
+    ],
+    morning: [
+      'Morning! Grab a glass of water before diving into the screen~',
+      'Fresh morning brainpower: pick one clean win to kick things off!',
+      'Booted up nicely! {name} is clocked in beside you all day',
+      'Soft morning light pairs nicely with a warm cup on the desk',
+      'Jot down one or two todos on the clip note for a calm start!',
+      'Deep breath in—today is yours to cruise through smoothly!',
+      'First keystrokes of the morning feel crisp as fresh snow~',
+      'Good morning! Sleep well? I will guard the desk while you wake up',
+    ],
+    lunch: [
+      'Lunch radar pinging! No skipping warm food for a meeting!',
+      'Big question of the hour: noodles, rice bowl, or something crispy?',
+      'Food beats spreadsheets every single time—I will guard the keyboard~',
+      'Midday pause = ten quiet minutes away from glowing pixels',
+      'Could swear I just smelled roasted snacks... pure daydreaming?',
+      'Stand up and stretch a little after lunch—happy tummy, clear head',
+      'Refuel properly so afternoon energy stays effortlessly chill!',
+      'Midday break unlocked—hope whatever you eat hits 10/10~',
+    ],
+    afternoon: [
+      'Afternoon tea o’clock~ glance out a window if your eyes feel heavy',
+      'Sun is tilting west—home stretch is getting closer!',
+      '2 PM slump hitting? A coffee sip might summon fresh focus',
+      'Halfway across the afternoon! {name} sends a gentle breeze~',
+      'Stuck on a puzzle? Step back for water and the fix appears',
+      'Golden hour is creeping in—how is today’s sticky note looking?',
+      'Remember to blink and drop your shoulders away from your ears~',
+      'Steady pace! Clock-out time is waiting right down the road',
+    ],
+    night: [
+      'Getting pretty late—hit save and wind down soon, okay?',
+      'Late nights turn tomorrow into tangled yarn; get cozy rest!',
+      'Still glowing at this hour... {name} will keep quiet watch with you',
+      'Even the moon is yawning—wrap up this tiny piece and call it a night',
+      'Cool night air calls for warm tea or a soft blanket soon~',
+      'Dark circles getting rounder than mine! Sleep early tonight please',
+      'Night focus hits different, just save some energy for tomorrow!',
+      'You already did plenty today—let tomorrow carry the rest',
+      'Finish this last small polish and power down peacefully',
+      'Bedtime standby! Even the keyboard looks ready for dreams~',
+    ],
+  },
+  breeds: {
+    black: [
+      'Matte black stays sleek even in dark mode—only luminous eyes on duty ✨',
+      'Night-shift desk guardian reporting: keeping weird bugs away from prod',
+      'Solid obsidian coat, bright lime eyes—built-in neon highlighter!',
+      'Shadow cat aura makes late-night focus look ten times cooler',
+      'Black cats bring crisp luck: first compile is going green today!',
+      'Between a dark desk and dark keycaps, I am the sharpest silhouette',
+    ],
+    ragdoll: [
+      'Fluffy coat carefully groomed to match your aesthetic desk setup',
+      'Do sapphire eyes staring peacefully make deadlines feel gentler?',
+      'Officially applying to be your desk corner’s softest stress pillow~',
+      'One gentle pet equals instant cloud-grade softness right at hand',
+      'Sweet ragdoll manners—though nose boops still require a treat fee!',
+      'Maintaining maximum tail fluffiness while keeping watch beside you~',
+    ],
+    'british-blue': [
+      'For the record: those are noble round cheeks, NOT double chins!',
+      'British Blue wisdom: stay calm and stare solemnly for two seconds first',
+      'Copper-amber eyes monitoring your progress like a tiny gentleman',
+      'Velvet slate-blue fur tested for peak ergonomic headpat comfort~',
+      'Round, sturdy, unbothered—anchoring the desk against any chaos',
+      'Your dignified slate-blue deskmate never misses a beat~',
+    ],
+    'orange-tabby': [
+      'Sharing one cozy orange brain cell—currently thinking about lunch',
+      'Warm tangerine fur radiates 100% anti-Monday sunshine!',
+      'Tummy rumbled... how many freeze-dried snacks can today buy?',
+      'Orange cat rule #1: snack time and happiness come first!',
+      'No anxious thoughts in this sunny head, only warm naps and treats~',
+      'With an orange tabby on corner duty, good vibes stay over target!',
+    ],
+    calico: [
+      'Lucky calico blessing activated—smooth approvals all day!',
+      'Cream, ginger, and charcoal patches rolled into a pocket luck charm~',
+      'Calico folklore says coins roll faster when I sit by the piggy bank!',
+      'One orange ear, one dark ear—asymmetry is high fashion, obviously',
+      'Today’s calico fortune: fewer random meetings, extra tasty dinner~',
+      'Tri-color beauty on shift—one glance here clears gloomy skies',
+    ],
+    tuxedo: [
+      'Crisp formal tuxedo on the outside, pure chaos gremlin energy inside~',
+      'White gloves fitted and ready for a lightning-fast typing solo!',
+      'Dressed like an executive, behaving like your playful desk hype squad',
+      'Black-and-white suit never goes out of style, just like clean shortcuts~',
+      'Polished these white paws so zero smudges land on your keyboard!',
+      'Do not laugh—a formal tuxedo cat brings serious desk presence!',
+    ],
+    siamese: [
+      'Toast-point ears look extra caramelized today—busy supervising!',
+      'Curious Siamese senses tingling... what is inside that new tab?',
+      'Bright icy-blue eyes already memorized your favorite keyboard shortcut!',
+      'Cooler weather makes my mask look like freshly roasted espresso foam',
+      'Normally chatty, yet quietly respectful whenever you enter deep work~',
+      'Cocoa paws tapping along on Spacebar with impeccable rhythm!',
+    ],
+    capybara: [
+      'Tangerine balanced steadily on crown—peak emotional stability 🍊',
+      'Urgent tickets can wait two breaths while we zen out peacefully~',
+      'No matter how noisy the feed gets, I calmly chew imaginary grass',
+      'Mental peace 100 years ahead: unhurried, unbothered, hydrated',
+      'As long as the crown tangerine stays upright, we hold the line~',
+      'Zone out beside me for five seconds—stress instantly evaporates',
+    ],
+    caodiniu: [
+      'Born with resting grumpy brows, yet secretly rooting hard for you!',
+      'Desk calf chewing slowly: why panic when you can sip coffee first? 🐮',
+      'My skeptical glare says "another urgent edit?" so you do not have to',
+      'Looks slightly over it, actually thrilled to hang out all shift!',
+      'Side-eyeing the keyboard: yep, steady earnings stacking up nicely',
+      'Furrowed brow intact, piggy bank coins still climbing every second~',
+    ],
+  },
+};
+
+const ZH_TW_CHAR_MAP: Record<string, string> = {
+  这: '這', 个: '個', 说: '說', 声: '聲', 听: '聽', 买: '買', 鱼: '魚', 干: '乾',
+  仓: '倉', 库: '庫', 员: '員', 时: '時', 钟: '鐘', 静: '靜', 长: '長', 飞: '飛',
+  噜: '嚕', 云: '雲', 怎: '怎', 么: '麼', 压: '壓', 发: '發', 过: '過', 来: '來',
+  终: '終', 点: '點', 周: '週', 报: '報', 经: '經', 写: '寫', 只: '隻', 睁: '睜',
+  钱: '錢', 梦: '夢', 里: '裡', 变: '變', 绵: '綿', 窝: '窩', 风: '風', 适: '適',
+  盖: '蓋', 领: '領', 办: '辦', 谁: '誰', 老: '老', 应: '應', 该: '該', 没: '沒',
+  毫: '毫', 侦: '偵', 敌: '敵', 脚: '腳', 虚: '虛', 惊: '驚', 场: '場', 万: '萬',
+  见: '見', 装: '裝', 构: '構', 阵: '陣', 吓: '嚇', 险: '險', 继: '繼', 续: '續',
+  养: '養', 表: '表', 达: '達', 扫: '掃', 毕: '畢', 动: '動', 两: '兩', 车: '車',
+  确: '確', 认: '認', 后: '後', 对: '對', 账: '帳', 灵: '靈', 缓: '緩', 载: '載',
+  温: '溫', 开: '開', 会: '會', 瞬: '瞬', 间: '間', 键: '鍵', 盘: '盤', 稳: '穩',
+  数: '數', 爪: '爪', 润: '潤', 儿: '兒', 连: '連', 气: '氣', 兴: '興', 状: '狀',
+  态: '態', 满: '滿', 轴: '軸', 体: '體', 哒: '噠', 节: '節', 帅: '帥', 给: '給',
+  伙: '夥', 弹: '彈', 忘: '忘', 丝: '絲', 头: '頭', 摇: '搖', 顺: '順', 记: '記',
+  冲: '衝', 单: '單', 钩: '鉤', 难: '難', 题: '題', 飘: '飄', 标: '標', 懒: '懶',
+  幸: '幸', 痒: '癢', 夸: '誇', 爱: '愛', 边: '邊', 阳: '陽', 宠: '寵', 闭: '閉',
+  脑: '腦', 机: '機', 踩: '踩', 热: '熱', 备: '備', 随: '隨', 蓬: '蓬', 松: '鬆',
+  氛: '氛', 组: '組', 铃: '鈴', 铛: '鐺', 进: '進', 显: '顯', 几: '幾', 豪: '豪',
+  华: '華', 冻: '凍', 须: '鬚', 准: '準', 远: '遠', 欢: '歡', 挠: '撓', 软: '軟',
+  电: '電', 许: '許', 轻: '輕', 烫: '燙', 喂: '餵', 谅: '諒', 奖: '獎', 励: '勵',
+  关: '關', 乱: '亂', 严: '嚴', 抚: '撫', 战: '戰', 线: '線', 议: '議', 翘: '翹',
+  肃: '肅', 实: '實', 递: '遞', 条: '條', 证: '證', 台: '台', 阶: '階', 警: '警',
+  图: '圖', 袭: '襲', 侣: '侶', 划: '劃', 项: '項', 强: '強', 愈: '癒', 夹: '夾',
+  务: '務', 疯: '瘋', 赞: '讚', 张: '張', 厉: '厲', 庆: '慶', 币: '幣', 涨: '漲',
+  攒: '攢', 乐: '樂', 离: '離', 顶: '頂', 圆: '圓', 滚: '滾', 劳: '勞', 结: '結',
+  赚: '賺', 赔: '賠', 治: '治', 馈: '饋', 启: '啟', 铁: '鐵', 藏: '藏', 饭: '飯',
+  顿: '頓', 问: '問', 面: '麵', 闻: '聞', 红: '紅', 烧: '燒', 饱: '飽', 困: '困',
+  撑: '撐', 壳: '殼', 劲: '勁', 团: '團', 还: '還', 钻: '鑽', 脸: '臉', 归: '歸',
+  灯: '燈', 预: '預', 纯: '純', 业: '業', 门: '門', 内: '內', 盏: '盞', 荧: '螢',
+  绿: '綠', 潜: '潛', 优: '優', 财: '財', 酷: '酷', 缀: '綴', 致: '緻', 颜: '顏',
+  蓝: '藍', 申: '申', 请: '請', 触: '觸', 虽: '雖', 护: '護', 绝: '絕', 于: '於',
+  详: '詳', 绒: '絨', 级: '級', 镇: '鎮', 溃: '潰', 绅: '紳', 链: '鏈', 驱: '驅',
+  虑: '慮', 沟: '溝', 运: '運', 签: '籤', 传: '傳', 称: '稱', 无: '無', 营: '營',
+  转: '轉', 调: '調', 戴: '戴', 闪: '閃', 担: '擔', 洁: '潔', 袜: '襪', 质: '質',
+  暹: '暹', 罗: '羅', 觉: '覺', 为: '為', 炉: '爐', 唠: '嘮', 简: '簡', 话: '話',
+  纹: '紋', 绪: '緒', 系: '系', 闹: '鬧', 永: '永', 选: '選', 择: '擇', 误: '誤',
+  皱: '皺', 刍: '芻', 错: '錯', 击: '擊', 块: '塊',
+};
+
+function toZhTw(line: string): string {
+  let out = '';
+  for (const ch of line) {
+    out += ZH_TW_CHAR_MAP[ch] ?? ch;
+  }
+  return out;
+}
+
+function buildZhTwCorpus(): MonologueLocaleCorpus {
+  const scenarios = {} as Record<MonologueScenario, readonly string[]>;
+  for (const k of Object.keys(ZH_CN_CORPUS.scenarios) as MonologueScenario[]) {
+    scenarios[k] = ZH_CN_CORPUS.scenarios[k].map(toZhTw);
+  }
+  const breeds = {} as Record<BuiltinBreedMonologueKey, readonly string[]>;
+  for (const b of Object.keys(ZH_CN_CORPUS.breeds) as BuiltinBreedMonologueKey[]) {
+    breeds[b] = ZH_CN_CORPUS.breeds[b].map(toZhTw);
+  }
+  return { scenarios, breeds };
+}
+
+const JA_JP_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'その要件…明日でいいや…',
+      '起こさないで…有給の夢の中…',
+      'あと五分…五分だけ…',
+      '給料日の音…いい響き…',
+      '夢の中で煮干し倉庫を買収した…',
+      '今日は全員半ドンだって…むにゃ…',
+      'アラーム…きっとマナーモード…',
+      'バグが勝手に羽を生やして飛んでった…',
+      'ふわふわ…チーズ味の雲みたい…',
+      '月曜日をおなかの下に押しつぶして寝よう…',
+    ],
+    peek: [
+      'そーっとチラ見…上司は通ってないよね？',
+      'アイマスクを1ミリだけ上げて偵察中！',
+      '足音？いや空調の音…焦った〜',
+      '目が合ったら「設計を熟考中」の顔しよ！',
+      '右よし左よし…よし、仮眠タイム再開！',
+      '素早く戻せばサボりは最初から無かったことに〜',
+    ],
+    sip: [
+      'ずずっ…ほろ苦くて給料の味がする〜',
+      'カフェイン注入！魂をゆっくりロード中…',
+      'ちょうどいい温かさ！会議より一万倍幸せ〜',
+      'ひと口飲んで元気チャージ、+20%回復！',
+      'これがないとキーボードまで居眠りしそう',
+      'チャリンと増える貯金箱に乾杯っ☕',
+    ],
+    typing: [
+      'そのタイピング速度！キースイッチも感動してる',
+      'カタカタのリズムに合わせてしっぽで拍子とってるよ',
+      '一打ごとに貯金箱が少しだけふくらむ気がする〜',
+      '集中してる横顔かっこいいね、応援してるよ！',
+      'あと少し打ったら十秒だけ伸びしよ〜',
+      '左爪と右爪フル稼働！今日は最強コンビだね',
+      'Ctrl+S をもう一回押しておくと安心感バツグン！',
+      '{name} が机のすみっこから全力エール中〜',
+    ],
+    idle: [
+      'いま宙に目に見えない毛玉がふわっと通ったような…',
+      'カーソルを十秒見つめたら、向こうもじっと見返してきた',
+      'ぐーっと大きく伸び！背骨がぽきっと気持ちいい〜',
+      '耳がむずむずする…誰か心の中で可愛いって褒めた？',
+      '机の左端と右端、どっちがお昼寝日和かな…',
+      '胸のお魚タグ「{name}」、なかなかいい響きだよね〜',
+      'ぼーっとするのは省エネ待機モードって呼ぶんだよ！',
+      'あくびが大きすぎて鈴を吸い込みかけた…',
+      'そろそろ頭をなでなでしてほしいな…チラッ',
+      'いつの間にかしっぽが勝手に揺れてる〜',
+    ],
+    pet: [
+      'ごろごろ…手のひらがぽかぽかで溶けそう〜',
+      'もうちょっと！耳のうしろが一番気持ちいいの！',
+      '「{name}」って呼ばれると耳がぴこんって立っちゃう〜',
+      'あごの下そこそこ！幸せメーター100%超えた！',
+      'なでなでチャージ完了、次はこっちが幸運を送るよ！',
+      'お魚タグもちりんちりんって喜んでるみたい〜',
+    ],
+    boop: [
+      'へっくしょん！お鼻はスイッチじゃないんだから！',
+      'こらっ！しっぽはプライドの聖域だよ！',
+      'キー連打しすぎて火花が飛びそう、ちょっと休憩しよ〜',
+      'イカ耳発動中！今すぐなでなでで鎮めてください！',
+      '鼻先がむずむずする…今度はおやつ持参でよろしく！',
+      'ふんっ、頭を二回なでてくれたら許してあげる〜',
+    ],
+    todo: [
+      'ピンポーン！また一つチェック完了、最高にスッキリ〜',
+      'チェックが増えてくの見てるだけで幸せになる！',
+      '今日のタスク全制覇！！カッコよすぎじゃない？✨',
+      'リストが空っぽになった瞬間、空気まで甘い〜',
+      'ひとつ消えるたびに小さな肉球で拍手してるよ！',
+      '{name} から満点のゴールドスター進呈〜！',
+    ],
+    payday: [
+      'チャリン！また一枚コインが貯金箱にお引っ越し〜',
+      '数字が少しずつ増えるの、最高のBGMだよね',
+      '机に向かってるだけで一秒ごとにえらいっ！',
+      '給料日までまた一歩近づいた〜あとひと踏ん張り！',
+      'カフェ一杯分くらいしっかり稼いだよ〜！',
+      'メリハリをつけてこそプロだよね、今日もおつかれさま！',
+    ],
+    morning: [
+      'おはよう！まずはお水を一杯飲んでゆっくり起動しよ〜',
+      '朝の頭がいちばん冴えてる時間、気持ちよく始めよう！',
+      'おはよう {name} だよ！今日も机のすみっこでよろしくね',
+      '今日のToDoをひとつ書くと一日がスッと軽くなるよ〜',
+    ],
+    lunch: [
+      'お昼レーダー反応！ちゃんと温かいごはん食べてね〜',
+      '本日の大問題：麺にする？定食にする？それとも丼？',
+      'ごはんタイムが一番大事！キーボードは見張っておくね',
+      '食後はちょっと背伸びして目も休ませよ〜',
+    ],
+    afternoon: [
+      'おやつの時間〜眠かったら窓の外をぼーっと眺めてみよ',
+      'お日様が西に傾いてきた！ゴールが見えてきたね〜',
+      '午後の魔の時間にはコーヒーひと口で気合チャージ！',
+      '煮詰まったら深呼吸〜戻ってきたら意外とすぐ解けるよ',
+    ],
+    night: [
+      'もう夜遅いよ〜保存ボタンを押してそろそろ休もうね',
+      '夜更かしすると明日が毛玉みたいに絡まっちゃうよ！',
+      'こんな遅くまでがんばってえらいな…{name} も一緒に見守るよ',
+      'お月様もあくびしてるよ、キリのいいところで寝ようね🌙',
+    ],
+  },
+  breeds: {
+    black: ['真っ黒ボディはダークモードと相性ばっちり✨', '夜のデスク警備担当、変なバグは通さないよ！'],
+    ragdoll: ['もふもふ毛並みを整えて今日も優雅に待機中🩵', '青い瞳で見つめられたら締切もやさしくなる…かも？'],
+    'british-blue': ['何度でも言うけどこれは立派な丸顔であって肥満じゃない！', 'どっしり安定感でデスクの平和を守ってるよ🐾'],
+    'orange-tabby': ['茶トラの頭の中はだいたいおやつと昼寝でいっぱい🍊', 'ぽかぽかオレンジ色を見て週初めの疲れを吹き飛ばそ〜'],
+    calico: ['三毛猫のラッキーパワーで今日も順調にクリア🌸', '三色の模様が今日の運勢をバッチリ底上げ中〜'],
+    tuxedo: ['タキシードはきっちり、中身はちょっとイタズラ心🎩', '白い手袋はめて高速タイピングの準備オッケー！'],
+    siamese: ['今日も焦げ耳が絶好調！新しいタブの中身が気になる〜', 'クールな青い目でこっそりショートカットキー暗記中🤎'],
+    capybara: ['頭のみかんが微動だにしない…究極のメンタル安定🍊', '大きな締切の前でも深呼吸してのんびりいこ〜'],
+    caodiniu: ['生まれつき眉間にしわが寄ってるだけで機嫌は最高だよ🐮', '急がない急がない、まずは反芻してから次いこう〜'],
+  },
+};
+
+const KO_KR_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      '그 요구사항… 내일 하자…',
+      '깨우지 마… 월급 받으며 꿈꾸는 중…',
+      '5분만 더… 딱 5분만…',
+      '월급 들어오는 소리… 너무 좋아…',
+      '꿈속에서 멸치 창고를 통째로 샀어…',
+      '오늘은 다들 조기 퇴근이래… 음냐…',
+      '알람은 분명 무음으로 해뒀을 거야…',
+      '버그들이 알아서 날개 달고 날아갔네…',
+    ],
+    peek: [
+      '슬쩍 한 번만… 팀장님 안 오셨겠지?',
+      '수면안대 1밀리만 올려서 정찰 중!',
+      '발소리? 아니 에어컨 소리… 깜짝이야~',
+      '눈 마주치면 아키텍처 고민하는 척해야지!',
+      '왼쪽 안전, 오른쪽 안전… 다시 꿀잠 모드~',
+      '빛의 속도로 내리면 땡땡이는 없었던 일!',
+    ],
+    sip: [
+      '호록 한 모금… 쌉쌀하고 월급 맛 나서 딱 좋아~',
+      '카페인 수혈 완료! 영혼 로딩 중…',
+      '따끈해서 회의보다 만 배는 더 행복해~',
+      '몰래 한 모금 마시니 기분이 +20% 충전됐다!',
+      '이 커피 없었으면 키보드도 졸 뻔했어',
+      '꾸준히 쌓이는 저금통을 위하여 건배 ☕',
+    ],
+    typing: [
+      '타자 속도 대박! 키캡들이 감동해서 울겠어',
+      '타닥타닥 리듬 맞춰서 꼬리로 박자 타는 중~',
+      '한 글자 칠 때마다 저금통이 짤랑거리는 느낌!',
+      '집중하는 모습 멋지다! 책상 구석에서 응원 중!',
+      'Ctrl+S 한 번 더 눌러두면 마음의 평화가 와~',
+      '{name} 이(가) 오늘도 옆자리에서 열일 응원 중!',
+    ],
+    idle: [
+      '방금 공기 중에 투명한 털뭉치가 지나간 것 같은데…',
+      '커서를 10초 동안 째려봤더니 커서도 날 쳐다보네',
+      '기지개 쭈욱~ 척추가 행복하게 뚝 소리 냈어!',
+      '귀가 간질간질… 누가 속으로 나 귀엽다고 칭찬했나?',
+      '멍때리는 건 게으름이 아니라 저전력 절전 모드야!',
+      '하품 크게 하다가 방울까지 삼킬 뻔했네…',
+      '머리 좀 쓰다듬어 달라고 눈치 주는 중이야~',
+      '꼬리가 알아서 흔들리네, 난 모르는 일이야!',
+    ],
+    pet: [
+      '그르렁그르렁… 손바닥이 왜 이렇게 따뜻해~',
+      '조금만 더! 귀 뒤쪽 거기가 제일 시원해!',
+      '「{name}」 하고 부르면 귀가 자동으로 쫑긋해져~',
+      '턱 긁어주기 정확도 100%! 다리가 젤리처럼 녹는다~',
+      '쓰담쓰담 배터리 완충! 이제 내가 행운 보내줄게!',
+      '물고기 이름표도 기분 좋아서 달랑달랑 흔들려~',
+    ],
+    boop: [
+      '에취!! 코는 초인종이 아니란 말이야!',
+      '야! 꼬리는 자존심 구역이라 만지면 안 돼!',
+      '타자를 너무 세게 쳐서 키보드에 불꽃 튀겠다~',
+      '비행기 귀 발동 완료! 당장 머리를 쓰다듬어 사과하라!',
+      '다음엔 츄르 통행증부터 내밀고 코를 톡 건드려~',
+      '흥, 딱 두 번만 쓰다듬어 주면 바로 화 풀릴게~',
+    ],
+    todo: [
+      '띵! 할 일 하나 또 체크 완료, 속이 다 시원하네~',
+      '하나씩 지워지는 거 보니 털실 잡았을 때보다 신나!',
+      '오늘 할 일 올클리어!! 오늘 진짜 너무 멋지다 ✨',
+      '할 일 0개 된 순간 공기에서 사이다 맛이 나~',
+      '체크할 때마다 작은 젤리 발바닥으로 박수 쳐줄게!',
+      '{name} 이(가) 오늘의 최고 성실왕 도장 꾹 찍어줌!',
+    ],
+    payday: [
+      '짤랑! 코인 하나 또 저금통 배 속으로 쏙 들어갔다~',
+      '저금통 숫자가 스르륵 올라가는 게 최고의 백색소음!',
+      '자리에 앉아 있기만 해도 초당 행복 적립 중이야~',
+      '월급날까지 하루 더 가까워졌어, 조금만 더 파이팅!',
+      '아이스 아메리카노 한 잔 값은 벌써 뽑았다구~',
+      '쉴 땐 쉬고 일할 땐 일하는 게 진짜 고수지!',
+    ],
+    morning: [
+      '좋은 아침! 물 한 잔 먼저 마시고 천천히 시동 걸자~',
+      '오전 집중력 최강 타임! 기분 좋은 첫 승부터 챙기자!',
+      '좋은 아침! {name} 도 오늘 하루 곁에 딱 붙어 있을게~',
+      '오늘 할 일 한두 개 적어두면 마음이 훨씬 편해져!',
+    ],
+    lunch: [
+      '점심 레이더 작동! 아무리 바빠도 따뜻한 밥 꼭 챙겨 먹어~',
+      '오늘의 난제: 면? 밥? 아니면 상큼한 샐러드?',
+      '밥 먹는 게 세상에서 제일 중요해! 키보드는 내가 볼게~',
+      '점심 먹고 잠깐 기지개 켜면 오후 컨디션이 확 살아나!',
+    ],
+    afternoon: [
+      '오후 티타임~ 눈 뻐근하면 창밖 먼 곳 한 번 바라보자!',
+      '해가 슬슬 서쪽으로 기울고 있어, 퇴근이 가까워졌다!',
+      '오후 3시 고비에는 커피 한 모금으로 영혼 재부팅~',
+      '안 풀릴 땐 물 한 잔 마시고 오면 답이 툭 튀어나와!',
+    ],
+    night: [
+      '밤이 꽤 깊었어~ 저장 꼭 누르고 슬슬 마무리하자',
+      '밤새우면 내일이 엉킨 털실처럼 피곤해져, 일찍 자자!',
+      '늦게까지 수고 많네… {name} 이(가) 조용히 곁을 지킬게 🌙',
+      '달님도 하품하고 있어, 오늘 할 만큼 충분히 잘했어!',
+    ],
+  },
+  breeds: {
+    black: ['시크한 올블랙 코트! 다크모드에서도 반짝이는 눈빛 담당 ✨', '야간 버그 파수꾼 출근 완료!'],
+    ragdoll: ['보송보송한 털 관리 완료! 책상 위 부드러움 담당 🩵', '파란 눈으로 응원하면 마감도 조금 상냥해질걸?'],
+    'british-blue': ['다시 말하지만 볼살이지 살찐 거 절대 아니거든! 🐾', '듬직한 브리티시 블루가 오늘 멘탈 지켜줄게'],
+    'orange-tabby': ['치즈냥 머릿속엔 간식과 낮잠 생각만 한가득 🍊', '따끈한 주황빛으로 월요병 반쯤 녹여줄게~'],
+    calico: ['삼색이 복덩이 버프 발동! 오늘 하는 일 술술 풀린다 🌸', '세 가지 무늬가 행운을 두 배로 모으는 중~'],
+    tuxedo: ['턱시도는 단정하게, 마음은 장난기 가득 🎩', '하얀 장갑 장착 완료, 고속 타자 반주 준비 끝!'],
+    siamese: ['오늘도 귀 끝이 살짝 더 노릇하게 구워졌나~ 🤎', '새 탭 열 때마다 궁금해서 눈이 반짝거려!'],
+    capybara: ['머리 위 귤 미동도 없음—최상위 감정 안정 상태 🍊', '바쁠수록 나랑 같이 3초만 멍때리고 가자~'],
+    caodiniu: ['원래 미간 주름이 기본값일 뿐 기분은 완전 좋아 🐮', '급할수록 천천히 되새김질 한 번 하고 가자구~'],
+  },
+};
+
+const ES_ES_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'Esa función... mejor mañana...',
+      'No me despiertes... cobrando por soñar...',
+      'Cinco minutitos más... solo cinco...',
+      'Qué dulce suena el día de pago...',
+      'Soñando con una montaña entera de pescaditos...',
+      'Hoy salimos cuatro horas antes... jeje...',
+    ],
+    peek: [
+      'Un vistazo rápido... ¿nadie viene por el pasillo?',
+      'Subiendo el antifaz un milímetro... modo espía!',
+      '¿Pasos? Falsa alarma, era solo el viento~',
+      'Si miran acá, finjo que medito sobre arquitectura!',
+      'Despejado a izquierda y derecha... vuelvo a dormir~',
+    ],
+    sip: [
+      'Sorbito rico... amarguito con sabor a quincena~',
+      'Cafeína entrando... neuronas cargando despacio...',
+      '¡Temperatura perfecta! Mil veces mejor que una junta~',
+      'Un sorbo secreto y la moral sube al 120% ☕',
+    ],
+    typing: [
+      '¡Menuda velocidad! Hasta los switches se emocionan',
+      'Ese ritmo de teclas suena como lluvia suave~',
+      'Cada tecla suma otro granito a la alcancía',
+      '¡Recuerda dar Ctrl+S una vez más por si acaso!',
+      'Aquí sigue {name} animando desde la esquina del escritorio~',
+    ],
+    idle: [
+      'Juraría que vi pasar una mota de polvo misteriosa...',
+      'Miré el cursor diez segundos y él también me miró',
+      'Estiramiento gigante... qué gusto da cruzar las patitas~',
+      'Modo ahorro de energía activado, no es pereza!',
+      'Qué ganas de unas caricias en la cabeza... ejem~',
+      'Mi cola se mueve sola, yo no fui!',
+    ],
+    pet: [
+      'Prrrr... tus manos siempre están tan calentitas~',
+      '¡Un poquito más detrás de la oreja, ahí es el cielo!',
+      'Cuando dices "{name}" mis orejas saltan solas~',
+      'Batería de cariño al 100%, hoy todo saldrá bien!',
+    ],
+    boop: [
+      '¡Achú! La nariz es sagrada, no un timbre!',
+      '¡Oye! La cola es zona VIP, prohibido jalarla!',
+      '¡Orejas de avión activadas! Urge mimar para calmarme!',
+      'Un par de caricias en la frente y te perdono al instante~',
+    ],
+    todo: [
+      '¡Clin! Otra tarea tachada de la lista hoy~',
+      '¡Lista del día completada! Qué nivelazos ✨',
+      'Ver esos checks verdes da más paz que una siesta al sol',
+      '¡{name} te regala estrellita dorada por esa racha!',
+    ],
+    payday: [
+      '¡Clinc! Otra moneda directo a la alcancía~',
+      'Ver subir esa pantallita es mi música favorita',
+      'Un día más cerca de la quincena—¡paso firme!',
+      'Entre café y enfoque ya te ganaste un gustito hoy 🪙',
+    ],
+    morning: [
+      '¡Buenos días! Un vasito de agua antes de empezar~',
+      'Mente fresca de mañana: vamos por una victoria limpia!',
+      '¡{name} ya fichó puntual en tu escritorio!',
+    ],
+    lunch: [
+      '¡Hora de almorzar! Nada de saltarse la comida caliente~',
+      'Yo cuido el teclado mientras disfrutas tu almuerzo!',
+      'Un descanso al mediodía recarga las pilas de toda la tarde',
+    ],
+    afternoon: [
+      'Hora del café de la tarde~ descansa la vista un segundo',
+      'El sol va bajando y la salida se acerca pasito a pasito!',
+      'Si te trabas, estira los hombros y vuelve fresco~',
+    ],
+    night: [
+      'Ya es tarde... guarda avances y descansa pronto~',
+      'No trasnoches tanto, mañana merece energía nueva 🌙',
+      'Ya hiciste bastante por hoy, {name} se queda haciendo guardia',
+    ],
+  },
+  breeds: {
+    black: ['Negro mate combina con el modo oscuro y ojos neón ✨', 'Guardián nocturno del escritorio listo!'],
+    ragdoll: ['Pelaje esponjoso recién peinado para alegrarte el día 🩵', 'Almohadita oficial de tu esquina!'],
+    'british-blue': ['¡Son mejillas nobles, nada de cachetes de más! 🐾', 'Elegancia gris azulada cuidando tu ritmo'],
+    'orange-tabby': ['Cabeza naranja llena de siestas al sol y premios 🍊', 'Vibra cálida anti-estrés garantizada~'],
+    calico: ['¡Amuleto tricolor activado para que todo salga fluido! 🌸', 'Buena suerte repartida en tres tonos~'],
+    tuxedo: ['Esmoquin impecable por fuera, travieso por dentro 🎩', 'Guantes blancos listos para teclear contigo!'],
+    siamese: ['Orejas tostaditas al punto y mirada curiosa 🤎', 'Siempre pendiente de cada pestaña nueva!'],
+    capybara: ['Mandarina intacta en la cabeza: paz mental absoluta 🍊', 'Respira hondo conmigo y deja fluir el día~'],
+    caodiniu: ['Solo tengo ceño de pensador profundo, por dentro estoy feliz 🐮', 'Sin prisas, primero un café y luego seguimos!'],
+  },
+};
+
+const PT_BR_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'Essa feature... fica pra amanhã...',
+      'Não me acorda... ganhando pra sonhar...',
+      'Só mais cinco minutinhos...',
+      'O som do salário caindo... tão doce...',
+      'Sonhando com um galpão só de petiscos...',
+      'Hoje o expediente acaba quatro horas mais cedo... hehe...',
+    ],
+    peek: [
+      'Espiadinha rápida... ninguém por perto né?',
+      'Levantando a máscara 1mm... modo detetive!',
+      'Passos? Falsa alarme, era só o vento~',
+      'Se olharem pra cá, finjo que estou pensando na arquitetura!',
+      'Tudo limpo... voltando ao cochilo merecido~',
+    ],
+    sip: [
+      'Golinhos de paz... amarguinho com gosto de salário~',
+      'Cafeína chegando... neurônios ligando devagar...',
+      'Quentinho na medida! Mil vezes melhor que reunião~',
+      'Um gole escondido já recarregou 20% da alegria ☕',
+    ],
+    typing: [
+      'Que velocidade nos dedos! Até as teclas aplaudem',
+      'Esse tec-tec parece música pro meu cochilo ativo~',
+      'Cada tecla dá um empurrãozinho no cofrinho!',
+      'Lembra do Ctrl+S extra só pra garantir paz no coração~',
+      '{name} segue torcendo aqui do cantinho da mesa!',
+    ],
+    idle: [
+      'Juro que vi um fiapinho flutuando agora mesmo...',
+      'Encarei o cursor por dez segundos e ele piscou de volta',
+      'Espreguiçada gigante... que estalinho bom nas costas~',
+      'Não é preguiça, é modo economia de bateria!',
+      'Tô aceitando um cafuné na orelha, fica a dica~',
+      'Meu rabo balançou sozinho, não tenho culpa!',
+    ],
+    pet: [
+      'Ronrom... suas mãos são sempre tão quentinhas~',
+      'Mais um pouquinho atrás da orelha, bem aí!',
+      'Quando chama "{name}", minha orelha levanta na hora~',
+      'Bateria de carinho 100%! Hoje ninguém segura a gente!',
+    ],
+    boop: [
+      'Atchim!! O narizinho é sagrado, não é campainha!',
+      'Ei! Rabo é área protegida, proibido puxar!',
+      'Orelha de avião ativada! Pede desculpa com cafuné já!',
+      'Dois carinhos na testa e já esqueci a travessura~',
+    ],
+    todo: [
+      'Plim! Mais uma tarefa riscada com sucesso~',
+      'Lista do dia zerada!! Mandou bem demais ✨',
+      'Ver cada check verde acalma mais que sol da tarde',
+      '{name} deu nota dez pro seu foco de hoje!',
+    ],
+    payday: [
+      'Plim! Mais uma moeda segura dentro do cofrinho~',
+      'Ver esse painel subir é meu som relaxante favorito',
+      'Mais um dia pertinho do pagamento—segue firme!',
+      'Com café e calma, já garantiu um mimo pra hoje 🪙',
+    ],
+    morning: [
+      'Bom dia! Bebe um copo de água antes de mergulhar na tela~',
+      'Manhã fresquinha, bora conquistar a primeira vitória do dia!',
+      '{name} já bateu o ponto no cantinho da sua mesa!',
+    ],
+    lunch: [
+      'Radar do almoço apitou! Nada de pular comida quentinha~',
+      'Eu vigio o teclado enquanto você almoça em paz!',
+      'Uma pausa no almoço salva toda a energia da tarde',
+    ],
+    afternoon: [
+      'Hora do café da tarde~ olha pela janela pra descansar a vista',
+      'O sol já tá descendo, falta pouco pro descanso!',
+      'Se travar, toma água e estica os ombros que a ideia vem~',
+    ],
+    night: [
+      'Já tá bem tarde... salva tudo e vai descansar logo~',
+      'Não vira a noite não, amanhã merece mente leve 🌙',
+      'Já fez muito por hoje, {name} fica de guarda por aqui',
+    ],
+  },
+  breeds: {
+    black: ['Pretinho fosco combina com o dark mode e olhinhos neon ✨', 'Guardião noturno dos bugs em ação!'],
+    ragdoll: ['Pelinho macio escovado pra deixar sua mesa mais leve 🩵', 'Almofadinha fofa de plantão!'],
+    'british-blue': ['São bochechas nobres, não excesso de gostosura! 🐾', 'Lord inglês azulado mantendo a calma geral'],
+    'orange-tabby': ['Cabeça laranja pensando só em soneca e sachê 🍊', 'Calorzinho solar espantando a preguiça~'],
+    calico: ['Gata tricolor da sorte abençoando o seu dia 🌸', 'Três cores somando boas notícias hoje~'],
+    tuxedo: ['Smoking alinhado por fora, arteiro de coração 🎩', 'Luvinhas brancas prontas pro solo no teclado!'],
+    siamese: ['Pontinhas tostadas e curiosidade no máximo 🤎', 'De olho em cada aba nova que você abre!'],
+    capybara: ['Tangerina intacta na cabeça: paz espiritual total 🍊', 'Respira fundo comigo e deixa o estresse passar~'],
+    caodiniu: ['Só tenho cara de bravo pensando na vida, mas tô super feliz 🐮', 'Sem pressa: primeiro o café, depois o resto!'],
+  },
+};
+
+const RU_RU_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'Эта фича... завтра...',
+      'Не буди... зарабатываю во сне...',
+      'Ещё пять минуточек... ну пожалуйста...',
+      'Звук зарплаты... такой сладкий...',
+      'Снится целый склад сушёной рыбки...',
+      'Сегодня всех отпустили на четыре часа раньше... хрр...',
+    ],
+    peek: [
+      'Одним глазком… вроде никого рядом нет?',
+      'Приподнял маску на миллиметр… разведка!',
+      'Шаги? Показалось, просто сквозняк~',
+      'Если заметят — я глубоко обдумываю архитектуру!',
+      'Чисто слева и справа… можно досматривать сон~',
+    ],
+    sip: [
+      'Глоточек… чуть горьковато, зато по расписанию~',
+      'Кофеин пошёл… мозг плавно прогружается...',
+      'Идеальная температура! Лучше любого созвона~',
+      'Тайный глоток сразу поднял настроение на +20% ☕',
+    ],
+    typing: [
+      'Вот это скорость! Клавиши аж расчувствовались',
+      'Тук-тук звучит как идеальный бит, задаю такт хвостом~',
+      'Каждое нажатие тихо пополняет копилку!',
+      'Нажми Ctrl+S ещё разок — для полного спокойствия~',
+      '{name} держит за тебя кулачки в углу экрана!',
+    ],
+    idle: [
+      'Кажется, мимо только что пролетела загадочная пушинка…',
+      'Смотрел на курсор десять секунд — он смотрел в ответ',
+      'Большие потягушки! Спинка хрустнула от счастья~',
+      'Это не лень, а режим энергосбережения!',
+      'Намекаю изо всех сил, что пора погладить за ушком~',
+      'Хвост сам виляет, я тут совсем ни при чём!',
+    ],
+    pet: [
+      'Муррр… какие тёплые ладони~',
+      'Вот там за ушком погладь ещё чуть-чуть!',
+      'Когда зовут «{name}», уши сами встают торчком~',
+      'Заряд нежности 100%! Сегодня всё получится!',
+    ],
+    boop: [
+      'Апчхи! Носик — не кнопка звонка!',
+      'Эй! Хвост — неприкосновенная территория!',
+      'Уши-самолётики выпущены! Срочно мириться поглаживанием!',
+      'Пару раз погладь лобик — и я уже не дуюсь~',
+    ],
+    todo: [
+      'Дзинь! Ещё одна галочка поставлена, красота~',
+      'Весь список на сегодня выполнен!! Вот это мощь ✨',
+      'Чистый список дел слаще любого десерта',
+      '{name} ставит тебе твёрдую пятёрку за упорство!',
+    ],
+    payday: [
+      'Дзынь! Ещё монетка упала в копилку~',
+      'Наблюдать за цифрами на экране — лучший релакс',
+      'На день ближе к зарплате — держим курс!',
+      'На стаканчик любимого кофе уже точно набежало 🪙',
+    ],
+    morning: [
+      'Доброе утро! Сначала стакан воды, потом задачи~',
+      'Утром голова свежая — начнём с одной приятной победы!',
+      '{name} уже на посту в углу рабочего стола!',
+    ],
+    lunch: [
+      'Обеденный радар пищит! Не пропускай тёплый обед~',
+      'Я постерегу клавиатуру, пока ты спокойно поешь!',
+      'Перерыв днём спасает силы на весь остаток дня',
+    ],
+    afternoon: [
+      'Время дневного чая~ дай глазам отдохнуть у окна',
+      'Солнце клонится к вечеру — финиш уже близко!',
+      'Если задача не идёт — разомни плечи и попей воды~',
+    ],
+    night: [
+      'Уже совсем поздно… сохраняй прогресс и отдыхай~',
+      'Не засиживайся допоздна, завтра понадобятся силы 🌙',
+      'На сегодня сделано немало — {name} остаётся на страже',
+    ],
+  },
+  breeds: {
+    black: ['Матовый чёрный создан для тёмной темы и ярких глаз ✨', 'Ночной хранитель кода на месте!'],
+    ragdoll: ['Шёрстка причёсана — готов украшать твой стол 🩵', 'Самая мягкая подушка-антистресс в углу экрана!'],
+    'british-blue': ['Это благородные щёки, а не лишний вес! 🐾', 'Невозмутимый британец следит за порядком'],
+    'orange-tabby': ['В рыжей голове только уютный сон и вкусняшки 🍊', 'Тёплый апельсинчик разгоняет любую хандру~'],
+    calico: ['Трёхцветный талисман удачи уже включён 🌸', 'Три оттенка меха притягивают добрые новости~'],
+    tuxedo: ['Фрак сидит идеально, а внутри живёт проказник 🎩', 'Белые перчатки готовы отбивать ритм на пробеле!'],
+    siamese: ['Подрумяненные ушки и любопытный взгляд 🤎', 'Уже присматриваюсь к каждой новой вкладке!'],
+    capybara: ['Мандарин на макушке не шелохнётся — полный дзен 🍊', 'Вдохни глубже вместе со мной и не суетись~'],
+    caodiniu: ['Хмурые брови просто от природы, а в душе праздник 🐮', 'Без паники: сначала кофе, потом великие дела!'],
+  },
+};
+
+const DE_DE_CORPUS: MonologueLocaleCorpus = {
+  scenarios: {
+    dream: [
+      'Dieses Feature... morgen...',
+      'Weck mich nicht... bezahltes Träumen...',
+      'Noch fünf Minuten... nur fünf...',
+      'Der Klang vom Zahltag... so schön...',
+      'Träume von einem ganzen Lager voller Leckerlis...',
+      'Heute machen alle vier Stunden früher Feierabend... hehe...',
+    ],
+    peek: [
+      'Kurz linsen… gerade niemand im Anmarsch, oder?',
+      'Schlafmaske einen Millimeter anheben… Spähmodus!',
+      'Schritte? Ach nein, nur ein Luftzug~',
+      'Falls jemand schaut, denke ich tief über Architektur nach!',
+      'Links frei, rechts frei… weiter dösen~',
+    ],
+    sip: [
+      'Kleiner Schluck… leicht herb mit Zahltag-Aroma~',
+      'Koffein läuft ein… Gehirn fährt langsam hoch...',
+      'Perfekte Temperatur! Tausendmal besser als ein Meeting~',
+      'Ein geheimer Schluck hebt die Laune sofort um 20% ☕',
+    ],
+    typing: [
+      'Was für ein Tempo! Selbst die Switches werden ganz rührselig',
+      'Dein Klick-Klack klingt wie ein gemütlicher Sommerregen~',
+      'Jeder Tastenanschlag füttert still das Sparschwein!',
+      'Lieber einmal extra Strg+S drücken — für die innere Ruhe~',
+      '{name} drückt dir aus der Bildschirmecke fest die Pfoten!',
+    ],
+    idle: [
+      'Gerade schwebte ein geheimnisvolles Staubkorn vorbei…',
+      'Habe den Cursor zehn Sekunden angestarrt — er starrte zurück',
+      'Riesiger Strecker… der Rücken knackt so wohltuend~',
+      'Das ist kein Faulenzen, das ist der Energiesparmodus!',
+      'Kleiner Wink mit der Pfote: Kopfkraulen wäre fällig~',
+      'Mein Schwanz wackelt ganz allein, ich bin unschuldig!',
+    ],
+    pet: [
+      'Schnurrr… wie sind deine Hände immer so schön warm~',
+      'Genau hinter dem Öhrchen noch ein bisschen mehr!',
+      'Wenn du „{name}“ rufst, zucken meine Ohren sofort hoch~',
+      'Kuschelakku auf 100%! Heute gelingt uns einfach alles!',
+    ],
+    boop: [
+      'Hatschi!! Die Nasenspitze ist heilig, keine Klingel!',
+      'Hey! Pfoten weg vom Schwanz — absolute Tabuzone!',
+      'Flugzeugohren ausgefahren! Sofort mit Streicheln besänftigen!',
+      'Zweimal über die Stirn streicheln und alles ist verziehen~',
+    ],
+    todo: [
+      'Pling! Wieder ein Häkchen gesetzt, so befreiend~',
+      'Alle Tagespunkte erledigt!! Ganz großes Kino ✨',
+      'Eine abgehakte Liste fühlt sich besser an als ein Sonnenbad',
+      '{name} vergibt dir heute volle fünf Goldsterne!',
+    ],
+    payday: [
+      'Kling! Noch eine Münze sicher im Sparschwein gelandet~',
+      'Die kleine Anzeige klettern zu sehen ist bestes Wohlfühlen',
+      'Wieder einen Schritt näher am Zahltag — weiter so!',
+      'Ein Eiskaffee ist für heute schon locker drin 🪙',
+    ],
+    morning: [
+      'Guten Morgen! Erst ein Glas Wasser, dann entspannt starten~',
+      'Frischer Morgenkopf: schnappen wir uns den ersten kleinen Sieg!',
+      '{name} hat pünktlich neben dir eingestempelt!',
+    ],
+    lunch: [
+      'Mittagsradar piepst! Nie eine warme Mahlzeit auslassen~',
+      'Ich passe auf die Tastatur auf, während du in Ruhe isst!',
+      'Eine kleine Mittagspause rettet die Energie bis Feierabend',
+    ],
+    afternoon: [
+      'Nachmittags-Teezeit~ kurz aus dem Fenster schauen tut gut',
+      'Die Sonne sinkt langsam, der Feierabend rückt näher!',
+      'Falls es hakt: Schultern lockern, Wasser trinken, fertig~',
+    ],
+    night: [
+      'Schon ziemlich spät… speichern und bald ausruhen~',
+      'Nicht zu lange aufbleiben, morgen wartet frischer Schwung 🌙',
+      'Du hast heute genug geschafft — {name} hält hier Wache',
+    ],
+  },
+  breeds: {
+    black: ['Mattschwarz passt zum Dark Mode wie angegossen ✨', 'Nachtschicht-Wächter gegen fiese Bugs!'],
+    ragdoll: ['Flauschfell frisch gekämmt für extra Ruhe am Schreibtisch 🩵', 'Offizielles Kuschelkissen auf Abruf!'],
+    'british-blue': ['Das sind edle Pausbäckchen, niemals zu viel! 🐾', 'Britische Gelassenheit hält alles im Lot'],
+    'orange-tabby': ['Im roten Köpfchen dreht sich alles um Snacks und Nickerchen 🍊', 'Sonnige Farbe gegen Montagslaune~'],
+    calico: ['Dreifarbiger Glücksbringer für deinen Tag aktiviert 🌸', 'Drei Fellfarben bündeln heute Rückenwind~'],
+    tuxedo: ['Smoking sitzt tadellos, im Herzen voller Unfug 🎩', 'Weiße Handschuhe bereit fürs Leertasten-Solo!'],
+    siamese: ['Geröstete Öhrchen und neugieriger Blick auf jeden Tab 🤎', 'Merkt sich heimlich deine besten Shortcuts!'],
+    capybara: ['Mandarine wackelt keinen Millimeter — pure innere Ruhe 🍊', 'Zwei Atemzüge durchschnaufen, nichts überstürzen~'],
+    caodiniu: ['Die Stirnfalte ist angeboren, innerlich freue ich mich riesig 🐮', 'Immer mit der Ruhe: erst Kaffee, dann der Rest!'],
+  },
+};
+
+export const MONOLOGUE_CORPORA: Record<ShippedLocale, MonologueLocaleCorpus> = {
+  'zh-CN': ZH_CN_CORPUS,
+  'zh-TW': buildZhTwCorpus(),
+  'en-US': EN_US_CORPUS,
+  'ja-JP': JA_JP_CORPUS,
+  'ko-KR': KO_KR_CORPUS,
+  'es-ES': ES_ES_CORPUS,
+  'pt-BR': PT_BR_CORPUS,
+  'ru-RU': RU_RU_CORPUS,
+  'de-DE': DE_DE_CORPUS,
+};
+
+export function normalizeBreedMonologueKey(rawBreed?: string | null): BuiltinBreedMonologueKey | null {
+  const id = (rawBreed || '').trim().toLowerCase();
+  if (
+    id === 'black' ||
+    id === 'ragdoll' ||
+    id === 'orange-tabby' ||
+    id === 'calico' ||
+    id === 'tuxedo' ||
+    id === 'siamese' ||
+    id === 'british-blue' ||
+    id === 'capybara' ||
+    id === 'caodiniu'
+  ) {
+    return id;
+  }
+  return null;
+}
+
+export function getMonologueCorpusForLocale(locale: ShippedLocale): MonologueLocaleCorpus {
+  return MONOLOGUE_CORPORA[locale] ?? MONOLOGUE_CORPORA['en-US'];
+}

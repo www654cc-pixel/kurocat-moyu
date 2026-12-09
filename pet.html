@@ -195,6 +195,82 @@
       </div>
     </div>
 
+    <div
+      id="moyu-todo-popover"
+      class="moyu-todo-popover hidden"
+      data-todostyle="classic"
+      role="dialog"
+      aria-labelledby="moyu-todo-title"
+      data-testid="moyu-todo-popover"
+    >
+      <div class="moyu-todo-clip" aria-hidden="true">
+        <span class="moyu-todo-clip-ear left"></span>
+        <span class="moyu-todo-clip-bar"></span>
+        <span class="moyu-todo-clip-ear right"></span>
+      </div>
+      <div class="moyu-todo-sheet">
+        <div class="moyu-todo-head">
+          <div class="moyu-todo-title-wrap">
+            <span class="moyu-todo-title" id="moyu-todo-title" data-i18n="moyu.todo_title">今日清单</span>
+            <span class="moyu-todo-meta-sep" aria-hidden="true">·</span>
+            <span class="moyu-todo-date" id="moyu-todo-date">12.08</span>
+          </div>
+          <div class="moyu-todo-head-right">
+            <span class="moyu-todo-count" id="moyu-todo-count" data-testid="moyu-todo-count">0/0</span>
+            <button
+              class="moyu-todo-close"
+              id="btn-moyu-todo-close"
+              type="button"
+              data-i18n-title="menu.close_title"
+              title="关闭"
+              aria-label="Close"
+            >×</button>
+          </div>
+        </div>
+        <div class="moyu-todo-progress" aria-hidden="true">
+          <div class="moyu-todo-progress-fill" id="moyu-todo-progress-fill"></div>
+        </div>
+        <form class="moyu-todo-form" id="moyu-todo-form">
+          <input
+            class="moyu-todo-input"
+            id="moyu-todo-input"
+            type="text"
+            maxlength="60"
+            autocomplete="off"
+            spellcheck="false"
+            data-i18n-placeholder="moyu.todo_input_placeholder"
+            placeholder="写下今天要做的一件小事…"
+            aria-label="Add today todo"
+          />
+          <button
+            class="moyu-todo-add-btn"
+            id="btn-moyu-todo-add"
+            type="submit"
+            data-i18n="moyu.todo_add_btn"
+          >添加</button>
+        </form>
+        <div class="moyu-todo-body">
+          <div class="moyu-todo-empty" id="moyu-todo-empty">
+            <svg class="moyu-todo-empty-doodle" viewBox="0 0 40 34" width="38" height="32" aria-hidden="true">
+              <rect x="7" y="4" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.5 2"/>
+              <path d="M13 13h14M13 18.5h10M13 24h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M26 23l5-5 2.5 2.5-5 5-3.2.7z" fill="currentColor" opacity="0.72"/>
+            </svg>
+            <span class="moyu-todo-empty-text" data-i18n="moyu.todo_empty_hint">今天还没有待办，先记一条吧 ~</span>
+          </div>
+          <ul class="moyu-todo-list hidden" id="moyu-todo-list" data-testid="moyu-todo-list"></ul>
+        </div>
+        <div class="moyu-todo-foot hidden" id="moyu-todo-foot">
+          <button
+            class="moyu-todo-clear-btn"
+            id="btn-moyu-todo-clear"
+            type="button"
+            data-i18n="moyu.todo_clear_done_btn"
+          >清空已完成</button>
+        </div>
+      </div>
+    </div>
+
     <template id="context-menu-tpl"><div id="context-menu" class="context-menu hidden">
       <div class="menu-header" id="menu-header">🐈‍⬛ MoyuBox 摸鱼盲盒</div>
       <div class="menu-scale-row">

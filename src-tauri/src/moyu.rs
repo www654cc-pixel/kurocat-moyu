@@ -108,6 +108,16 @@ fn normalize_sleep_mask_style(raw: &str) -> String {
     }
 }
 
+fn normalize_todo_stand_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "wood" => "wood".to_string(),
+        "sakura" => "sakura".to_string(),
+        "cat" => "cat".to_string(),
+        "cyber" => "cyber".to_string(),
+        _ => "classic".to_string(),
+    }
+}
+
 fn default_piggy_screen_mode() -> String {
     "earnings".to_string()
 }
@@ -190,6 +200,8 @@ pub struct MoyuSettings {
     #[serde(default = "default_true")]
     pub prop_coffee_cup: bool,
     #[serde(default = "default_true")]
+    pub prop_todo_stand: bool,
+    #[serde(default = "default_true")]
     pub prop_collar_tag_sync: bool,
     #[serde(default = "default_true")]
     pub tray_fish_icon_enabled: bool,
@@ -205,6 +217,8 @@ pub struct MoyuSettings {
     pub piggy_bank_style: String,
     #[serde(default = "default_prop_style")]
     pub sleep_mask_style: String,
+    #[serde(default = "default_prop_style")]
+    pub todo_stand_style: String,
     #[serde(default = "default_piggy_screen_mode")]
     pub piggy_screen_mode: String,
     #[serde(default = "default_payday_day")]
@@ -244,6 +258,7 @@ impl Default for MoyuSettings {
             milestone_yuan: default_milestone_yuan(),
             prop_sleep_mask: true,
             prop_coffee_cup: true,
+            prop_todo_stand: true,
             prop_collar_tag_sync: true,
             tray_fish_icon_enabled: true,
             sfx_enabled: true,
@@ -252,6 +267,7 @@ impl Default for MoyuSettings {
             coffee_cup_style: default_prop_style(),
             piggy_bank_style: default_prop_style(),
             sleep_mask_style: default_prop_style(),
+            todo_stand_style: default_prop_style(),
             piggy_screen_mode: default_piggy_screen_mode(),
             payday_day: default_payday_day(),
             off_work_celebration_enabled: true,
@@ -286,6 +302,7 @@ impl MoyuSettings {
         self.coffee_cup_style = normalize_coffee_cup_style(&self.coffee_cup_style);
         self.piggy_bank_style = normalize_piggy_bank_style(&self.piggy_bank_style);
         self.sleep_mask_style = normalize_sleep_mask_style(&self.sleep_mask_style);
+        self.todo_stand_style = normalize_todo_stand_style(&self.todo_stand_style);
         self.piggy_screen_mode = normalize_piggy_screen_mode(&self.piggy_screen_mode);
         self.payday_day = self.payday_day.clamp(1, 31);
         self.price_anchor_id = normalize_price_anchor_id(&self.price_anchor_id);
@@ -1631,5 +1648,18 @@ mod tests {
         assert!(decode_base64("").is_err());
         assert!(decode_base64("not_valid!").is_err());
         assert!(decode_base64("iVB=AA==").is_err());
+    }
+
+    #[test]
+    fn todo_stand_settings_default_and_normalize() {
+        let mut s = MoyuSettings::default();
+        assert!(s.prop_todo_stand);
+        assert_eq!(s.todo_stand_style, "classic");
+        s.todo_stand_style = " CYBER ".to_string();
+        let n1 = s.clone().normalized();
+        assert_eq!(n1.todo_stand_style, "cyber");
+        s.todo_stand_style = "invalid".to_string();
+        let n2 = s.normalized();
+        assert_eq!(n2.todo_stand_style, "classic");
     }
 }

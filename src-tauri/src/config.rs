@@ -439,7 +439,7 @@ pub fn normalize_cat_name_tags(
             break;
         }
         let id = k.trim().to_string();
-        if id.is_empty() || id == "dafeiyu" {
+        if id.is_empty() || id == "dafeiyu" || id == "pomeranian" {
             continue;
         }
         out.insert(
@@ -852,6 +852,9 @@ pub fn load_settings() -> AppSettings {
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
+            if parsed.cat_breed == "dafeiyu" || parsed.cat_breed == "pomeranian" {
+                parsed.cat_breed = default_cat_breed();
+            }
             parsed.mcp_enabled = false;
             parsed.obs_enabled = false;
             return parsed;
