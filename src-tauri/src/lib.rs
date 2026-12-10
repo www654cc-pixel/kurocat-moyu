@@ -1783,6 +1783,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.gamepad_mode = config::normalize_gamepad_mode(&patch.gamepad_mode);
         patch.eye_gaze_mode = config::normalize_eye_gaze_mode(&patch.eye_gaze_mode);
         patch.eye_gaze_mode_v2 = true;
+        patch.monologue_mode = config::normalize_monologue_mode(&patch.monologue_mode);
         patch.fps_cap = config::normalize_fps_cap(patch.fps_cap);
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);

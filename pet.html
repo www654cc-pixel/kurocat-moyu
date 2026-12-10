@@ -369,6 +369,14 @@
           <button class="kb-pill" data-eyegazemode="screen" data-i18n="menu.eye_gaze_screen" data-i18n-title="menu.eye_gaze_screen_title" type="button">自然居中</button>
         </div>
       </div>
+      <div class="menu-scale-row" id="monologue-mode-row">
+        <span class="menu-scale-label" data-i18n="menu.monologue_short">自言自语</span>
+        <div class="render-mode-pills">
+          <button class="kb-pill" data-monologuemode="quiet" data-i18n="menu.monologue_quiet" data-i18n-title="menu.monologue_quiet_title" type="button">安静</button>
+          <button class="kb-pill active" data-monologuemode="normal" data-i18n="menu.monologue_normal" data-i18n-title="menu.monologue_normal_title" type="button">正常</button>
+          <button class="kb-pill" data-monologuemode="chatty" data-i18n="menu.monologue_chatty" data-i18n-title="menu.monologue_chatty_title" type="button">话痨</button>
+        </div>
+      </div>
       <div class="menu-sep"></div>
       <button class="menu-item" data-action="feed-treat" id="btn-legacy-feed-treat">
         <span data-i18n="menu.treat_feed_btn">🐟 喂一根猫条</span>
@@ -587,7 +595,7 @@
       </button>
       <button class="menu-item" data-action="check-update" id="btn-check-update">
         <span id="update-btn-label">检查更新</span>
-        <span class="menu-hint" id="update-hint">v1.2.6</span>
+        <span class="menu-hint" id="update-hint">v1.2.7</span>
       </button>
       <button class="menu-item danger" data-action="quit">
         <span data-i18n="menu.quit">退出 MoyuBox</span>

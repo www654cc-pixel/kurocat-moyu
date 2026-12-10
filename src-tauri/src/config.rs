@@ -501,6 +501,18 @@ pub fn normalize_eye_gaze_mode(raw: &str) -> String {
     }
 }
 
+pub fn default_monologue_mode() -> String {
+    "normal".to_string()
+}
+
+pub fn normalize_monologue_mode(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "quiet" => "quiet".to_string(),
+        "chatty" => "chatty".to_string(),
+        _ => "normal".to_string(),
+    }
+}
+
 pub fn default_fps_cap() -> u16 {
     0
 }
@@ -704,6 +716,8 @@ pub struct AppSettings {
     pub eye_gaze_mode: String,
     #[serde(default)]
     pub eye_gaze_mode_v2: bool,
+    #[serde(default = "default_monologue_mode")]
+    pub monologue_mode: String,
     #[serde(default = "default_fps_cap")]
     pub fps_cap: u16,
     #[serde(default = "default_language")]
@@ -775,6 +789,7 @@ impl Default for AppSettings {
             gamepad_mode: default_gamepad_mode(),
             eye_gaze_mode: default_eye_gaze_mode(),
             eye_gaze_mode_v2: true,
+            monologue_mode: default_monologue_mode(),
             fps_cap: default_fps_cap(),
             language: default_language(),
             treat_flavor: default_treat_flavor(),
@@ -848,6 +863,7 @@ pub fn load_settings() -> AppSettings {
             } else {
                 parsed.eye_gaze_mode = normalize_eye_gaze_mode(&parsed.eye_gaze_mode);
             }
+            parsed.monologue_mode = normalize_monologue_mode(&parsed.monologue_mode);
             parsed.fps_cap = normalize_fps_cap(parsed.fps_cap);
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
@@ -1465,6 +1481,33 @@ mod tests {
         }))
         .unwrap();
         assert!(!legacy.eye_gaze_mode_v2);
+    }
+
+    #[test]
+    fn monologue_mode_defaults_normal_and_round_trips() {
+        assert_eq!(default_monologue_mode(), "normal");
+        assert_eq!(normalize_monologue_mode("normal"), "normal");
+        assert_eq!(normalize_monologue_mode(" QUIET "), "quiet");
+        assert_eq!(normalize_monologue_mode("chatty"), "chatty");
+        assert_eq!(normalize_monologue_mode("unknown"), "normal");
+
+        let mut s = AppSettings::default();
+        assert_eq!(s.monologue_mode, "normal");
+        s.monologue_mode = normalize_monologue_mode("quiet");
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["monologueMode"].as_str(), Some("quiet"));
+        let back: AppSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(back.monologue_mode, "quiet");
+
+        let legacy: AppSettings = serde_json::from_value(serde_json::json!({
+            "scale": 1.0,
+            "alwaysOnTop": true,
+            "clickThroughLocked": false,
+            "showKeyBubbles": true,
+            "soundEnabled": true
+        }))
+        .unwrap();
+        assert_eq!(legacy.monologue_mode, "normal");
     }
 
     #[test]

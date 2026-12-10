@@ -82,7 +82,11 @@ import {
   setActiveLocaleAsync,
   t,
 } from './i18n';
-import type { PetMonologuePayload } from './petMonologue';
+import {
+  normalizePetMonologueMode,
+  type PetMonologueMode,
+  type PetMonologuePayload,
+} from './petMonologue';
 
 type HeadphoneMode = 'auto' | 'on' | 'off';
 
@@ -130,6 +134,7 @@ interface AppSettings {
   tabletMode?: 'auto' | 'mouse' | 'tablet';
   gamepadMode?: 'auto' | 'off' | 'on';
   eyeGazeMode?: 'screen' | 'window';
+  monologueMode?: PetMonologueMode;
   fpsCap?: number;
   language?: string;
   treatFlavor?: TreatFlavor;
@@ -198,7 +203,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '1.2.6';
+let appVersion = '1.2.7';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -263,6 +268,7 @@ let settings: AppSettings = {
   tabletMode: 'auto',
   gamepadMode: 'auto',
   eyeGazeMode: 'window',
+  monologueMode: 'normal',
   fpsCap: 0,
   language: 'auto',
   treatFlavor: 'tuna',
@@ -1649,6 +1655,7 @@ function syncEngine3DState(): void {
     engine3d.setRenderScale(settings.scale);
   }
   engine3d.setMonologueLocale(getActiveLocale());
+  engine3d.setMonologueMode(normalizePetMonologueMode(settings.monologueMode));
   engine3d.resize();
   moyuController?.syncEngineProps();
   syncPetMonologueSuppression();
@@ -1828,6 +1835,7 @@ function activateRenderEngine(): void {
         engine3d.onMoyuDream = setMoyuDreamBubble;
         engine3d.onPetMonologue = setPetMonologueBubble;
         engine3d.setMonologueLocale(getActiveLocale());
+        engine3d.setMonologueMode(normalizePetMonologueMode(settings.monologueMode));
         engine3d.setMonologueSuppressed(shouldSuppressPetMonologue());
         activateRenderEngine();
       })
@@ -2026,6 +2034,7 @@ function syncMenuUI(): void {
       : 'none';
   const isDafeiyu = settings.catBreed === 'dafeiyu';
   const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'screen' ? 'screen' : 'window';
+  const monologueMode = normalizePetMonologueMode(settings.monologueMode);
   if (isDafeiyu && treatModeActive) {
     cleanupTreatModeDesktop(true);
   }
@@ -2184,9 +2193,16 @@ function syncMenuUI(): void {
     menuEl.querySelectorAll<HTMLButtonElement>('[data-eyegazemode]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.eyegazemode === eyeGazeMode);
     });
+    menuEl.querySelectorAll<HTMLButtonElement>('[data-monologuemode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.monologuemode === monologueMode);
+    });
     const eyeGazeRowEl = document.getElementById('eye-gaze-row');
     if (eyeGazeRowEl) {
       eyeGazeRowEl.classList.toggle('hidden', isDafeiyu);
+    }
+    const monologueModeRowEl = document.getElementById('monologue-mode-row');
+    if (monologueModeRowEl) {
+      monologueModeRowEl.classList.toggle('hidden', isDafeiyu);
     }
     const gamepadRowEl = document.getElementById('gamepad-row');
     if (gamepadRowEl) {
@@ -2241,6 +2257,7 @@ function syncMenuUI(): void {
   engine3d?.setGamepadActive(shouldUseGamepadNow());
   if (!settings.trackpadEnabled) lastPadPoints = [];
   engine3d?.setEyeGazeMode(eyeGazeMode);
+  engine3d?.setMonologueMode(monologueMode);
   engine3d?.setFpsCap(fpsCapNum);
   if (!sliderDragging) {
     engine3d?.setRenderScale(settings.scale);
@@ -4504,7 +4521,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl?.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
+      '[data-action], [data-scale], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-monologuemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
     );
     if (!target) return;
 
@@ -4541,6 +4558,12 @@ async function bootstrap(): Promise<void> {
     const eyeGazeAttr = target.dataset.eyegazemode;
     if (eyeGazeAttr === 'screen' || eyeGazeAttr === 'window') {
       void applySettingsPatch({ eyeGazeMode: eyeGazeAttr });
+      return;
+    }
+
+    const monologueAttr = target.dataset.monologuemode;
+    if (monologueAttr === 'quiet' || monologueAttr === 'normal' || monologueAttr === 'chatty') {
+      void applySettingsPatch({ monologueMode: monologueAttr });
       return;
     }
 

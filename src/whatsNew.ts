@@ -194,6 +194,30 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.7': {
+    version: '1.2.7',
+    date: '2026.12.10',
+    headline: '碎碎念频率随心调',
+    summary: '觉得小猫话太多或太安静？现在可以在安静、正常、话痨三档之间随时切换。',
+    quickAction: { tab: 'interact', label: '去互动设置调整' },
+    highlights: [
+      {
+        category: 'new',
+        title: '三档说话频率',
+        detail: '互动设置「陪伴与防误触」及右键菜单新增自言自语档位：安静、正常（默认）、话痨。',
+      },
+      {
+        category: 'improve',
+        title: '安静模式更专注',
+        detail: '开启安静后关闭打字、发呆与摸鱼小剧场自动气泡，只在摸头、戳鼻、待办与发薪等互动时开口。',
+      },
+      {
+        category: 'improve',
+        title: '话痨模式更活泼',
+        detail: '缩短自发闲聊间隔与互动冷却，同时支持通过 MCP 工具配置并同步九种语言文案。',
+      },
+    ],
+  },
   '1.2.6': {
     version: '1.2.6',
     date: '2026.12.09',
@@ -289,6 +313,30 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.7': {
+    version: '1.2.7',
+    date: '2026.12.10',
+    headline: 'Pet Chatter Frequency Control',
+    summary: 'Switch between Quiet, Normal, and Chatty tiers anytime to match your focus.',
+    quickAction: { tab: 'interact', label: 'Open Interact Settings' },
+    highlights: [
+      {
+        category: 'new',
+        title: 'Three Chatter Tiers',
+        detail: 'Pick Quiet, Normal (default), or Chatty right from Companion settings or the context menu.',
+      },
+      {
+        category: 'improve',
+        title: 'Distraction-Free Quiet Mode',
+        detail: 'Mutes spontaneous idle, typing, and slacking-skit bubbles while keeping direct petting, boop, todo, and payday reactions.',
+      },
+      {
+        category: 'improve',
+        title: 'Livelier Chatty Mode',
+        detail: 'Shortens spontaneous delays and scenario cooldowns, with full 9-locale copy and MCP configure_pet support.',
+      },
+    ],
+  },
   '1.2.6': {
     version: '1.2.6',
     date: '2026.12.09',
@@ -414,7 +462,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.6';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.7';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 

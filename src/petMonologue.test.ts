@@ -7,6 +7,7 @@ import {
   PetMonologueDirector,
   computeMonologueDurationSec,
   getTimeOfDayScenario,
+  normalizePetMonologueMode,
   type PetMonologueStorage,
 } from './petMonologue';
 import {
@@ -234,4 +235,90 @@ test('time-of-day mapping, duration bounds, cooldown gating, and immediate suppr
     }
   }
   assert.ok(triggeredPayload, 'Spontaneous idle monologue should fire within ~15s in fast mode');
+});
+
+test('monologue frequency tiers: quiet blocks spontaneous/skit chatter, chatty shortens cooldowns', () => {
+  assert.equal(normalizePetMonologueMode('quiet'), 'quiet');
+  assert.equal(normalizePetMonologueMode(' CHATTY '), 'chatty');
+  assert.equal(normalizePetMonologueMode('bogus'), 'normal');
+
+  const quietDirector = new PetMonologueDirector({
+    locale: 'zh-CN',
+    mode: 'quiet',
+    fast: true,
+    storage: new MemoryStorage(),
+  });
+  assert.equal(quietDirector.getMode(), 'quiet');
+
+  // Spontaneous idle & typing updates never emit in quiet mode
+  for (let i = 0; i < 60; i += 1) {
+    const idleRes = quietDirector.update(1.0, {
+      suppressed: false,
+      sleeping: false,
+      typingActive: i % 2 === 0,
+      idleSec: 10,
+    });
+    assert.equal(idleRes.payload, null);
+  }
+  // Automatic skit bubbles are also muted in quiet mode
+  assert.equal(quietDirector.trigger('peek'), null);
+  assert.equal(quietDirector.trigger('sip'), null);
+  assert.equal(quietDirector.trigger('dream'), null);
+
+  // Direct user/milestone reactions still speak and expire normally in quiet mode
+  const petLine = quietDirector.trigger('pet');
+  assert.ok(petLine);
+  assert.equal(petLine.mood, 'affection');
+  const cleared = quietDirector.update(petLine.durationSec + 0.5, {
+    suppressed: false,
+    sleeping: false,
+    typingActive: false,
+    idleSec: 10,
+  });
+  assert.equal(cleared.changed, true);
+  assert.equal(cleared.payload, null);
+
+  // Switching to quiet clears active spontaneous chatter immediately
+  const chattyDirector = new PetMonologueDirector({
+    locale: 'zh-CN',
+    mode: 'chatty',
+    fast: false,
+    storage: new MemoryStorage(),
+    random: () => 0.5,
+  });
+  // Chatty initial delay is 4.0 + 0.5 * 2.5 = 5.25s (< normal min 8.5s)
+  let chattyFiredAt = -1;
+  for (let i = 1; i <= 16; i += 1) {
+    const res = chattyDirector.update(0.5, {
+      suppressed: false,
+      sleeping: false,
+      typingActive: false,
+      idleSec: 5.0,
+    });
+    if (res.payload) {
+      chattyFiredAt = i * 0.5;
+      break;
+    }
+  }
+  assert.ok(chattyFiredAt > 0 && chattyFiredAt <= 6.5, `Expected chatty idle within 6.5s, got ${chattyFiredAt}s`);
+  // Chatty boop cooldown is 2.75s (half of normal 5.5s)
+  assert.ok(chattyDirector.trigger('boop'));
+  chattyDirector.update(3.0, {
+    suppressed: false,
+    sleeping: false,
+    typingActive: false,
+    idleSec: 0,
+  });
+  assert.ok(chattyDirector.trigger('boop'), 'Chatty mode should halve scenario cooldown');
+
+  // Let active boop finish, then verify switching to quiet clears active spontaneous chatter immediately
+  chattyDirector.update(6.0, {
+    suppressed: false,
+    sleeping: false,
+    typingActive: false,
+    idleSec: 0,
+  });
+  assert.ok(chattyDirector.trigger('idle', { bypassCooldown: true }));
+  chattyDirector.setMode('quiet');
+  assert.equal(chattyDirector.getActivePayload(), null);
 });

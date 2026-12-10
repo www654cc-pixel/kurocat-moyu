@@ -86,7 +86,11 @@ import {
 } from './sleepMask3d';
 import { MoyuSkitDirector } from './moyuSkits';
 import type { ShippedLocale } from './i18n';
-import { PetMonologueDirector, type PetMonologuePayload } from './petMonologue';
+import {
+  PetMonologueDirector,
+  type PetMonologueMode,
+  type PetMonologuePayload,
+} from './petMonologue';
 import type { MonologueScenario } from './petMonologueCorpus';
 import {
   createStudioToyMaterial,
@@ -5382,6 +5386,14 @@ export class KuroCatEngine3D {
     this.monologueDirector.setLocale(locale);
   }
 
+  public setMonologueMode(mode: PetMonologueMode): void {
+    const prev = this.monologueDirector.getMode();
+    this.monologueDirector.setMode(mode);
+    if (prev !== this.monologueDirector.getMode()) {
+      this.syncMonologueOutput();
+    }
+  }
+
   public setMonologueSuppressed(suppressed: boolean): void {
     this.monologueSuppressed = suppressed;
     if (suppressed) {
@@ -5413,7 +5425,7 @@ export class KuroCatEngine3D {
       this.treatActive ||
       this.currentSkin?.id === 'dafeiyu';
     if (blocked) return null;
-    if (this.skitDream) {
+    if (this.skitDream && this.monologueDirector.getMode() !== 'quiet') {
       return {
         id: `dream:${this.skitDream}`,
         scenario: 'dream',

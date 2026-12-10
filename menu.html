@@ -1126,6 +1126,35 @@
                   >自然居中</button>
                 </div>
               </div>
+              <div class="setting-row" id="monologue-mode-row">
+                <span class="setting-label" data-i18n="menu.monologue_short">自言自语</span>
+                <div class="seg-control seg-3" role="group" aria-label="Pet Monologue Frequency">
+                  <button
+                    class="seg-btn"
+                    data-monologuemode="quiet"
+                    data-i18n="menu.monologue_quiet"
+                    data-i18n-title="menu.monologue_quiet_title"
+                    type="button"
+                    title="仅在摸头、戳鼻、待办或发薪等互动时说话"
+                  >安静</button>
+                  <button
+                    class="seg-btn active"
+                    data-monologuemode="normal"
+                    data-i18n="menu.monologue_normal"
+                    data-i18n-title="menu.monologue_normal_title"
+                    type="button"
+                    title="正常频率：互动反应加偶尔自发唠叨（默认）"
+                  >正常</button>
+                  <button
+                    class="seg-btn"
+                    data-monologuemode="chatty"
+                    data-i18n="menu.monologue_chatty"
+                    data-i18n-title="menu.monologue_chatty_title"
+                    type="button"
+                    title="话痨模式：更频繁地吐槽与闲聊"
+                  >话痨</button>
+                </div>
+              </div>
               <div class="card-divider" id="eye-gaze-divider"></div>
 
               <button class="toggle-row" data-action="toggle-privacy" type="button" role="switch" aria-checked="true" id="sw-privacy">
@@ -1457,7 +1486,7 @@
 
       <!-- Fixed Bottom Footer -->
       <div class="tab-footer">
-        <button class="footer-btn" id="btn-check-update" data-action="check-update" type="button">检查更新 v1.2.6</button>
+        <button class="footer-btn" id="btn-check-update" data-action="check-update" type="button">检查更新 v1.2.7</button>
         <button
           class="footer-btn footer-btn-notes"
           id="btn-whats-new"
@@ -1710,8 +1739,8 @@
         </div>
 
         <div class="whats-new-hero">
-          <div class="whats-new-meta" id="whats-new-meta">v1.2.6 · 2026.12.09</div>
-          <h2 class="whats-new-title" id="whats-new-title">今日清单与猫咪心声</h2>
+          <div class="whats-new-meta" id="whats-new-meta">v1.2.7 · 2026.12.10</div>
+          <h2 class="whats-new-title" id="whats-new-title">碎碎念频率随心调</h2>
           <p class="whats-new-summary" id="whats-new-summary"></p>
         </div>
 

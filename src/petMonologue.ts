@@ -26,8 +26,19 @@ export interface PetMonologuePayload {
   durationSec: number;
 }
 
+export type PetMonologueMode = 'quiet' | 'normal' | 'chatty';
+
+export function normalizePetMonologueMode(raw: unknown): PetMonologueMode {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if (clean === 'quiet' || clean === 'chatty') return clean;
+  }
+  return 'normal';
+}
+
 export interface PetMonologueOptions {
   fast?: boolean;
+  mode?: PetMonologueMode;
   locale?: ShippedLocale;
   breedId?: string | null;
   petName?: string | null;
@@ -61,6 +72,14 @@ const REACTIVE_SCENARIOS = new Set<MonologueScenario>([
   'peek',
   'sip',
   'dream',
+]);
+
+/** Direct user/milestone reactions kept active even in 'quiet' mode. */
+const INTERACTIVE_SCENARIOS = new Set<MonologueScenario>([
+  'boop',
+  'pet',
+  'todo',
+  'payday',
 ]);
 
 function getDefaultPetName(locale: ShippedLocale): string {
@@ -112,6 +131,7 @@ export class PetMonologueDirector {
   private readonly getHour: () => number;
   private readonly rng: () => number;
 
+  private mode: PetMonologueMode;
   private locale: ShippedLocale;
   private breedId: string | null;
   private petName: string;
@@ -132,6 +152,7 @@ export class PetMonologueDirector {
 
   constructor(options: PetMonologueOptions = {}) {
     this.fast = Boolean(options.fast);
+    this.mode = normalizePetMonologueMode(options.mode);
     this.locale = options.locale ?? 'zh-CN';
     this.breedId = options.breedId ?? null;
     this.petName = (options.petName ?? '').trim();
@@ -140,6 +161,29 @@ export class PetMonologueDirector {
     this.rng = options.random ?? Math.random;
     this.spontaneousCooldownSec = this.initialSpontaneousDelay();
     this.loadHistory();
+  }
+
+  public getMode(): PetMonologueMode {
+    return this.mode;
+  }
+
+  public setMode(mode: PetMonologueMode): void {
+    const next = normalizePetMonologueMode(mode);
+    if (this.mode === next) return;
+    this.mode = next;
+    if (next === 'quiet') {
+      if (
+        this.activePayload &&
+        (this.activePayload.scenario === 'breed' || !INTERACTIVE_SCENARIOS.has(this.activePayload.scenario))
+      ) {
+        this.clearActive();
+      }
+      return;
+    }
+    const maxDelay = this.nextSpontaneousDelay();
+    if (this.spontaneousCooldownSec > maxDelay) {
+      this.spontaneousCooldownSec = maxDelay;
+    }
   }
 
   public setLocale(locale: ShippedLocale): void {
@@ -249,6 +293,10 @@ export class PetMonologueDirector {
       return null;
     }
 
+    if (this.mode === 'quiet' && !options.force && !INTERACTIVE_SCENARIOS.has(scenario)) {
+      return null;
+    }
+
     const cdUntil = this.scenarioCooldownUntil.get(scenario) ?? -Infinity;
     if (!options.force && !options.bypassCooldown && this.clockSec < cdUntil) {
       return null;
@@ -299,20 +347,21 @@ export class PetMonologueDirector {
       return { changed, payload: this.activePayload };
     }
 
-    if (context.sleeping) {
+    if (context.sleeping || this.mode === 'quiet') {
       return { changed: false, payload: null };
     }
 
+    const retryDelay = this.mode === 'chatty' ? (this.fast ? 2.5 : 4.5) : (this.fast ? 4.5 : 8.5);
     this.spontaneousCooldownSec -= safeDt;
     if (this.spontaneousCooldownSec <= 0) {
       if (context.typingActive) {
         const emitted = this.trigger('typing', { suppressed: false });
         if (emitted) return { changed: true, payload: emitted };
-        this.spontaneousCooldownSec = this.fast ? 4.5 : 8.5;
+        this.spontaneousCooldownSec = retryDelay;
       } else if (context.idleSec >= 2.0) {
         const emitted = this.trigger('idle', { suppressed: false });
         if (emitted) return { changed: true, payload: emitted };
-        this.spontaneousCooldownSec = this.fast ? 4.5 : 8.5;
+        this.spontaneousCooldownSec = retryDelay;
       } else {
         this.spontaneousCooldownSec = 2.0;
       }
@@ -322,6 +371,11 @@ export class PetMonologueDirector {
   }
 
   private getScenarioCooldownSec(scenario: MonologueScenario): number {
+    const base = this.getBaseScenarioCooldownSec(scenario);
+    return this.mode === 'chatty' ? Math.round(base * 0.5 * 100) / 100 : base;
+  }
+
+  private getBaseScenarioCooldownSec(scenario: MonologueScenario): number {
     switch (scenario) {
       case 'boop':
         return this.fast ? 2.4 : 5.5;
@@ -349,11 +403,17 @@ export class PetMonologueDirector {
 
   private initialSpontaneousDelay(): number {
     const r = this.rng();
+    if (this.mode === 'chatty') {
+      return this.fast ? 2.0 + r * 1.5 : 4.0 + r * 2.5;
+    }
     return this.fast ? 4.5 + r * 3.0 : 8.5 + r * 5.5;
   }
 
   private nextSpontaneousDelay(): number {
     const r = this.rng();
+    if (this.mode === 'chatty') {
+      return this.fast ? 3.5 + r * 2.0 : 6.5 + r * 4.5;
+    }
     return this.fast ? 7.5 + r * 4.5 : 15.0 + r * 10.0;
   }
 

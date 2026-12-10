@@ -1,6 +1,6 @@
 {
   "name": "moyubox",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "private": true,
   "description": "MoyuBox (摸鱼盲盒) — Designer-toy blind-box desktop cat & pure-offline paid-slacking companion for macOS and Windows",
   "type": "module",

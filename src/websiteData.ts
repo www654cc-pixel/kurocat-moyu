@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.6',
-  releaseDate: '2026-12-09',
+  version: '1.2.7',
+  releaseDate: '2026-12-10',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -161,9 +161,19 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.7',
+    date: '2026.12.10',
+    label: '最新版本',
+    items: [
+      '新增「宠物自言自语」三档频率调节：安静（仅互动说话）、正常（默认）、话痨（缩短冷却），互动设置与右键菜单随手切换',
+      '安静模式下停止打字、发呆与摸鱼小剧场的自动气泡，仅保留摸头、戳鼻、待办完成与发薪等互动回应；切换至安静时立即收起当前闲聊气泡',
+      '话痨模式下缩短自发闲聊与互动冷却时间，补齐九种语言界面文案并支持 MCP configure_pet 远程调节',
+    ],
+  },
+  {
     version: 'v1.2.6',
     date: '2026.12.09',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '新增「今日清单」桌面便签座：桌角立起一张今日待办便签，实时显示完成进度，奶油画架 / 原木书桌 / 樱花便签 / 猫耳木架 / 赛博霓虹五种款式随摸鱼面板切换',
       '点击便签座即可随手记录待办：添加、勾选完成、置顶、就地修改、删除与一键清空已完成都在这张便签里，全部完成时猫咪会替你庆祝',

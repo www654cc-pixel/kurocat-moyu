@@ -17,6 +17,7 @@ import {
 import { normalizePaydayDay, normalizePiggyScreenMode } from './moyuCountdown';
 import { normalizePriceAnchorId } from './moyuSummary';
 import { DEFAULT_HOVER_FADE_OPACITY, normalizeHoverFadeOpacity } from './hoverFade';
+import { normalizePetMonologueMode, type PetMonologueMode } from './petMonologue';
 
 export interface WebAppSettings {
   x: number | null;
@@ -65,6 +66,7 @@ export interface WebAppSettings {
   gamepadMode?: 'auto' | 'off' | 'on';
   eyeGazeMode?: 'screen' | 'window';
   eyeGazeModeV2?: boolean;
+  monologueMode?: PetMonologueMode;
   fpsCap?: number;
   language?: string;
   treatFlavor?: TreatFlavor;
@@ -187,6 +189,7 @@ export function createDefaultWebSettings(isMac = false): WebAppSettings {
     gamepadMode: 'auto',
     eyeGazeMode: 'window',
     eyeGazeModeV2: true,
+    monologueMode: 'normal',
     fpsCap: 0,
     language: 'auto',
     treatFlavor: 'tuna',
@@ -238,6 +241,11 @@ export function mergeWebSettings(
     merged.eyeGazeMode = 'window';
   }
   merged.eyeGazeModeV2 = true;
+  if (patch.monologueMode !== undefined) {
+    merged.monologueMode = normalizePetMonologueMode(patch.monologueMode);
+  } else {
+    merged.monologueMode = normalizePetMonologueMode(merged.monologueMode);
+  }
   if (typeof patch.lastSeenVersion === 'string') {
     const trimmed = patch.lastSeenVersion.trim();
     merged.lastSeenVersion = trimmed || (typeof current.lastSeenVersion === 'string' ? current.lastSeenVersion.trim() : '');

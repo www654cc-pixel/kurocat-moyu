@@ -1,3 +1,4 @@
+import { normalizePetMonologueMode, type PetMonologueMode } from './petMonologue';
 import { syncDeskOptions } from './deskOptions';
 import { normalizeObsEyeAnchor, type ObsEyeAnchor } from './obsEyeAnchor';
 import { invoke, listen } from './tauriBridge';
@@ -126,6 +127,7 @@ interface AppSettings {
   tabletMode?: 'auto' | 'mouse' | 'tablet';
   gamepadMode?: 'auto' | 'off' | 'on';
   eyeGazeMode?: 'screen' | 'window';
+  monologueMode?: PetMonologueMode;
   fpsCap?: number;
   language?: string;
   treatFlavor?: TreatFlavor;
@@ -281,6 +283,7 @@ let settings: AppSettings = {
   tabletMode: 'auto',
   gamepadMode: 'auto',
   eyeGazeMode: 'window',
+  monologueMode: 'normal',
   fpsCap: 0,
   language: 'auto',
   treatFlavor: 'tuna',
@@ -294,7 +297,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '1.2.6';
+let currentAppVersion = '1.2.7';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -2149,7 +2152,12 @@ function syncUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-eyegazemode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.eyegazemode === eyeGazeMode);
   });
+  const monologueMode = normalizePetMonologueMode(settings.monologueMode);
+  document.querySelectorAll<HTMLButtonElement>('[data-monologuemode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.monologuemode === monologueMode);
+  });
   document.getElementById('eye-gaze-row')?.classList.toggle('hidden', isDafeiyu);
+  document.getElementById('monologue-mode-row')?.classList.toggle('hidden', isDafeiyu);
   document.getElementById('eye-gaze-divider')?.classList.toggle('hidden', isDafeiyu);
   const gamepadRowEl = document.getElementById('gamepad-row');
   if (gamepadRowEl) {
@@ -2404,7 +2412,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishplay], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma], [data-hoverfadeopacity]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishplay], [data-breed], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-monologuemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma], [data-hoverfadeopacity]',
     );
     if (!target) return;
 
@@ -2484,6 +2492,12 @@ async function bootstrap(): Promise<void> {
       const eyeGazeAttr = target.dataset.eyegazemode;
       if (eyeGazeAttr === 'screen' || eyeGazeAttr === 'window') {
         void applySettingsPatch({ eyeGazeMode: eyeGazeAttr });
+        return;
+      }
+
+      const monologueAttr = target.dataset.monologuemode;
+      if (monologueAttr === 'quiet' || monologueAttr === 'normal' || monologueAttr === 'chatty') {
+        void applySettingsPatch({ monologueMode: monologueAttr });
         return;
       }
 
