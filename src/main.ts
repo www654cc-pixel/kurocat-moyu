@@ -14,6 +14,7 @@ import {
   computeAgentBubbleAnchor,
   type AgentCompanionEvent,
 } from './agentCompanion';
+import { computeMonologueBubbleLayout } from './monologueBubbleLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import {
@@ -606,7 +607,8 @@ function buildFishingCallbacks(): DesktopFishingCallbacks {
     getSoundVolume() {
       const v = settings.soundVolume;
       if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
-      return v > 1 ? Math.max(0, Math.min(1, v / 100)) : Math.max(0, Math.min(1, v));
+      const normalized = v >= 10 && v <= 100 ? v / 100 : v;
+      return Math.max(0, Math.min(1, normalized));
     },
   };
 }
@@ -1249,6 +1251,7 @@ function applyAgentBubbleStackPosition(): {
   }
 
   syncPetMonologueSuppression();
+  positionPetMonologueBubble();
   return {
     neededHeadroomLog: Math.max(agentNeededHeadroom, santaNeededHeadroom),
     neededHorizLog: Math.max(agentNeededHoriz, santaNeededHoriz),
@@ -1662,6 +1665,76 @@ function syncEngine3DState(): void {
 }
 
 const moyuDreamBubbleEl = document.getElementById('moyu-dream-bubble');
+const moyuBubbleIconEl = moyuDreamBubbleEl?.querySelector<HTMLSpanElement>('.moyu-bubble-icon') ?? null;
+const moyuBubbleTextEl = moyuDreamBubbleEl?.querySelector<HTMLSpanElement>('.moyu-bubble-text') ?? null;
+let monologueHideTimer: number | null = null;
+
+function clearMonologueHideTimer(): void {
+  if (monologueHideTimer !== null) {
+    window.clearTimeout(monologueHideTimer);
+    monologueHideTimer = null;
+  }
+}
+
+function hidePetMonologueBubble(immediate = false): void {
+  if (!moyuDreamBubbleEl) return;
+  clearMonologueHideTimer();
+  if (immediate || moyuDreamBubbleEl.classList.contains('hidden')) {
+    moyuDreamBubbleEl.classList.remove('show', 'leaving');
+    moyuDreamBubbleEl.classList.add('hidden');
+    delete moyuDreamBubbleEl.dataset.mood;
+    delete moyuDreamBubbleEl.dataset.scenario;
+    return;
+  }
+  moyuDreamBubbleEl.classList.remove('show');
+  moyuDreamBubbleEl.classList.add('leaving');
+  monologueHideTimer = window.setTimeout(() => {
+    monologueHideTimer = null;
+    if (!moyuDreamBubbleEl) return;
+    moyuDreamBubbleEl.classList.remove('leaving', 'show');
+    moyuDreamBubbleEl.classList.add('hidden');
+    delete moyuDreamBubbleEl.dataset.mood;
+    delete moyuDreamBubbleEl.dataset.scenario;
+  }, 220);
+}
+
+function positionPetMonologueBubble(): void {
+  if (!moyuDreamBubbleEl || moyuDreamBubbleEl.classList.contains('hidden')) return;
+  const stageW = getPetStageWidth();
+  const stageH = getPetStageHeight();
+  const headAnchor = active3d && engine3d ? engine3d.getMonologueHeadAnchor() : null;
+
+  // Pass 1: apply responsive density & maxWidth so the bubble measures its real wrapped size.
+  const pre = computeMonologueBubbleLayout({
+    stageWidth: stageW,
+    stageHeight: stageH,
+    peekEdge: currentPeekEdge,
+    headAnchor,
+  });
+  moyuDreamBubbleEl.dataset.density = pre.density;
+  moyuDreamBubbleEl.dataset.side = pre.side;
+  moyuDreamBubbleEl.dataset.peek = currentPeekEdge === 'right' ? 'right' : 'none';
+  moyuDreamBubbleEl.style.setProperty('--mb-max-w', `${pre.maxWidthPx}px`);
+
+  // Pass 2: refine left/top/tailOffset using measured offsetWidth & offsetHeight.
+  const measuredW = moyuDreamBubbleEl.offsetWidth;
+  const measuredH = moyuDreamBubbleEl.offsetHeight;
+  const layout = computeMonologueBubbleLayout({
+    stageWidth: stageW,
+    stageHeight: stageH,
+    peekEdge: currentPeekEdge,
+    headAnchor,
+    bubbleWidth: measuredW > 0 ? measuredW : undefined,
+    bubbleHeight: measuredH > 0 ? measuredH : undefined,
+  });
+
+  moyuDreamBubbleEl.dataset.density = layout.density;
+  moyuDreamBubbleEl.dataset.side = layout.side;
+  moyuDreamBubbleEl.style.setProperty('--mb-max-w', `${layout.maxWidthPx}px`);
+  moyuDreamBubbleEl.style.setProperty('--mb-left', `${layout.leftPx}px`);
+  moyuDreamBubbleEl.style.setProperty('--mb-top', `${layout.topPx}px`);
+  moyuDreamBubbleEl.style.setProperty('--mb-tail-left', `${layout.tailOffsetPx}px`);
+}
 
 function shouldSuppressPetMonologue(): boolean {
   const agentVisible = Boolean(
@@ -1685,8 +1758,7 @@ function syncPetMonologueSuppression(): void {
   const suppressed = shouldSuppressPetMonologue();
   engine3d?.setMonologueSuppressed(suppressed);
   if (suppressed && moyuDreamBubbleEl) {
-    moyuDreamBubbleEl.classList.remove('show');
-    moyuDreamBubbleEl.classList.add('hidden');
+    hidePetMonologueBubble(true);
   }
 }
 
@@ -1694,19 +1766,21 @@ function syncPetMonologueSuppression(): void {
 function setPetMonologueBubble(payload: PetMonologuePayload | null): void {
   if (!moyuDreamBubbleEl) return;
   if (payload && !shouldSuppressPetMonologue()) {
+    clearMonologueHideTimer();
     moyuDreamBubbleEl.dataset.mood = payload.mood;
     moyuDreamBubbleEl.dataset.scenario = payload.scenario;
-    moyuDreamBubbleEl.dataset.peek = currentPeekEdge === 'right' ? 'right' : 'none';
-    moyuDreamBubbleEl.textContent = `${payload.icon} ${payload.text}`;
-    moyuDreamBubbleEl.classList.remove('hidden');
-    moyuDreamBubbleEl.classList.remove('show');
+    if (moyuBubbleIconEl && moyuBubbleTextEl) {
+      moyuBubbleIconEl.textContent = payload.icon;
+      moyuBubbleTextEl.textContent = payload.text;
+    } else {
+      moyuDreamBubbleEl.textContent = `${payload.icon} ${payload.text}`;
+    }
+    moyuDreamBubbleEl.classList.remove('hidden', 'leaving', 'show');
+    positionPetMonologueBubble();
     void moyuDreamBubbleEl.offsetWidth;
     moyuDreamBubbleEl.classList.add('show');
   } else {
-    moyuDreamBubbleEl.classList.remove('show');
-    moyuDreamBubbleEl.classList.add('hidden');
-    delete moyuDreamBubbleEl.dataset.mood;
-    delete moyuDreamBubbleEl.dataset.scenario;
+    hidePetMonologueBubble(false);
   }
 }
 

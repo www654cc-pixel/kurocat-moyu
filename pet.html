@@ -21,7 +21,14 @@
       <canvas id="fishing-hud-canvas" class="fishing-hud-canvas hidden"></canvas>
       <div id="fishing-top-bar" class="fishing-top-bar hidden" role="toolbar" aria-label="3D Fishing Controls"></div>
       <div id="fishing-crown-choice" class="fishing-crown-choice hidden" role="dialog" aria-label="Golden Crown Choice"></div>
-      <div id="moyu-dream-bubble" class="moyu-dream-bubble hidden" role="status" aria-live="polite"></div>
+      <div id="moyu-dream-bubble" class="moyu-dream-bubble hidden" role="status" aria-live="polite">
+        <span class="moyu-bubble-icon" aria-hidden="true"></span>
+        <span class="moyu-bubble-text"></span>
+        <span class="moyu-bubble-tail" aria-hidden="true">
+          <span class="moyu-bubble-stem-lg"></span>
+          <span class="moyu-bubble-stem-sm"></span>
+        </span>
+      </div>
       <div id="webgl-unavailable" class="webgl-unavailable hidden" role="alert" data-i18n="toast.webgl_unavailable">当前设备或浏览器不支持 WebGL，无法显示 3D 小猫。</div>
     </div>
     <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>

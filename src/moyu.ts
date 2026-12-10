@@ -1029,7 +1029,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
         for (const pt of pts) {
           const col = document.createElement('div');
           col.className = 'moyu-chart-col';
-          col.title = `${pt.date} · 摸鱼 ¥${formatYuanFromCents(pt.fishEarnedCents)}`;
+          col.title = `${pt.date} · ${t('moyu.report_fish_part')} ¥${formatYuanFromCents(pt.fishEarnedCents)}`;
 
           const track = document.createElement('div');
           track.className = 'moyu-chart-bar-track';
