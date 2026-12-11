@@ -44,6 +44,8 @@ import {
 } from './hoverFade';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import type { DesktopFishingController } from './fishingDesktop';
+import type { DesktopCafeController } from './catCafeDesktop';
+import { emit } from '@tauri-apps/api/event';
 import {
   applyKnittingEngineSnapshot,
   computeSantaHatBubbleLayout,
@@ -524,6 +526,7 @@ function startTreatModeDesktop(flavor?: string): void {
   }
   closeContextMenu();
   if (tailPickerOpen) closeTailPicker();
+  if (cafeModeActive) stopCafeDesktop();
   if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
     setAllPeekEdge('none');
     scheduleAgentBubbleLayout();
@@ -784,6 +787,7 @@ async function startFishingDesktop(testCatchId?: FishingCatchId): Promise<void> 
   engine3d?.cancelHandover();
   if (tailPickerOpen) closeTailPicker();
   if (treatModeActive) cleanupTreatModeDesktop(true);
+  if (cafeModeActive) stopCafeDesktop();
   if (
     currentPeekEdge !== 'none' ||
     (engine3d?.getPeekEdge() ?? 'none') !== 'none'
@@ -977,7 +981,168 @@ function handleFishingMenuCommand(cmd: FishingMenuCommand): void {
     case 'summon-test':
       void startFishingDesktop(cmd.catchId);
       break;
+    case 'cafe-start':
+      void startCafeDesktop();
+      break;
+    case 'cafe-stop':
+      stopCafeDesktop();
+      break;
+    case 'cafe-toggle':
+      if (cafeModeActive) stopCafeDesktop();
+      else void startCafeDesktop();
+      break;
   }
+}
+
+// ---- Desktop 3D Cat Café Mode (Fishing-Style Seamless 3D Diorama) ----
+const cafeHudCanvasEl = document.getElementById('cafe-hud-canvas') as HTMLCanvasElement | null;
+const cafeTopBarEl = document.getElementById('cafe-top-bar') as HTMLElement | null;
+const CAFE_ACTIVE_STORAGE_KEY = 'moyubox_cafe_active_v1';
+try {
+  localStorage.setItem(CAFE_ACTIVE_STORAGE_KEY, '0');
+} catch {
+  // ignore storage errors
+}
+
+let cafeModeActive = false;
+let cafeController: DesktopCafeController | null = null;
+let cafeControllerEngine: KuroCatEngine3D | null = null;
+let cafeLoadingPromise: Promise<DesktopCafeController | null> | null = null;
+let cafePendingStart = false;
+
+function broadcastCafeState(): void {
+  try {
+    localStorage.setItem(CAFE_ACTIVE_STORAGE_KEY, cafeModeActive ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+  if (isTauriRuntime) {
+    const todayCups = cafeController?.getSnapshot().todayCups ?? 0;
+    void emit('kuro-cafe-state', { active: cafeModeActive, todayCups }).catch(() => {});
+  }
+}
+
+function disposeCafeController(): void {
+  const wasActive = cafeModeActive;
+  if (cafeController) {
+    try {
+      cafeController.dispose();
+    } catch {
+      // ignore dispose errors
+    }
+    cafeController = null;
+    cafeControllerEngine = null;
+  }
+  cafeModeActive = false;
+  cafePendingStart = false;
+  if (wasActive && !fishingSnapshot.active && isTauriRuntime) {
+    void invoke('set_fishing_active', { active: false }).catch(() => {});
+  }
+  if (wasActive) {
+    broadcastCafeState();
+    agentCompanion.syncExternalActivityState();
+  }
+}
+
+function stopCafeDesktop(): void {
+  const wasActive = cafeModeActive || Boolean(cafeController?.isActive());
+  cafePendingStart = false;
+  if (cafeController?.isActive()) {
+    cafeController.stop();
+  }
+  cafeModeActive = false;
+  if (!fishingSnapshot.active) {
+    engine3d?.setExternalRenderHook(null);
+    if (wasActive && isTauriRuntime) {
+      void invoke('set_fishing_active', { active: false }).catch(() => {});
+    }
+  }
+  broadcastCafeState();
+  moyuController?.syncEngineProps();
+  agentCompanion.syncExternalActivityState();
+  syncSantaHatBubbleUI();
+}
+
+async function ensureCafeController(): Promise<DesktopCafeController | null> {
+  if (!engine3d || !cafeHudCanvasEl || !cafeTopBarEl) return null;
+  if (cafeController && cafeControllerEngine === engine3d) {
+    return cafeController;
+  }
+  if (cafeController) {
+    disposeCafeController();
+  }
+  if (!cafeLoadingPromise) {
+    const targetEngine = engine3d;
+    cafeLoadingPromise = import('./catCafeDesktop')
+      .then(({ DesktopCafeController }) => {
+        if (!engine3d || engine3d !== targetEngine || engine3d.isContextLost()) {
+          return null;
+        }
+        const ctrl = new DesktopCafeController(engine3d, cafeHudCanvasEl, cafeTopBarEl, {
+          onExitRequested: () => stopCafeDesktop(),
+          onDragWindowRequested: () => requestFishingWindowDrag?.(),
+          isSoundMuted: () => Boolean(settings.soundMuted),
+          getSoundVolume: () => normalizeVolume(settings.soundVolume),
+          isPrivacyActive: () => privacyActive,
+          onSnapshotChange: () => {
+            if (cafeModeActive) broadcastCafeState();
+          },
+        });
+        cafeController = ctrl;
+        cafeControllerEngine = engine3d;
+        return ctrl;
+      })
+      .catch((err) => {
+        console.error('[MoyuBox-Cafe] failed to load desktop cafe module:', err);
+        return null;
+      })
+      .finally(() => {
+        cafeLoadingPromise = null;
+      });
+  }
+  return await cafeLoadingPromise;
+}
+
+async function startCafeDesktop(): Promise<void> {
+  if (privacyActive || isNonCatBreedId(settings.catBreed) || isWin7Ulw || webgl3dUnavailable) {
+    return;
+  }
+  closeContextMenu();
+  engine3d?.cancelHandover();
+  if (tailPickerOpen) closeTailPicker();
+  if (treatModeActive) cleanupTreatModeDesktop(true);
+  if (fishingSnapshot.active) stopFishingDesktop();
+  if (
+    currentPeekEdge !== 'none' ||
+    (engine3d?.getPeekEdge() ?? 'none') !== 'none'
+  ) {
+    setAllPeekEdge('none');
+    scheduleAgentBubbleLayout();
+    void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
+  }
+
+  if (!engine3d || !active3d) {
+    cafePendingStart = true;
+    activateRenderEngine();
+    return;
+  }
+
+  const ctrl = await ensureCafeController();
+  if (!ctrl || !engine3d || !active3d) {
+    cafePendingStart = false;
+    return;
+  }
+
+  cafePendingStart = false;
+  cafeModeActive = true;
+  if (isTauriRuntime) {
+    void invoke('set_fishing_active', { active: true }).catch(() => {});
+  }
+  ctrl.start();
+  broadcastCafeState();
+  moyuController?.syncEngineProps();
+  agentCompanion.syncExternalActivityState();
+  syncSantaHatBubbleUI();
 }
 
 // ---- Rest-time knitting & wearable Santa Hat (v5.2.0) ----
@@ -1019,6 +1184,7 @@ function shouldShowSantaHatBubble(): boolean {
       !privacyActive &&
       !treatModeActive &&
       !fishingSnapshot.active &&
+      !cafeModeActive &&
       !tailPickerOpen,
   );
 }
@@ -1506,6 +1672,11 @@ function bindCanvas3dListeners(el: HTMLCanvasElement): void {
         stopFishingDesktop();
         disposeFishingController();
       }
+      if (cafeModeActive || cafeController) {
+        // Café owns the dead engine's render hook too: release it the same way.
+        stopCafeDesktop();
+        disposeCafeController();
+      }
       if (active3d) {
         active3d = false;
         canvas3d.classList.add('hidden');
@@ -1545,6 +1716,7 @@ function replaceCanvas3d(): HTMLCanvasElement {
 function disposeEngine3D(): void {
   setMoyuDreamBubble(null);
   if (!engine3d) return;
+  disposeCafeController();
   const old = engine3d;
   engine3d = null;
   active3d = false;
@@ -1768,6 +1940,10 @@ function activateRenderEngine(): void {
         fishingPendingTestCatch = null;
         void startFishingDesktop(pendingCatch);
       }
+      if (cafePendingStart) {
+        cafePendingStart = false;
+        void startCafeDesktop();
+      }
     }
     moyuController?.syncEngineProps();
     return;
@@ -1850,6 +2026,7 @@ function activateRenderEngine(): void {
         webgl3dUnavailable = true;
         fishingPendingStart = false;
         fishingPendingTestCatch = null;
+        cafePendingStart = false;
         active3d = false;
         replaceCanvas3d();
         canvas3d.classList.remove('webgl-probe-init');

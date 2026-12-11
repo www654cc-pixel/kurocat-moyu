@@ -3,7 +3,7 @@ import { syncDeskOptions } from './deskOptions';
 import { normalizeObsEyeAnchor, type ObsEyeAnchor } from './obsEyeAnchor';
 import { invoke, listen } from './tauriBridge';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import {
   isNameTagMaterial,
   resolveCatNameTagEntry,
@@ -1529,6 +1529,17 @@ function syncInteractCollapseUI(): void {
 // ---- Desktop fishing minigame menu wiring (#v5.1.9) ----
 let fishingState: FishingSnapshot = cloneFishingSnapshot(DEFAULT_FISHING_SNAPSHOT);
 
+// ---- Desktop 3D Cat Café menu wiring (v5.2.3) ----
+const CAFE_ACTIVE_STORAGE_KEY = 'moyubox_cafe_active_v1';
+let cafeActive = (() => {
+  try {
+    return localStorage.getItem(CAFE_ACTIVE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+let cafeTodayCups = 0;
+
 // ---- Rest-time knitting & wearable Santa Hat menu wiring (v5.2.0) ----
 let knittingState: KnittingPersistedState = loadKnittingPersisted();
 const knittingChannel: BroadcastChannel | null =
@@ -1722,6 +1733,19 @@ function syncFishingMenuUI(): void {
     ctaLabelEl.textContent = fishingState.active
       ? t('menu.fishing_stop_btn')
       : t('menu.fishing_start_btn');
+  }
+
+  const cafeCtaEl = document.getElementById('btn-toggle-cafe');
+  if (cafeCtaEl) {
+    cafeCtaEl.classList.toggle('hidden', isNonCatBreedId(settings.catBreed));
+    cafeCtaEl.classList.toggle('is-active', cafeActive);
+    cafeCtaEl.setAttribute('aria-pressed', cafeActive ? 'true' : 'false');
+  }
+  const cafeLabelEl = document.getElementById('btn-toggle-cafe-label');
+  if (cafeLabelEl) {
+    cafeLabelEl.textContent = cafeActive
+      ? t('menu.cafe_stop_btn')
+      : t('menu.cafe_start_btn');
   }
 
   document.querySelectorAll<HTMLButtonElement>('[data-fishplay]').forEach((btn) => {
@@ -2585,6 +2609,10 @@ async function bootstrap(): Promise<void> {
           void sendFishingCommand({
             action: fishingState.active ? 'stop' : 'start',
           });
+          break;
+        case 'toggle-cafe':
+          if (isNonCatBreedId(settings.catBreed)) break;
+          void sendFishingCommand({ action: cafeActive ? 'cafe-stop' : 'cafe-start' });
           break;
         case 'toggle-gold-rod': {
           if (!fishingState.goldRodUnlocked && !fishingState.crownUnlocked) break;
@@ -3906,6 +3934,14 @@ async function bootstrap(): Promise<void> {
 
   await listen<FishingSnapshot>('kuro-fishing-state', (ev) => {
     applyFishingSnapshot(ev.payload);
+    syncFishingMenuUI();
+  });
+
+  await listen<{ active?: boolean; todayCups?: number }>('kuro-cafe-state', (ev) => {
+    cafeActive = Boolean(ev.payload?.active);
+    if (typeof ev.payload?.todayCups === 'number') {
+      cafeTodayCups = ev.payload.todayCups;
+    }
     syncFishingMenuUI();
   });
 

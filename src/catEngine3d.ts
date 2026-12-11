@@ -5202,13 +5202,16 @@ export class KuroCatEngine3D {
     }
     this.tailLimb.update(
       (uu, out) => this.tailCurve.getPoint(uu, out),
-      (uu) => {
-        if (this.isCaodiniu) {
-          return mix(0.046, 0.064, smoothstep(0.0, 0.72, uu)) * (1 - 0.35 * smoothstep(0.75, 1.0, uu));
-        }
-        return mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI));
-      },
+      (uu) => this.tailRadiusAt(uu),
     );
+  }
+
+  /** Tail radius at curve parameter u. Public so the desktop café rig bridge can read it. */
+  public tailRadiusAt(uu: number): number {
+    if (this.isCaodiniu) {
+      return mix(0.046, 0.064, smoothstep(0.0, 0.72, uu)) * (1 - 0.35 * smoothstep(0.75, 1.0, uu));
+    }
+    return mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI));
   }
 
   private launchCastHandover(prevSkin: CatSkinConfig, nextSkin: CatSkinConfig): void {
