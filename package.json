@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "tauri:build:signed": "tauri build && codesign --force --sign \"MoyuBox Code Signing\" src-tauri/target/release/bundle/macos/MoyuBox.app && codesign -d -r- src-tauri/target/release/bundle/macos/MoyuBox.app"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
