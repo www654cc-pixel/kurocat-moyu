@@ -194,6 +194,30 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.8': {
+    version: '1.2.8',
+    date: '2026.12.11',
+    headline: '咖啡馆、新伙伴与 AI 气泡',
+    summary: '桌面开起猫咪咖啡馆，衣橱进驻 9 只新伙伴，AI 干活时小猫还会浮出状态气泡。',
+    quickAction: { tab: 'looks', label: '去挑新猫' },
+    highlights: [
+      {
+        category: 'new',
+        title: '猫咪咖啡馆',
+        detail: '钓鱼面板一键把桌面变成咖啡馆场景，键鼠操作让店里热闹起来，Esc 退出。',
+      },
+      {
+        category: 'new',
+        title: '9 只新伙伴与饰品',
+        detail: '星夜小巫师、贝雷帽学霸布偶、异瞳天使白猫等自带女巫帽、贝雷帽与围巾，衣橱直接挑。',
+      },
+      {
+        category: 'new',
+        title: 'AI 用量气泡',
+        detail: 'AI 伙伴干活时小猫浮出状态与用量气泡，兼容 OpenCode v1.x/v2.x，九种语言支持。',
+      },
+    ],
+  },
   '1.2.7': {
     version: '1.2.7',
     date: '2026.12.10',
@@ -313,6 +337,30 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.8': {
+    version: '1.2.8',
+    date: '2026.12.11',
+    headline: 'Cat Café, New Cats & AI Bubbles',
+    summary: 'A desktop cat café opens, nine new cats move into the wardrobe, and your cat shows live AI status bubbles.',
+    quickAction: { tab: 'looks', label: 'Pick a New Cat' },
+    highlights: [
+      {
+        category: 'new',
+        title: 'Desktop Cat Café',
+        detail: 'One click in the fishing panel turns your desktop into a café scene; typing and clicking keep it lively, Esc to exit.',
+      },
+      {
+        category: 'new',
+        title: 'Nine New Cats & Accessories',
+        detail: 'Starry-night witch, beret scholar ragdoll, odd-eyed angel and more ship with witch hats, berets and scarves — pick them in the wardrobe.',
+      },
+      {
+        category: 'new',
+        title: 'AI Usage Bubbles',
+        detail: 'Your cat floats status and usage bubbles while an AI companion works. OpenCode v1.x/v2.x and nine locales supported.',
+      },
+    ],
+  },
   '1.2.7': {
     version: '1.2.7',
     date: '2026.12.10',
@@ -462,7 +510,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.7';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.8';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 

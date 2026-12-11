@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.7',
-  releaseDate: '2026-12-10',
+  version: '1.2.8',
+  releaseDate: '2026-12-11',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -161,9 +161,22 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.8',
+    date: '2026.12.11',
+    label: '最新版本',
+    items: [
+      '新增「猫咪咖啡馆」：钓鱼面板一键把桌面变成咖啡馆场景，小猫在店里营业，你的键鼠操作让店里热闹起来，按 Esc 或再点菜单即可退出，音量跟随系统设置实时变化',
+      '9 只新伙伴进驻猫咪衣橱：星夜小巫师、贝雷帽学霸布偶、异瞳天使白猫、发芽奶牛小咪等自带女巫帽、贝雷帽、围巾等专属饰品，直接挑选即可换装',
+      'AI 扩展重新上线：Claude Code、Codex、OpenCode 等 AI 伙伴可连接摸鱼盒切换猫咪、调整设置，同时兼容 OpenCode v1.x 与 v2.x',
+      '新增 AI 用量气泡：AI 伙伴干活时，小猫在旁边浮出状态与用量气泡，九种语言同步支持',
+      '下班小票新增「今日键击」统计：按键与鼠标点击次数登上小票，下班打卡当场生成摸鱼战绩',
+      '修复 macOS 每次更新后重复索要「设备控制」权限的问题：改用稳定自签名，授权一次即可长期生效',
+    ],
+  },
+  {
     version: 'v1.2.7',
     date: '2026.12.10',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '新增「宠物自言自语」三档频率调节：安静（仅互动说话）、正常（默认）、话痨（缩短冷却），互动设置与右键菜单随手切换',
       '安静模式下停止打字、发呆与摸鱼小剧场的自动气泡，仅保留摸头、戳鼻、待办完成与发薪等互动回应；切换至安静时立即收起当前闲聊气泡',
