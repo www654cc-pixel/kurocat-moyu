@@ -63,7 +63,7 @@
     "admin_ready": "✓ 已管理员运行（游戏键鼠就绪）",
     "mac_input_diag": "输入监控诊断（修复按键无响应）",
     "wayland_input_hint": "Wayland 全局键鼠授权（复制命令并注销重登）",
-    "section_mcp": "AI 与 MCP 扩展",
+    "section_mcp": "AI 扩展",
     "section_obs": "OBS 透明直播源",
     "copy_obs_short": "复制透明源地址",
     "breed_label": "角色外观（支持 MCP 定制）",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "玩法图鉴",
     "toggle_auto_check_update": "自动检查更新",
     "auto_check_update_desc": "默认关闭不联网；开启后定时向官网检查新版本，不上传使用数据",
-    "update_retry": "重试"
+    "update_retry": "重试",
+    "ai_watch_title": "让小猫替你看 AI",
+    "ai_watch_body": "用 AI（WorkBuddy、Claude Code 等）干活时，小猫就是 AI 的进度条：AI 在写代码、跑命令，它会显示；AI 等你点头，它会提醒；干完或出错，也会告诉你——不用一直盯着 AI 的窗口。",
+    "ai_watch_howto": "怎么接：① 打开上面的开关；② 点下面「发给 AI 自动配置」，粘给你的 AI；③ 就好了。"
   },
   "privacy": {
     "keys_hidden": "🔒 密码输入中 · 已隐藏按键",

@@ -63,7 +63,7 @@
     "admin_ready": "✓ 已以系統管理員執行（遊戲鍵鼠就緒）",
     "mac_input_diag": "輸入監控診斷（修復按鍵無回應）",
     "wayland_input_hint": "Wayland 全域鍵鼠授權（複製指令並重新登入）",
-    "section_mcp": "AI 與 MCP 擴充",
+    "section_mcp": "AI 擴充",
     "section_obs": "OBS 透明直播源",
     "copy_obs_short": "複製透明源網址",
     "breed_label": "角色外觀（支援 MCP 訂製）",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "玩法圖鑑",
     "toggle_auto_check_update": "自動檢查更新",
     "auto_check_update_desc": "預設關閉不聯網；開啟後定時向官網檢查新版本，不上傳使用資料",
-    "update_retry": "重試"
+    "update_retry": "重試",
+    "ai_watch_title": "讓小貓替你看 AI",
+    "ai_watch_body": "用 AI（WorkBuddy、Claude Code 等）做事時，小貓就是 AI 的進度條：AI 在寫程式、跑命令，它會顯示；AI 等你點頭，它會提醒；做完或出錯，也會告訴你——不用一直盯著 AI 的視窗。",
+    "ai_watch_howto": "怎麼接：① 打開上面的開關；② 點下面「發給 AI 自動配置」，貼給你的 AI；③ 就好了。"
   },
   "privacy": {
     "keys_hidden": "🔒 密碼輸入中 · 已隱藏按鍵",

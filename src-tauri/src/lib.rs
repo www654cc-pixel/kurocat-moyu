@@ -1845,10 +1845,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             }
         }
 
-        patch.mcp_enabled = false;
         patch.obs_enabled = false;
         patch.obs_hide_pet = false;
-        state.mcp_enabled.store(false, Ordering::Relaxed);
+        state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
         input_hook::set_expression_hotkeys_enabled(patch.expression_hotkeys);
         if patch.pause_hotkey != prev_pause_hotkey {
             input_hook::set_pause_hotkey(&patch.pause_hotkey);
@@ -4903,7 +4902,6 @@ pub fn reload_and_emit_all(app: &AppHandle) {
     ) = {
         let mut s = state.settings.lock().unwrap();
         let mut disk_settings = load_settings();
-        disk_settings.mcp_enabled = false;
         disk_settings.obs_enabled = false;
         disk_settings.obs_hide_pet = false;
         let sc = (s.scale - disk_settings.scale).abs() > 0.01
@@ -4924,9 +4922,8 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         *s = disk_settings.clone();
         (disk_settings, sc, tc, display_changed, hpc, lns, lc)
     };
-    disk_settings.mcp_enabled = false;
     disk_settings.obs_enabled = false;
-    state.mcp_enabled.store(false, Ordering::Relaxed);
+    state.mcp_enabled.store(disk_settings.mcp_enabled, Ordering::Relaxed);
     input_hook::set_expression_hotkeys_enabled(disk_settings.expression_hotkeys);
     input_hook::set_pause_hotkey(&disk_settings.pause_hotkey);
     if live_needs_sync
@@ -9825,7 +9822,29 @@ pub fn run() {
             updater::set_auto_check_enabled(&handle, s.auto_check_update);
             #[cfg(windows)]
             win_start_single_instance_wake_listener(handle.clone());
-            let _ = &mcp_for_setup;
+            std::thread::spawn(|| {
+                companion_hooks::repair_legacy_companion_hooks_on_startup();
+            });
+
+            let http_handle = handle.clone();
+            let agent_handle = handle.clone();
+            let mcp_port = if s.mcp_port == 0 { 27420 } else { s.mcp_port };
+            if s.mcp_enabled {
+                let _ = mcp::ensure_dsh_bridge_plugin(mcp_port);
+            }
+            mcp::start_http_mcp_server(
+                mcp_port,
+                mcp_for_setup,
+                move || {
+                    reload_and_emit_all(&http_handle);
+                },
+                move |ev| {
+                    let _ = agent_handle.emit("kuro-agent-event", &ev);
+                    if let Ok(raw) = serde_json::to_string(&ev) {
+                        obs::broadcast_raw("agentEvent", &raw);
+                    }
+                },
+            );
             if s.live_capture_enabled {
                 sync_live_capture_window(&handle, true, &s.keyboard_layout);
             }

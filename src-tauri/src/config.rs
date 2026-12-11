@@ -13,7 +13,7 @@ fn default_lao_wu_handover() -> bool {
 }
 
 fn default_mcp_enabled() -> bool {
-    false
+    true
 }
 
 fn default_privacy_password_guard() -> bool {
@@ -871,7 +871,6 @@ pub fn load_settings() -> AppSettings {
             if parsed.cat_breed == "dafeiyu" || parsed.cat_breed == "pomeranian" {
                 parsed.cat_breed = default_cat_breed();
             }
-            parsed.mcp_enabled = false;
             parsed.obs_enabled = false;
             return parsed;
         }

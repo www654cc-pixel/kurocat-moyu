@@ -63,7 +63,7 @@
     "admin_ready": "✓ 관리자 권한으로 실행 중",
     "mac_input_diag": "입력 모니터링 진단 (키 무반응 복구)",
     "wayland_input_hint": "Wayland 전역 입력 설정 (명령 복사 후 재로그인)",
-    "section_mcp": "AI·MCP 확장",
+    "section_mcp": "AI 확장",
     "section_obs": "OBS 투명 소스",
     "copy_obs_short": "소스 주소 복사",
     "breed_label": "캐릭터 스킨 (MCP 커스텀 지원)",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "플레이 북",
     "toggle_auto_check_update": "자동 업데이트 확인",
     "auto_check_update_desc": "기본값 꺼짐(오프라인); 켜면 공식 사이트에서 새 버전만 주기적으로 확인합니다",
-    "update_retry": "다시 시도"
+    "update_retry": "다시 시도",
+    "ai_watch_title": "반려동물이 AI 작업을 지켜봐요",
+    "ai_watch_body": "AI(WorkBuddy, Claude Code 등)로 일할 때 반려동물이 AI의 진행 등불이 됩니다. AI가 코드를 쓰거나 명령을 실행할 때 보여주고, AI가 승인을 기다릴 때 알려주고, 끝나거나 오류가 나면 알려줘요 — AI 창만 계속 볼 필요가 없어요.",
+    "ai_watch_howto": "연결 방법: ① 위 스위치를 켜기 ② 아래 \"AI에 자동 설정 보내기\"를 눌러 AI에 붙여넣기 ③ 완료."
   },
   "privacy": {
     "keys_hidden": "🔒 비밀번호 입력 중 · 키 숨김",

@@ -63,7 +63,7 @@
     "admin_ready": "✓ Executando como administrador",
     "mac_input_diag": "Diagnóstico de monitoramento de entrada",
     "wayland_input_hint": "Entrada global Wayland (copiar comando e refazer login)",
-    "section_mcp": "Servidor IA e MCP",
+    "section_mcp": "Extensões de IA",
     "section_obs": "Fonte OBS",
     "copy_obs_short": "Copiar URL da fonte",
     "breed_label": "Visual (personalizável por MCP)",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "Guia rápido",
     "toggle_auto_check_update": "Verificar atualizações automaticamente",
     "auto_check_update_desc": "Desativado por padrão (offline); consulta o site oficial periodicamente sem telemetria",
-    "update_retry": "Tentar novamente"
+    "update_retry": "Tentar novamente",
+    "ai_watch_title": "Deixe seu pet vigiar sua IA",
+    "ai_watch_body": "Quando você usa uma IA (WorkBuddy, Claude Code, etc.) para trabalhar, seu pet vira a luz de status dela: mostra quando a IA escreve código ou roda comandos, avisa quando a IA espera sua aprovação e diz quando termina ou falha — sem precisar ficar olhando a janela da IA.",
+    "ai_watch_howto": "Como conectar: (1) ligue a chave acima; (2) toque em \"Enviar para a IA configurar\" abaixo e cole na sua IA; (3) pronto."
   },
   "privacy": {
     "keys_hidden": "🔒 Senha · teclas ocultas",

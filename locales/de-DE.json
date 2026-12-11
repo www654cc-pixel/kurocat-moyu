@@ -63,7 +63,7 @@
     "admin_ready": "✓ Läuft als Administrator",
     "mac_input_diag": "Eingabeüberwachung-Diagnose",
     "wayland_input_hint": "Wayland Globale Eingabe (Befehl kopieren & neu anmelden)",
-    "section_mcp": "KI & MCP-Server",
+    "section_mcp": "AI-Erweiterungen",
     "section_obs": "OBS-Quelle",
     "copy_obs_short": "Quell-URL kopieren",
     "breed_label": "Aussehen (MCP-anpassbar)",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "Spielhandbuch",
     "toggle_auto_check_update": "Automatisch nach Updates suchen",
     "auto_check_update_desc": "Standardmäßig aus (offline); prüft bei Aktivierung regelmäßig ohne Telemetrie",
-    "update_retry": "Erneut versuchen"
+    "update_retry": "Erneut versuchen",
+    "ai_watch_title": "Lass deine Katze über deine AI wachen",
+    "ai_watch_body": "Wenn du eine AI (WorkBuddy, Claude Code usw.) arbeiten lässt, wird deine Katze zu ihrer Statusanzeige: Sie zeigt, wenn die AI Code schreibt oder Befehle ausführt, erinnert dich, wenn die AI auf deine Freigabe wartet, und sagt dir, wenn sie fertig ist oder fehlschlägt — du musst nicht ständig aufs AI-Fenster schauen.",
+    "ai_watch_howto": "So verbindest du: (1) Schalter oben einschalten; (2) unten „An AI zur Auto-Einrichtung senden“ tippen und in deine AI einfügen; (3) fertig."
   },
   "privacy": {
     "keys_hidden": "🔒 Passwort · Tasten verborgen",

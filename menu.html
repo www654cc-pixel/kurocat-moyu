@@ -1378,8 +1378,8 @@
             </button>
           </section>
 
-          <!-- Card 2: AI & MCP Integration (Hidden in Pure Offline Edition) -->
-          <section class="menu-card collapsible-card hidden" id="mcp-card">
+          <!-- Card 2: AI & MCP Integration -->
+          <section class="menu-card collapsible-card" id="mcp-card">
             <button class="toggle-row card-toggle-head" data-action="toggle-mcp" type="button" role="switch" aria-checked="true" id="sw-mcp">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1389,6 +1389,11 @@
               </span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
             </button>
+            <div class="mcp-intro" style="padding:6px 14px 10px;font-size:12px;line-height:1.6;opacity:0.82;">
+              <div style="font-weight:600;opacity:1;margin-bottom:2px;" data-i18n="menu.ai_watch_title">让小猫替你看 AI</div>
+              <div data-i18n="menu.ai_watch_body">用 AI（WorkBuddy、Claude Code 等）干活时，小猫就是 AI 的进度条：AI 在写代码、跑命令，它会显示；AI 等你点头，它会提醒；干完或出错，也会告诉你——不用一直盯着 AI 的窗口。</div>
+              <div style="margin-top:4px;" data-i18n="menu.ai_watch_howto">怎么接：① 打开上面的开关；② 点下面「发给 AI 自动配置」，粘给你的 AI；③ 就好了。</div>
+            </div>
             <div class="collapsible-body" id="mcp-card-body">
               <div class="mcp-copy-row">
                 <button class="mcp-copy-btn" data-action="copy-mcp" id="btn-copy-mcp" type="button">

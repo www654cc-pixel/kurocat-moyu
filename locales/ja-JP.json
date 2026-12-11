@@ -63,7 +63,7 @@
     "admin_ready": "✓ 管理者権限で実行中",
     "mac_input_diag": "入力監視診断（キー無反応の修復）",
     "wayland_input_hint": "Wayland グローバル入力設定（コマンドをコピーして再ログイン）",
-    "section_mcp": "AI・MCP 連携",
+    "section_mcp": "AI 拡張",
     "section_obs": "OBS 透過ソース",
     "copy_obs_short": "ソース URL をコピー",
     "breed_label": "スキン（MCP カスタム対応）",
@@ -233,7 +233,10 @@
     "guide_reopen_btn": "遊び方図鑑",
     "toggle_auto_check_update": "アップデートを自動確認",
     "auto_check_update_desc": "既定でオフ（オフライン）；オン時は公式サイトから新版の有無のみ定期確認します",
-    "update_retry": "再試行"
+    "update_retry": "再試行",
+    "ai_watch_title": "AI の仕事を子猫が見守る",
+    "ai_watch_body": "AI（WorkBuddy、Claude Code など）に作業させるとき、子猫が AI の進捗バーになります。AI がコードを書いたりコマンドを実行している間中表示し、AI が承認を待っているときはリマインドし、完了やエラーも教えてくれます——AI のウィンドウをずっと見ている必要はありません。",
+    "ai_watch_howto": "つなぎかた：① 上のスイッチをオンにする ② 下の「AI に自動設定を渡す」を押して AI に貼り付ける ③ 完了。"
   },
   "privacy": {
     "keys_hidden": "🔒 パスワード入力中 · キー非表示",
