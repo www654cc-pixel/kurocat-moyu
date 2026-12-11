@@ -191,3 +191,4 @@ MoyuBox 已有 `isFishing` 概念（`src/moyu.ts`：存钱罐/咖啡摆件的「
 - 用户改主意：**不暴露上游领养码/网页**（"暴露我们是抄人家的"）→ 改为**批量做进系统**：9 个预设以 `builtin: true` 进内置猫列表，用户在角色选择器里直接挑；菜单不放粘贴码输入框。
 - 饰品子系统照旧移植（wardrobeTypes/wardrobeAccessories/plazaSeedPresets/plazaCats + main.ts 挂载路径）；`wardrobeCodec.ts` 留在盘上但不接 UI（未来若要导入逃生口再接）。
 - 猫列表合并走 `withPlazaCats()`（后端列表为准、广场猫追加），双窗口各自合并；导入存储（localStorage）保留但当前无 UI 入口。
+- 冒烟验证（2026-12-11，build8）：`update_settings catBreed=midnight-witch-kuro` 被后端接受（cat_exists 放宽后），桌面截图确认**巫师帽渲染在 3D 舞台上**；验证后切回 ragdoll。
