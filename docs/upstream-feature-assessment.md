@@ -174,3 +174,13 @@ MoyuBox 已有 `isFishing` 概念（`src/moyu.ts`：存钱罐/咖啡摆件的「
 | menu.html | +575 | +1325 |
 
 > 注：上游 input_hook/lib.rs 的大头（#161/#212 修复）工作区已移植，实际剩余冲突面小于表中数字。
+## 9. 第三轮吸收执行记录（2026-12-11，用户拍板顺序后逐步做完）
+
+- 方法：上游自 §8 评估后无新提交（HEAD `24ebb16`），改用**文件级 diff**（分叉点→上游 vs 分叉点→MoyuBox）挖 v5.2.2/v5.2.3 大 squash 的漏项。
+- 新发现（§8 漏记）：**猫咪咖啡馆 catCafe**（v5.2.3，纯前端、蹭钓鱼命令通道）与 **考勤统计 activity_stats**（v5.2.3，键击/点击遥测）。
+- 执行结果（四个独立提交，全部 cargo test / tsc / 标签测试通过）：
+  - 阶段 5 `1755d94`：#257 OpenCode v2.x 桥接（v1.x/v2.x 共享状态机；实机验证桥接文件已生成 v2 格式）。
+  - 阶段 6 `94d34d4`：catCafe 移植（5 前端文件 + main.ts/pet.html/pet.css/菜单/i18n 九语；引擎唯一缺口 `tailRadiusAt` 已抽方法补齐；运行时视觉冒烟待用户点按钮确认）。
+  - 阶段 7 `30a8959`：activity_stats 移植 + 产品角度自定为「下班小票加一行今日键击 · 峰值时段」（不做独立面板）；input_hook 两处喂点；启动即开跟踪（上游绑技能系统，MoyuBox 无）。
+  - 阶段 8 `1184407`：AI 用量气泡 + #254 九语本地化（agentCompanion 两文件整替换；mcp.rs usage 管线同批移植：事件 7 字段 + extract/sanitize/attach + parse wrapper；Eq derive 因 f64 移除）。
+- 明确留后续：mcp.rs 后端状态词表扩展（前端 localizeAgentStatusText 对到达串做显示期翻译，已覆盖现有词表；词表扩展待需要时单独评估）。
