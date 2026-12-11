@@ -26,6 +26,7 @@ import {
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
 import type { PadPoint } from './trackpad';
 import type { CatHitZone, PeekEdge } from './engineTypes';
+import type { MonologueHeadAnchor } from './monologueBubbleLayout';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import { catAudio, sampleTailYowlMouth } from './audio';
@@ -5399,10 +5400,8 @@ export class KuroCatEngine3D {
 
   public setMonologueSuppressed(suppressed: boolean): void {
     this.monologueSuppressed = suppressed;
-    if (suppressed) {
-      this.monologueDirector.setSuppressed(true);
-      this.syncMonologueOutput();
-    }
+    this.monologueDirector.setSuppressed(suppressed);
+    this.syncMonologueOutput();
   }
 
   public triggerPetMonologue(scenario: MonologueScenario, opts?: { force?: boolean }): PetMonologuePayload | null {
@@ -6910,6 +6909,39 @@ export class KuroCatEngine3D {
       { zone: 'chin', ...proj(chinW) },
       { zone: 'tail', ...proj(tailW) },
     ];
+  }
+
+  public getMonologueHeadAnchor(): MonologueHeadAnchor | null {
+    if (this.disposed) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 16 || rect.height < 16) return null;
+    this.camera.updateMatrixWorld(false);
+    this.headMount.updateMatrixWorld(true);
+    const proj = (lx: number, ly: number, lz: number) => {
+      this.tmpV1.set(lx, ly, lz).applyMatrix4(this.headMount.matrixWorld).project(this.camera);
+      return {
+        x: (this.tmpV1.x * 0.5 + 0.5) * rect.width,
+        y: (-this.tmpV1.y * 0.5 + 0.5) * rect.height,
+      };
+    };
+    const headsetExtraY = this.headsetGroup.visible ? 0.08 : 0;
+    const headsetExtraX = this.headsetGroup.visible ? 0.07 : 0;
+    const topLocalY = (this.isCapybara ? 0.72 : this.isCaodiniu ? 0.64 : 0.60) + headsetExtraY;
+    const sideLocalX = (this.isCapybara ? 0.54 : this.isCaodiniu ? 0.66 : 0.62) + headsetExtraX;
+    const center = proj(0, 0.08, 0.16);
+    const top = proj(0, topLocalY, 0.10);
+    const cheek = proj(0, 0.22, 0.16);
+    const left = proj(-sideLocalX, 0.16, 0.12);
+    const right = proj(sideLocalX, 0.16, 0.12);
+    const minX = Math.min(left.x, right.x);
+    const maxX = Math.max(left.x, right.x);
+    return {
+      centerX: center.x,
+      topY: top.y,
+      cheekY: cheek.y,
+      leftX: minX,
+      rightX: maxX,
+    };
   }
 
   public onKeyDown(vk: number, repeat = false, fromDirectClick = false): void {

@@ -844,13 +844,20 @@ pub fn load_settings() -> AppSettings {
                     parsed.mac_origin_y = None;
                 }
             }
-            parsed.scale = parsed.scale.clamp(0.20, 1.50);
+            parsed.scale = if parsed.scale.is_finite() {
+                parsed.scale.clamp(0.20, 1.50)
+            } else {
+                1.0
+            };
             parsed.opacity = normalize_opacity(parsed.opacity);
             parsed.hover_fade_opacity = normalize_hover_fade_opacity(parsed.hover_fade_opacity);
             parsed.sound_volume = normalize_sound_volume(parsed.sound_volume);
             parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
+            parsed.keyboard_orientation =
+                normalize_keyboard_orientation(&parsed.keyboard_orientation);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
+            parsed.obs_eye_anchor = normalize_obs_eye_anchor(&parsed.obs_eye_anchor);
             parsed.live_chroma_color = normalize_live_chroma_color(&parsed.live_chroma_color);
             parsed.collar_color = normalize_collar_color(&parsed.collar_color);
             parsed.cat_name_tags = normalize_cat_name_tags(parsed.cat_name_tags);
@@ -969,10 +976,11 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 
     if enabled {
         fs::create_dir_all(&agents_dir).map_err(|e| e.to_string())?;
-        let exe = std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .to_string_lossy()
-            .to_string();
+        let exe = escape_xml(
+            &std::env::current_exe()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy(),
+        );
         let plist = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -998,6 +1006,22 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
         }
         Ok(())
     }
+}
+
+#[cfg(target_os = "macos")]
+fn escape_xml(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]

@@ -1146,7 +1146,7 @@ function renderMoyuCountdownAndAnchor(): void {
       anchorId: normalizePriceAnchorId(s.priceAnchorId),
       customName: s.customAnchorName,
       customPriceYuan: s.customAnchorPriceYuan,
-      locale: settings.language === 'auto' ? resolvedBackendLocale ?? 'zh-CN' : settings.language,
+      locale: getActiveLocale(),
     });
     moyuMenuAnchorEl.textContent = anchor.summaryText;
   }
@@ -1803,8 +1803,9 @@ function normalizeTreatFlavor(raw: string | undefined): TreatFlavor {
 function setToggleSwitch(id: string, on: boolean): void {
   const el = document.getElementById(id);
   if (!el) return;
-  el.classList.toggle('is-on', on);
-  el.setAttribute('aria-checked', on ? 'true' : 'false');
+  const active = Boolean(on);
+  el.classList.toggle('is-on', active);
+  el.setAttribute('aria-checked', active ? 'true' : 'false');
 }
 
 function syncPetRuntimeUI(): void {

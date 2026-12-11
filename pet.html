@@ -24,7 +24,14 @@
       <canvas id="cafe-hud-canvas" class="cafe-hud-canvas hidden"></canvas>
       <div id="cafe-top-bar" class="cafe-top-bar hidden" role="toolbar" aria-label="3D Cat Cafe Controls"></div>
       <div id="cafe-latte-studio" class="cafe-latte-studio hidden" role="dialog" aria-label="Interactive Latte Art Studio"></div>
-      <div id="moyu-dream-bubble" class="moyu-dream-bubble hidden" role="status" aria-live="polite"></div>
+      <div id="moyu-dream-bubble" class="moyu-dream-bubble hidden" role="status" aria-live="polite">
+        <span class="moyu-bubble-icon" aria-hidden="true"></span>
+        <span class="moyu-bubble-text"></span>
+        <span class="moyu-bubble-tail" aria-hidden="true">
+          <span class="moyu-bubble-stem-lg"></span>
+          <span class="moyu-bubble-stem-sm"></span>
+        </span>
+      </div>
       <div id="webgl-unavailable" class="webgl-unavailable hidden" role="alert" data-i18n="toast.webgl_unavailable">当前设备或浏览器不支持 WebGL，无法显示 3D 小猫。</div>
     </div>
     <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>

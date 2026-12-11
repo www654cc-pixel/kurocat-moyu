@@ -91,7 +91,7 @@ export function computePriceAnchorEquivalence(params: {
 
   if (anchorId === 'custom') {
     emoji = '🏷️';
-    const trimmed = (params.customName ?? '').trim().slice(0, 12);
+    const trimmed = Array.from((params.customName ?? '').trim()).slice(0, 12).join('');
     name = trimmed || (isEn ? 'Treat' : '猪脚饭');
     unit = isEn ? 'x' : '份';
     const rawPrice = Number(params.customPriceYuan);
@@ -170,6 +170,14 @@ export function parseIsoDateParts(iso: string): { year: number; month: number; d
   const month = Number(m[2]);
   const day = Number(m[3]);
   if (!Number.isInteger(year) || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
   return { year, month, day };
 }
 

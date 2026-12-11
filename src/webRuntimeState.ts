@@ -215,13 +215,22 @@ export function mergeWebSettings(
       : 1;
   merged.opacity =
     typeof merged.opacity === 'number' && Number.isFinite(merged.opacity)
-      ? Math.max(0.2, Math.min(1.0, merged.opacity > 1 ? merged.opacity / 100 : merged.opacity))
+      ? Math.max(
+          0.2,
+          Math.min(1.0, merged.opacity >= 10 && merged.opacity <= 100 ? merged.opacity / 100 : merged.opacity),
+        )
       : 1;
   merged.hoverFadeEnabled = Boolean(merged.hoverFadeEnabled);
   merged.hoverFadeOpacity = normalizeHoverFadeOpacity(merged.hoverFadeOpacity);
   merged.soundVolume =
     typeof merged.soundVolume === 'number' && Number.isFinite(merged.soundVolume)
-      ? Math.max(0, Math.min(1, merged.soundVolume > 1 ? merged.soundVolume / 100 : merged.soundVolume))
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            merged.soundVolume >= 10 && merged.soundVolume <= 100 ? merged.soundVolume / 100 : merged.soundVolume,
+          ),
+        )
       : 1;
   merged.tailKeyIds = Array.isArray(merged.tailKeyIds)
     ? Array.from(new Set(merged.tailKeyIds.filter((id): id is string => typeof id === 'string' && id.length > 0)))

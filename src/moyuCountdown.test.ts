@@ -18,6 +18,8 @@ test('computeOffWorkCountdown handles before work, working, lunch, pre-offwork, 
   const before = computeOffWorkCountdown({ ...base, secOfDay: 8 * 3600 + 30 * 60 });
   assert.equal(before.phase, 'before_work');
   assert.equal(before.isOffWork, false);
+  assert.equal(before.remainingSeconds, 1800);
+  assert.equal(before.formattedCompact, '30:00');
 
   const lunch = computeOffWorkCountdown({ ...base, secOfDay: 12 * 3600 + 15 * 60 });
   assert.equal(lunch.phase, 'lunch');

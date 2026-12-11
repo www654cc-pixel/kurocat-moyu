@@ -6,6 +6,7 @@ import {
   computePriceAnchorEquivalence,
   getMonthDateRange,
   getWeekDateRange,
+  parseIsoDateParts,
 } from './moyuSummary';
 
 function makeDay(overrides: Partial<MoyuDailyReport> & { date: string }): MoyuDailyReport {
@@ -90,4 +91,21 @@ test('computePriceAnchorEquivalence formats preset and custom anchors accurately
   });
   assert.equal(custom.count, 2);
   assert.equal(custom.summaryText, '🏷️ 已摸出 2.0 份猪脚饭');
+
+  // Unicode-safe truncation must never split surrogate-pair emojis
+  const emojiCustom = computePriceAnchorEquivalence({
+    cents: 2000,
+    anchorId: 'custom',
+    customName: '🧋☕🍰🍪🍩🍨🍧🍦🥧🧁🍫🍬🍭',
+    customPriceYuan: 20,
+    locale: 'zh-CN',
+  });
+  assert.equal(Array.from(emojiCustom.name).length, 12);
+  assert.equal(emojiCustom.name.includes('\uFFFD'), false);
+  assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(emojiCustom.name), false);
+
+  // Non-existent calendar dates must be rejected instead of rolling over into March
+  assert.equal(parseIsoDateParts('2026-02-31'), null);
+  assert.equal(parseIsoDateParts('2026-02-29'), null);
+  assert.deepEqual(parseIsoDateParts('2024-02-29'), { year: 2024, month: 2, day: 29 });
 });

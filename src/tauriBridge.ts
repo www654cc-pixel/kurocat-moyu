@@ -195,8 +195,8 @@ function emitWebEvent<T>(eventName: string, payload: T, broadcast = true): void 
 
 function ensureMoyuTicker(): void {
   if (moyuTickerStarted || typeof window === 'undefined') return;
-  // Let the embedded pet stage run the single authoritative clock when hosted inside the website.
-  if (typeof document !== 'undefined' && document.getElementById('hero-pet-iframe')) return;
+  // Only the authoritative pet stage ticks the localStorage Moyu clock so menu/website/OBS tabs never double-count.
+  if (typeof document !== 'undefined' && !document.getElementById('pet-stage')) return;
   moyuTickerStarted = true;
   window.setInterval(() => {
     if (moyuBossConcealed) return;
@@ -373,6 +373,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return { ...webSettings } as unknown as T;
 
     case 'update_settings': {
+      webSettings = loadWebSettings();
       const patch = (args?.patch ?? args) as Partial<WebAppSettings> | undefined;
       const updated = mergeWebSettings(webSettings, patch);
       saveWebSettings(updated);
@@ -381,6 +382,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'save_tail_picker_selection': {
+      webSettings = loadWebSettings();
       const keyIds = Array.isArray(args?.keyIds) ? (args.keyIds as string[]) : [];
       const updated = mergeWebSettings(webSettings, {
         tailKeyIds: keyIds,
@@ -392,6 +394,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     }
 
     case 'set_autostart_mode': {
+      webSettings = loadWebSettings();
       const updated = mergeWebSettings(webSettings, {
         autostart: Boolean(args?.autostart),
         autostartAdmin: Boolean(args?.autostartAdmin),
@@ -480,17 +483,19 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     case 'get_pet_runtime_status':
       return {
         visible: petVisible,
-        paused: pauseGuardActive,
-        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+        pausedGuard: pauseGuardActive,
       } as unknown as T;
 
     case 'set_pet_visible_from_menu':
       petVisible = Boolean(args?.visible);
+      if (petVisible && pauseGuardActive) {
+        pauseGuardActive = false;
+        emitWebEvent('kuro-pause-guard', false);
+      }
       emitWebEvent('kuro-pet-visibility', petVisible);
       return {
         visible: petVisible,
-        paused: pauseGuardActive,
-        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+        pausedGuard: pauseGuardActive,
       } as unknown as T;
 
     case 'toggle_pause_guard_from_menu':
@@ -498,13 +503,12 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       emitWebEvent('kuro-pause-guard', pauseGuardActive);
       return {
         visible: petVisible,
-        paused: pauseGuardActive,
-        pauseHotkey: webSettings.pauseHotkey || 'Alt+Shift+P',
+        pausedGuard: pauseGuardActive,
       } as unknown as T;
 
     case 'get_display_selector_state':
     case 'select_display_from_menu':
-      return { supported: false, displays: [], activeDisplayId: null } as unknown as T;
+      return { supported: false, displays: [], selectedId: null } as unknown as T;
 
     case 'get_pause_hotkey_status':
       return 'active' as unknown as T;
@@ -549,6 +553,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return undefined as unknown as T;
 
     case 'record_treat_fed': {
+      webSettings = loadWebSettings();
       const updated = mergeWebSettings(webSettings, {
         treatFlavor: (args?.flavor as WebAppSettings['treatFlavor']) ?? webSettings.treatFlavor,
         treatFedCount: (webSettings.treatFedCount ?? 0) + 1,

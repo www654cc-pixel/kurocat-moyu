@@ -80,7 +80,7 @@ export function computeOffWorkCountdown(params: {
     const fmt = formatCountdownHms(waitStart);
     return {
       phase: 'before_work',
-      remainingSeconds: remainingToEnd,
+      remainingSeconds: waitStart,
       isPreOffWork: false,
       isOffWork: false,
       formattedCompact: fmt.compact,

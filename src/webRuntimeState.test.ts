@@ -43,6 +43,13 @@ test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafei
   assert.equal(next.catBreed, 'british-blue');
   assert.deepEqual(next.tailKeyIds, ['enter', 'space']);
 
+  const clampedFractions = mergeWebSettings(base, {
+    opacity: 1.5,
+    soundVolume: 1.5,
+  });
+  assert.equal(clampedFractions.opacity, 1);
+  assert.equal(clampedFractions.soundVolume, 1);
+
   assert.equal(base.autoCheckUpdate, false);
   assert.equal(next.autoCheckUpdate, false);
   assert.equal(mergeWebSettings(base, { autoCheckUpdate: true }).autoCheckUpdate, true);
