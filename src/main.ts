@@ -16,6 +16,8 @@ import {
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
+import type { AccessoryStage3D } from './wardrobeAccessories';
+import { withPlazaCats, type PlazaCatSkin } from './plazaCats';
 import {
   buildNameTagConfigForCat,
   isNameTagMaterial,
@@ -277,7 +279,39 @@ let settings: AppSettings = {
   treatFedCount: 0,
 };
 
-let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+let baseCatList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+let catList: PlazaCatSkin[] = withPlazaCats(baseCatList);
+let wardrobeAcc3d: AccessoryStage3D | null = null;
+
+/** Apply the active cat's plaza accessories (witch hat / glasses / bow tie …) to the 3D stage. */
+function applyPlazaAccessories(): void {
+  if (!wardrobeAcc3d) return;
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  const acc = (activeCat as PlazaCatSkin | undefined)?.accessories ?? null;
+  wardrobeAcc3d.apply(
+    acc
+      ? {
+          headTop: acc.headTop ?? null,
+          headTopColor: acc.headTopColor,
+          headTopAccent: acc.headTopAccent,
+          face: acc.face ?? null,
+          neck: acc.neck ?? null,
+          neckColor: acc.neckColor,
+          neckAccent: acc.neckAccent,
+          headset: false,
+        }
+      : { headTop: null, face: null, neck: null, headset: false },
+  );
+}
+
+const plazaCatsChannel: BroadcastChannel | null =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('moyubox-plaza-v1') : null;
+plazaCatsChannel?.addEventListener('message', (ev) => {
+  const msg = ev.data as { type?: string } | null;
+  if (msg?.type !== 'cats-changed') return;
+  catList = withPlazaCats(baseCatList);
+  syncEngine3DState();
+});
 
 let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
 let canvas3dMouseDownListener: ((e: MouseEvent) => void) | null = null;
@@ -1719,6 +1753,8 @@ function disposeEngine3D(): void {
   setMoyuDreamBubble(null);
   if (!engine3d) return;
   disposeCafeController();
+  wardrobeAcc3d?.dispose();
+  wardrobeAcc3d = null;
   const old = engine3d;
   engine3d = null;
   active3d = false;
@@ -1801,6 +1837,7 @@ function syncEngine3DState(): void {
   if (activeCat && !engine3d.isHandoverActive()) {
     engine3d.setCatSkin(activeCat);
   }
+  applyPlazaAccessories();
   engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
   engine3d.setNameTag(
     buildNameTagConfigForCat({
@@ -2015,6 +2052,13 @@ function activateRenderEngine(): void {
         engine3d.setMonologueLocale(getActiveLocale());
         engine3d.setMonologueMode(normalizePetMonologueMode(settings.monologueMode));
         engine3d.setMonologueSuppressed(shouldSuppressPetMonologue());
+        void import('./wardrobeAccessories')
+          .then((mod) => {
+            if (engine3d !== created || wardrobeAcc3d) return;
+            wardrobeAcc3d = new mod.AccessoryStage3D(created);
+            applyPlazaAccessories();
+          })
+          .catch(() => {});
         activateRenderEngine();
       })
       .catch((err) => {
@@ -2981,7 +3025,8 @@ async function bootstrap(): Promise<void> {
     adminStatus = loadedAdmin;
     lastKnownLockState = settings.clickThroughLocked;
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
-      catList = loadedCats;
+      baseCatList = loadedCats;
+      catList = withPlazaCats(baseCatList);
     }
     if (loadedVer) {
       appVersion = loadedVer;
@@ -3239,7 +3284,8 @@ async function bootstrap(): Promise<void> {
 
   await listen<CatSkinConfig[]>('kuro-cats', (ev) => {
     if (Array.isArray(ev.payload) && ev.payload.length > 0) {
-      catList = ev.payload;
+      baseCatList = ev.payload;
+      catList = withPlazaCats(baseCatList);
       syncMenuUI();
     }
   });

@@ -10,6 +10,7 @@ export interface CatSpot {
 }
 
 export type CatPattern = 'solid' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
+export type CatEyeCatchlightStyle = 'none' | 'single' | 'double' | 'star';
 export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval' | 'capybara' | 'caodiniu';
 export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy' | 'capybara' | 'caodiniu';
 export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
@@ -79,6 +80,7 @@ export interface CatSkinConfig {
   eyeColorBottom?: string;
   pupilColor?: string;
   eyeCatchlight?: boolean;
+  eyeCatchlightStyle?: CatEyeCatchlightStyle;
   eyeRimColor?: string;
   squintColor?: string;
   squintGlowColor?: string;

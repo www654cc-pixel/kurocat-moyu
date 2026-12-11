@@ -184,3 +184,10 @@ MoyuBox 已有 `isFishing` 概念（`src/moyu.ts`：存钱罐/咖啡摆件的「
   - 阶段 7 `30a8959`：activity_stats 移植 + 产品角度自定为「下班小票加一行今日键击 · 峰值时段」（不做独立面板）；input_hook 两处喂点；启动即开跟踪（上游绑技能系统，MoyuBox 无）。
   - 阶段 8 `1184407`：AI 用量气泡 + #254 九语本地化（agentCompanion 两文件整替换；mcp.rs usage 管线同批移植：事件 7 字段 + extract/sanitize/attach + parse wrapper；Eq derive 因 f64 移除）。
 - 明确留后续：mcp.rs 后端状态词表扩展（前端 localizeAgentStatusText 对到达串做显示期翻译，已覆盖现有词表；词表扩展待需要时单独评估）。
+
+### 9.1 广场皮肤（b 档）范围变更（2026-12-11，用户中途改主意）
+
+- 原 b 档：移植饰品子系统 + 9 预设 + 「粘贴领养码」导入入口（用户去 kurocat.org 拿码）。
+- 用户改主意：**不暴露上游领养码/网页**（"暴露我们是抄人家的"）→ 改为**批量做进系统**：9 个预设以 `builtin: true` 进内置猫列表，用户在角色选择器里直接挑；菜单不放粘贴码输入框。
+- 饰品子系统照旧移植（wardrobeTypes/wardrobeAccessories/plazaSeedPresets/plazaCats + main.ts 挂载路径）；`wardrobeCodec.ts` 留在盘上但不接 UI（未来若要导入逃生口再接）。
+- 猫列表合并走 `withPlazaCats()`（后端列表为准、广场猫追加），双窗口各自合并；导入存储（localStorage）保留但当前无 UI 入口。

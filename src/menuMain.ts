@@ -4,6 +4,7 @@ import { normalizeObsEyeAnchor, type ObsEyeAnchor } from './obsEyeAnchor';
 import { invoke, listen } from './tauriBridge';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
+import { withPlazaCats } from './plazaCats';
 import {
   isNameTagMaterial,
   resolveCatNameTagEntry,
@@ -292,7 +293,8 @@ let settings: AppSettings = {
   lastSeenVersion: '',
 };
 
-let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+let baseCatList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+let catList: CatSkinConfig[] = withPlazaCats(baseCatList);
 let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
@@ -3031,7 +3033,8 @@ async function bootstrap(): Promise<void> {
     petRuntimeStatus = loadedRuntime;
     displaySelectorState = loadedDisplays;
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
-      catList = loadedCats;
+      baseCatList = loadedCats;
+      catList = withPlazaCats(baseCatList);
     }
     if (ver) {
       currentAppVersion = ver;
@@ -3900,7 +3903,8 @@ async function bootstrap(): Promise<void> {
 
   await listen<CatSkinConfig[]>('kuro-cats', (ev) => {
     if (Array.isArray(ev.payload) && ev.payload.length > 0) {
-      catList = ev.payload;
+      baseCatList = ev.payload;
+      catList = withPlazaCats(baseCatList);
       syncUI();
     }
   });
