@@ -1617,6 +1617,8 @@ const agentCompanion = new AgentCompanionController({
     settings.soundEnabled !== false &&
     !settings.soundMuted &&
     normalizeVolume(settings.soundVolume) > 0.001,
+  isTypingBlocked: () =>
+    Boolean(fishingSnapshot.active || fishingController?.isActive() || treatModeActive || cafeModeActive),
   onLayoutChange: () => scheduleAgentBubbleLayout(),
 });
 
