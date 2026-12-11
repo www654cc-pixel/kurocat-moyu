@@ -1080,9 +1080,24 @@ pub fn delete_custom_cat(id: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Ids of the baked-in Skin Plaza preset cats. Their full skin data lives in the
+/// frontend (`src/plazaCats.ts` from `plazaSeedPresets.ts`); the backend only needs
+/// to recognise the ids so `update_settings` / `switch_cat` accept them.
+pub const PLAZA_CAT_IDS: [&str; 9] = [
+    "midnight-witch-kuro",
+    "scholar-ragdoll-beret",
+    "angel-hetero-white",
+    "sprout-cow-cat",
+    "cyber-gamer-kuro",
+    "chef-siamese-coal",
+    "calico-winter-scarf",
+    "tabby-fish-clip",
+    "floppy-silver-beret",
+];
+
 pub fn cat_exists(id: &str) -> bool {
     let clean = sanitize_cat_id(id);
-    all_cats().iter().any(|c| c.id == clean)
+    all_cats().iter().any(|c| c.id == clean) || PLAZA_CAT_IDS.contains(&clean.as_str())
 }
 
 pub fn cat_schema_guide() -> serde_json::Value {
