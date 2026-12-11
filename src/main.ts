@@ -12,6 +12,7 @@ import { catAudio } from './audio';
 import {
   AgentCompanionController,
   computeAgentBubbleAnchor,
+  type AgentBubbleHeadwearTier,
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
@@ -302,6 +303,20 @@ function applyPlazaAccessories(): void {
         }
       : { headTop: null, face: null, neck: null, headset: false },
   );
+}
+
+/** Bubble anchor headwear tier so tall hats (witch / chef / halo) don't get covered by AI bubbles. */
+function getActiveBubbleHeadwearTier(): AgentBubbleHeadwearTier {
+  if (fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown) return 'crown';
+  if (isSantaHatActive()) return 'hat';
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  const headId = (activeCat as PlazaCatSkin | undefined)?.accessories?.headTop ?? null;
+  if (headId === 'witch-hat' || headId === 'chef-hat' || headId === 'halo') return 'tall';
+  if (headId) return 'hat';
+  if (!isNonCatBreedId(settings.catBreed) && (fishingController?.isActive() || fishingSnapshot.active)) {
+    return 'hat';
+  }
+  return 'none';
 }
 
 const plazaCatsChannel: BroadcastChannel | null =
@@ -1043,6 +1058,7 @@ let cafeController: DesktopCafeController | null = null;
 let cafeControllerEngine: KuroCatEngine3D | null = null;
 let cafeLoadingPromise: Promise<DesktopCafeController | null> | null = null;
 let cafePendingStart = false;
+let cafeStartGen = 0;
 
 function broadcastCafeState(): void {
   try {
@@ -1069,6 +1085,7 @@ function disposeCafeController(): void {
   }
   cafeModeActive = false;
   cafePendingStart = false;
+  cafeStartGen += 1;
   if (wasActive && !fishingSnapshot.active && isTauriRuntime) {
     void invoke('set_fishing_active', { active: false }).catch(() => {});
   }
@@ -1081,6 +1098,7 @@ function disposeCafeController(): void {
 function stopCafeDesktop(): void {
   const wasActive = cafeModeActive || Boolean(cafeController?.isActive());
   cafePendingStart = false;
+  cafeStartGen += 1;
   if (cafeController?.isActive()) {
     cafeController.stop();
   }
@@ -1141,6 +1159,7 @@ async function startCafeDesktop(): Promise<void> {
   if (privacyActive || isNonCatBreedId(settings.catBreed) || isWin7Ulw || webgl3dUnavailable) {
     return;
   }
+  const startGen = cafeStartGen;
   closeContextMenu();
   engine3d?.cancelHandover();
   if (tailPickerOpen) closeTailPicker();
@@ -1162,6 +1181,10 @@ async function startCafeDesktop(): Promise<void> {
   }
 
   const ctrl = await ensureCafeController();
+  if (startGen !== cafeStartGen) {
+    // Stopped or superseded while the café module was loading: stay stopped.
+    return;
+  }
   if (!ctrl || !engine3d || !active3d) {
     cafePendingStart = false;
     return;
@@ -1392,6 +1415,7 @@ function applyAgentBubbleStackPosition(): {
     keyboardLayout: settings.keyboardLayout,
     headphonesOn: shouldWearHeadphonesNow(),
     catBreed: settings.catBreed,
+    headwear: getActiveBubbleHeadwearTier(),
   });
 
   const visible =
@@ -1713,6 +1737,10 @@ function bindCanvas3dListeners(el: HTMLCanvasElement): void {
         stopCafeDesktop();
         disposeCafeController();
       }
+      // The accessory stage is parented to the dead engine's mounts: drop it so the
+      // recreated engine re-creates a fresh stage (audit I1).
+      wardrobeAcc3d?.dispose();
+      wardrobeAcc3d = null;
       if (active3d) {
         active3d = false;
         canvas3d.classList.add('hidden');
@@ -3265,6 +3293,7 @@ async function bootstrap(): Promise<void> {
     const prevLock = lastKnownLockState;
     settings = ev.payload;
     lastKnownLockState = settings.clickThroughLocked;
+    cafeController?.syncAudioSettings();
     syncMenuUI();
     if (prevLock !== null && prevLock !== settings.clickThroughLocked) {
       if (settings.clickThroughLocked) {
@@ -3361,6 +3390,7 @@ async function bootstrap(): Promise<void> {
     if (typeof ev.payload.muted === 'boolean') {
       catAudio.setMuted(ev.payload.muted);
     }
+    cafeController?.syncAudioSettings();
   });
 
   btnTailDoneEl.addEventListener('click', (e) => {
@@ -3549,6 +3579,14 @@ async function bootstrap(): Promise<void> {
         if (fishingSnapshot.active) {
           break;
         }
+        if (cafeModeActive) {
+          if (p.vk === 27 && document.hasFocus()) {
+            stopCafeDesktop();
+          } else if (!p.repeat && !isModifierVk(p.vk) && !privacyActive) {
+            cafeController?.onTypingActivity();
+          }
+          break;
+        }
         agentCompanion.notifyRealUserInput();
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);
@@ -3623,7 +3661,10 @@ async function bootstrap(): Promise<void> {
         if (!isFishingSelfClick) {
           recordFocusFishingInput({ kind: 'mouse' });
         }
-        if (fishingSnapshot.active) {
+        if (fishingSnapshot.active || cafeModeActive) {
+          if (cafeModeActive && !privacyActive && !document.hasFocus()) {
+            cafeController?.onTypingActivity();
+          }
           break;
         }
         agentCompanion.notifyRealUserInput();

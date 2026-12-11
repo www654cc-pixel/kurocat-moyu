@@ -8,8 +8,10 @@ import { catAudio } from './audio';
 import {
   AgentCompanionController,
   computeAgentBubbleAnchor,
+  type AgentBubbleHeadwearTier,
   type AgentCompanionEvent,
 } from './agentCompanion';
+import { withPlazaCats, type PlazaCatSkin } from './plazaCats';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {
@@ -119,6 +121,14 @@ let gamepadActive = false;
 let appliedObsCatId: string | null = null;
 let appliedObsCatSkin: CatSkinConfig | null = null;
 
+/** Plaza headwear tier for the OBS bubble anchor (the OBS window tracks no crown/santa state). */
+function obsHeadwearTier(cat: CatSkinConfig | null | undefined): AgentBubbleHeadwearTier {
+  const headId = (cat as PlazaCatSkin | null | undefined)?.accessories?.headTop ?? null;
+  if (headId === 'witch-hat' || headId === 'chef-hat' || headId === 'halo') return 'tall';
+  if (headId) return 'hat';
+  return 'none';
+}
+
 function syncObsAgentBubbleLayout(): void {
   if (!agentBubbleEl) return;
   const peek = engine3d?.getPeekEdge() ?? 'none';
@@ -136,6 +146,7 @@ function syncObsAgentBubbleLayout(): void {
     keyboardLayout: overrideLayout || normalizeKeyboardLayout(currentSettings.keyboardLayout),
     headphonesOn: computeObsHeadphonesOn(activeCat),
     catBreed: breedId,
+    headwear: obsHeadwearTier(activeCat),
   });
   const visible =
     !agentBubbleEl.classList.contains('hidden') && obsAgentCompanion.getActiveSessionCount() > 0;
@@ -270,7 +281,7 @@ const tauriInitPromise = new Promise<void>((resolve) => {
   resolveTauriInit = resolve;
 });
 
-let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+let catList: CatSkinConfig[] = withPlazaCats([...DEFAULT_BUILTIN_CATS]);
 let resolvedObsLocale: string | null = null;
 let currentSettings: ObsAppSettings = {
   scale: 1,
@@ -676,7 +687,7 @@ async function connectTauriLive(): Promise<void> {
       }
     }
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
-      catList = loadedCats;
+      catList = withPlazaCats(loadedCats);
     }
     gameActive = Boolean(loadedGameActive);
     tabletActive = Boolean(loadedTabletActive);
@@ -703,7 +714,7 @@ async function connectTauriLive(): Promise<void> {
       }),
       listen<CatSkinConfig[]>('kuro-cats', (ev) => {
         if (Array.isArray(ev.payload) && ev.payload.length > 0) {
-          catList = ev.payload;
+          catList = withPlazaCats(ev.payload);
           applyState();
         }
       }),
@@ -803,7 +814,7 @@ function connectStream(): void {
     try {
       const snap = JSON.parse((ev as MessageEvent).data) as ObsStateSnapshot;
       if (Array.isArray(snap.cats) && snap.cats.length > 0) {
-        catList = snap.cats;
+        catList = withPlazaCats(snap.cats);
       }
       if (typeof snap.resolvedLocale === 'string' && snap.resolvedLocale.trim()) {
         resolvedObsLocale = snap.resolvedLocale.trim();
@@ -851,7 +862,7 @@ function connectStream(): void {
     try {
       const next = JSON.parse((ev as MessageEvent).data) as CatSkinConfig[];
       if (Array.isArray(next) && next.length > 0) {
-        catList = next;
+        catList = withPlazaCats(next);
         applyState();
       }
     } catch {}
