@@ -187,6 +187,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   const bestEl = document.getElementById('moyu-report-best') as HTMLSpanElement | null;
   const unloggedRowEl = document.getElementById('moyu-report-unlogged-row') as HTMLDivElement | null;
   const unloggedEl = document.getElementById('moyu-report-unlogged') as HTMLSpanElement | null;
+  const keysRowEl = document.getElementById('moyu-report-keys-row') as HTMLDivElement | null;
+  const keysEl = document.getElementById('moyu-report-keys') as HTMLSpanElement | null;
   const chartEl = document.getElementById('moyu-report-chart') as HTMLDivElement | null;
   const badgeEl = document.getElementById('moyu-report-badge') as HTMLImageElement | null;
   const rankEl = document.getElementById('moyu-report-rank') as HTMLSpanElement | null;
@@ -217,6 +219,15 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   let currentSnap: MoyuSnapshot | null = null;
   let currentPeriod: MoyuReportPeriod = 'day';
   let currentAnchorDate = formatLocalDateISO();
+  let reportRenderEpoch = 0;
+
+  interface ActivityDaySnapshot {
+    date: string;
+    totalKeys: number;
+    totalClicks: number;
+    peakHour: number;
+    clockOutAt: string | null;
+  }
   let cachedHistoryReports: MoyuDailyReport[] = [];
   let currentSummary: MoyuPeriodReport | null = null;
   let prevFishing: boolean | null = null;
@@ -1018,6 +1029,31 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       }
     }
 
+    // Activity telemetry row (keystroke count + peak hour) — day period only.
+    reportRenderEpoch += 1;
+    const renderEpoch = reportRenderEpoch;
+    if (keysRowEl && keysEl) {
+      keysRowEl.classList.add('hidden');
+      if (!isMultiDay) {
+        void invoke<ActivityDaySnapshot | null>('activity_get_day', {
+          date: currentAnchorDate || null,
+        })
+          .then((snap) => {
+            if (renderEpoch !== reportRenderEpoch || !keysRowEl || !keysEl) return;
+            const total = snap?.totalKeys ?? 0;
+            const punched = snap?.clockOutAt ?? null;
+            if (total <= 0 && !punched) return;
+            const keysText = total.toLocaleString(getActiveLocale() || undefined);
+            const hour = String(snap?.peakHour ?? 0);
+            keysEl.textContent = punched
+              ? t('moyu.report_keys_value_punched', { keys: keysText, hour, time: punched })
+              : t('moyu.report_keys_value', { keys: keysText, hour });
+            keysRowEl.classList.remove('hidden');
+          })
+          .catch(() => {});
+      }
+    }
+
     // Mini period daily stacked bar chart
     if (chartEl) {
       const pts = summary.dailyPoints.slice(-7);
@@ -1420,6 +1456,8 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     e.stopPropagation();
     offWorkBannerOpen = false;
     renderWellnessOverlays();
+    // Punch out on the receipt moment: records the clock-out time into today's activity record.
+    void invoke('activity_clock_out').catch(() => {});
     void openReportModal(undefined, 'day');
   });
 

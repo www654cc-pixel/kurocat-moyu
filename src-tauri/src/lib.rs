@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 
+mod activity_stats;
 mod bubble_headroom;
 mod cats;
 #[allow(dead_code)]
@@ -4857,8 +4858,41 @@ fn get_pause_hotkey_status() -> String {
 }
 
 #[tauri::command]
+fn activity_get_day(date: Option<String>) -> activity_stats::DailyActivitySnapshot {
+    activity_stats::get_day_snapshot(date.as_deref())
+}
+
+#[tauri::command]
+fn activity_get_history(limit: Option<usize>) -> Vec<activity_stats::DailyHistorySummary> {
+    activity_stats::get_recent_history(limit.unwrap_or(90))
+}
+
+#[tauri::command]
+fn activity_clock_out() -> Result<activity_stats::DailyActivitySnapshot, String> {
+    activity_stats::clock_out_today()
+}
+
+#[tauri::command]
+fn activity_clear_clock_out() -> Result<activity_stats::DailyActivitySnapshot, String> {
+    activity_stats::clear_clock_out_today()
+}
+
+#[tauri::command]
+fn activity_get_workday_config() -> activity_stats::WorkdayConfig {
+    activity_stats::get_workday_config()
+}
+
+#[tauri::command]
+fn activity_set_workday_config(
+    config: activity_stats::WorkdayConfig,
+) -> Result<activity_stats::WorkdayConfig, String> {
+    activity_stats::set_workday_config(config)
+}
+
+#[tauri::command]
 async fn quit_app(app: AppHandle) {
     moyu::flush_on_exit();
+    activity_stats::flush_if_dirty(true);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         shutdown_pet_windows();
@@ -9426,6 +9460,10 @@ pub fn run() {
     }
 
     let is_first_run = !config::config_path().exists();
+    activity_stats::init_from_disk();
+    // MoyuBox tracks keystrokes/clicks unconditionally (receipt telemetry); upstream gates
+    // this behind the skills subsystem, which MoyuBox does not have.
+    activity_stats::set_tracking_enabled(true);
     let mut initial_settings = load_settings();
     if is_first_run && initial_settings.autostart {
         // Fresh install: enable standard (non-admin, zero-UAC) OS autostart by default and
@@ -10002,6 +10040,12 @@ pub fn run() {
             sync_fishing_state,
             get_fishing_state,
             fishing_command_from_menu,
+            activity_get_day,
+            activity_get_history,
+            activity_clock_out,
+            activity_clear_clock_out,
+            activity_get_workday_config,
+            activity_set_workday_config,
             preview_scale,
             preview_opacity,
             preview_sound_volume,

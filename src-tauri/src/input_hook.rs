@@ -1291,6 +1291,7 @@ pub fn start_global_hooks(app: AppHandle) {
                             if !repeat {
                                 KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
                                 crate::moyu::record_user_activity(&app, false);
+                                crate::activity_stats::record_key_press();
                             }
                             emit_input(&app, InputEvent::KeyDown { vk, scan, repeat });
                         }
@@ -1331,6 +1332,7 @@ pub fn start_global_hooks(app: AppHandle) {
                     RawHookMsg::MouseDown(btn) => {
                         record_focus_trigger_input();
                         crate::moyu::record_user_activity(&app, false);
+                        crate::activity_stats::record_mouse_click();
                         #[cfg(windows)]
                         if btn == "left" {
                             record_windows_left_click_pos();
