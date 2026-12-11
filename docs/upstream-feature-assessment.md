@@ -4,6 +4,7 @@
 - 对比基线：fork 点 `42c5490`（上游 v5.1.8）→ 上游 `upstream/main`（v5.2.1，领先 30 个提交）
 - MoyuBox 当前：main `ef9a163` + 工作区未提交改动（已移植上游 #161/#212/#206/#204/#214/#237 等修复）
 - 上游仓库：https://github.com/qianyiai/KuroCat（MIT，衍生版声明见 README）
+- **2026-12-11 第二轮**：上游发布 v5.2.2 / v5.2.3（较 v5.2.1 领先 32 个提交，含两个 release squash）。第二轮评估见 **§8**；首轮 §1–§7 中钓鱼(v5.1.9)/编织(v5.2.0)/#218/#185/#212 已落地（见 `upstream-absorption-plan.md` 阶段 1–4，全部完成），衣橱广场(B)+奶蛙(C)仍暂缓。
 
 ## 0. 总体局面
 
@@ -102,6 +103,61 @@ MoyuBox 已有 `isFishing` 概念（`src/moyu.ts`：存钱罐/咖啡摆件的「
 2. **第二批（主题契合）**：钓鱼小游戏（功能 A）——把 MoyuBox 的「摸鱼状态」升级为真实玩法，focus 模式即「带薪钓鱼」。
 3. **第三批（应季）**：圣诞帽编织（功能 D），12 月内上线正应季。
 4. **项目级决策（暂缓）**：衣橱广场（B）+ 奶蛙（C）捆绑评估——先定产品定位（自持玩法 vs UGC 生态）与内容授权模式，再决定是否投入 ~15–20 人日。
+
+## 8. 第二轮吸收评估（2026-12-11，上游 v5.2.2 / v5.2.3）
+
+- 对比基线：上轮基线 `upstream/main` v5.2.1 → 现 `upstream/main` v5.2.3（领先 32 个提交）
+- MoyuBox 当前：main `9c3b691`（v1.2.7）
+- 上轮执行状态：钓鱼(v5.1.9)、圣诞帽编织(v5.2.0)、#218/#185/#212 已吸收（`upstream-absorption-plan.md` 阶段 1–4 全部完成）；衣橱广场(B)+奶蛙(C)仍暂缓
+- 关键前提不变：MoyuBox 已 3D-only、不维护 Kylin/Android、CI 只出 Windows/macOS 包 → 上游所有 2D/Kylin/Android/Linux 分支天然不适用
+
+### 8.0 本轮新增概览
+
+- **v5.2.2**（`56293a5`，~11.3k 行）：社区饰品、持久化进度、AI 思考与用量气泡、可折叠更新说明。
+- **v5.2.3**（`43dfe20`，~13.2k 行）：开放技能广场、CNB 镜像容灾、广场角色零脱手、Xbox/大麦鱼手柄与菜单打磨。
+- 两个 release 的大头仍压在暂缓的 wardrobe/plaza/Naiwa/2D/Kylin/Android 子系统上；可独立摘出的见下表。
+
+### 8.1 决策表
+
+| 更新项 | 内容 | 对 MoyuBox 适用性 | 工作量 | 建议 |
+| --- | --- | --- | --- | --- |
+| **#257 OpenCode v2.x**（`43c9f69`） | OpenCode 桥接插件升级，兼容 v2.x 并保留 v1.x（共享状态机） | ✅ `mcp.rs` 的 `moyubox.js` 桥接是 v1.x-only，OpenCode v2 用户失灵 | 小，0.5–1 人日 | ⭐ 首推 |
+| **AI 伙伴升级**：用量气泡(v5.2.2)+本地化(#254 `d8a0da8`) | 气泡状态 5→~28 种，新增花费/token/缓存命中率元信息，九语本地化 | ✅ `agentCompanion.ts` 自分叉点仅 +5 行，上游 +522 行可近乎干净套用 | 中，2–3 人日 | ⭐ 推荐（前端先行） |
+| **持久化进度**（progress.rs，v5.2.2，1785 行） | 钓鱼/编织状态改由 Rust 侧 LevelDB 权威存储（含 snappy 解压） | 🟡 MoyuBox 用 localStorage 已可用；属耐久性/架构升级 | 中偏大，2–3 人日 | 🟡 可选 |
+| **开放技能广场**（v5.2.3：skills.rs 767 + skills_image.rs 377 + menuInlineSkills 528 + skillHostMain 395 + skill-host.html） | 多源技能注册表（kurocat.org / cnb.cool / GitHub 镜像）+ 菜单内嵌 + skill host 窗口 | 🟡 全新市场子系统；镜像指向官方域名，需自建或退化为纯本地 | 大，5–8 人日 | 🟡 产品决策，与 B/C 捆绑 |
+| **Xbox 手柄打磨**（v5.2.3，gamepad.rs +392） | Xbox USB+蓝牙同连仲裁(#261)、xusb22.sys 合并 Z 扳机轴拆分 | 🟡 仅 benefit 用 Xbox 手柄者；MoyuBox gamepad.rs 已分叉 | 中偏大 | 🟡 可选 |
+| #258 Wayland+虚拟摇杆（`b161797`） | Linux Wayland 输入授权、过滤虚拟鼠标 js0..3 | ❌ 不出 Linux 包 | — | 跳过 |
+| 广场角色脱手修复（`eedf610`/`0c0abf2`/`753b3e7`） | plazaCharacter3d 肩轴锁定、2D/GLB 手部脱手 | ❌ 无 plaza 角色文件 | — | 随 B 暂缓 |
+| #611479d Kylin、CI Linux（`8e21b8f`/`4593a05`）、CI macOS runner（`3082979`） | 麒麟/CI 专属 | ❌ 不维护 | — | 跳过 |
+| README/SEO/FUNDING/可折叠更新说明 | 品牌文案；更新说明弹窗 | ❌/🟡 品牌差异；MoyuBox 已有发布说明弹窗 | — | 仅参考 |
+
+### 8.2 重点一：#257 OpenCode v2.x（最该先做）
+
+- 现状核实：`src-tauri/src/mcp.rs` 的 `ensure_opencode_bridge_plugin` 生成 `export const MoyuBoxPlugin = async () => ({...hooks})`，是 OpenCode **v1.x** 格式（异步默认导出返回 hooks 对象）。
+- 缺口：OpenCode **v2.x** 要求 default export 带 `id` + `setup()/effect()`（返回 cleanup），v2 下我们的桥接**完全不触发**——AI 伙伴对 OpenCode v2 用户失效。
+- 上游做法（`43c9f69`）：把 1.x（`default.server`）与 2.x（`default.setup`）收敛为共享状态机，兼容 OpenCode >=1.3.4 与 2.x，并明确提示 <=1.3.3 需升级。
+- 移植注意：保留 MoyuBox 的 `moyubox.js` 文件名与品牌串，只搬 v2.x 状态机与版本探测逻辑；`lib.rs`/`src-kylin` 的少量联动按需（Kylin 可跳过）。
+- 价值：补真实功能缺口，非锦上添花；风险低，改动集中在一个函数。
+
+### 8.3 重点二：AI 伙伴升级（用量气泡 + #254 本地化）
+
+- 可行性高：MoyuBox `src/agentCompanion.ts` 自分叉点仅 +5 行、`agentCompanionLabel.ts` +1 行，上游 v5.2.2 的 +522 行升级基本可干净替换；#254（`d8a0da8`）再叠加九语本地化。
+- 内容：状态词表从 5 种（写代码/思考/等确认/完成/出错）扩到 ~28 种（含 running_command/researching/calling_tool/context_limit/awaiting_permission 等），并新增 `AgentUsageMeta`（cost/inputTokens/outputTokens/cacheRead/cacheWrite）→ 气泡第二行显示「¥0.0012 · cache 83% · 70.8k tok」。
+- #254 机制：内置状态串以固定简中在线上流动（mcp.rs 解析器、DeepSeek/OpenCode 桥接插件、按教程配置的 agent），`localizeAgentStatusText` 把这些固定串当稳定 ID 在显示时翻译，自定义文本原样显示。
+- ⚠️ 诚实的耦合点：完整体验需 `mcp.rs` 后端下发扩展后的状态词表，而 MoyuBox `mcp.rs` 已分叉（3505 行 vs 上游 4383 行），后端那块要手工合。**建议拆两步**：先做前端（干净、立刻见效、含本地化），后端状态扩展作为后续单独评估。
+- 价值：与 MoyuBox「AI 伙伴/带薪摸鱼」叙事契合；用量（花费/token/缓存）信息对 AI 编码用户有实际意义。
+
+### 8.4 明确跳过（本轮）
+
+- 全部 2D/Kylin/Android/Linux 分支（#258 Wayland、`611479d` Kylin、CI Linux）——MoyuBox 不维护这些端。
+- 广场角色脱手修复（`eedf610`/`0c0abf2`/`753b3e7`）——依赖 `plazaCharacter3d.ts`/`plazaSprite2dRenderer.ts`，随衣橱广场(B)一并暂缓。
+- README/SEO/FUNDING——品牌差异，仅参考。
+
+### 8.5 本轮建议路线
+
+1. **第一批（低风险补缺口）**：#257 OpenCode v2.x。
+2. **第二批（主题契合，前端先行）**：AI 伙伴用量气泡 + #254 九语本地化；mcp.rs 状态扩展视情况跟进。
+3. **暂缓/产品决策**：持久化进度(progress.rs)、开放技能广场、Xbox 手柄打磨——与衣橱广场(B)+奶蛙(C)打包，待「自持玩法 vs UGC 生态」定位与内容授权模式确定后再评估。
 
 ## 附：冲突热点分叉规模（fork 点 → 各自 HEAD）
 
