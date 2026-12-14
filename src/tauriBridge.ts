@@ -28,7 +28,30 @@ export const isTauriRuntime =
 const SETTINGS_STORAGE_KEY = 'moyubox_web_settings_v1';
 const MOYU_SETTINGS_STORAGE_KEY = 'moyubox_web_moyu_settings_v2';
 const MOYU_DAYS_STORAGE_KEY = 'moyubox_web_moyu_days_v2';
+const ACTIVITY_DAYS_STORAGE_KEY = 'moyubox_web_activity_days_v1';
 const BROADCAST_CHANNEL_NAME = 'moyubox_web_bridge_v1';
+
+interface WebActivityDayRecord {
+  hourlyKeys: number[];
+  hourlyClicks: number[];
+  clockOutAt: string | null;
+}
+
+interface WebActivityDaySnapshot {
+  date: string;
+  totalKeys: number;
+  totalClicks: number;
+  hourlyKeys: number[];
+  hourlyClicks: number[];
+  peakHour: number;
+  clockOutAt: string | null;
+  personalRank: number;
+  personalRankTotalDays: number;
+  bestKeys: number;
+  isNewRecord: boolean;
+  streakDays: number;
+  trackingEnabled: boolean;
+}
 
 type EventHandler<T = unknown> = (event: Event<T>) => void;
 
@@ -135,6 +158,61 @@ function saveMoyuDays(): void {
   writeStorageJson(MOYU_DAYS_STORAGE_KEY, moyuDays);
 }
 
+function emptyWebActivityRecord(): WebActivityDayRecord {
+  return {
+    hourlyKeys: Array.from({ length: 24 }, () => 0),
+    hourlyClicks: Array.from({ length: 24 }, () => 0),
+    clockOutAt: null,
+  };
+}
+
+function loadWebActivityDays(): Record<string, WebActivityDayRecord> {
+  const saved = readStorageJson<Record<string, WebActivityDayRecord>>(ACTIVITY_DAYS_STORAGE_KEY);
+  return saved && typeof saved === 'object' ? saved : {};
+}
+
+function saveWebActivityDays(days: Record<string, WebActivityDayRecord>): void {
+  writeStorageJson(ACTIVITY_DAYS_STORAGE_KEY, days);
+}
+
+function buildWebActivitySnapshot(
+  days: Record<string, WebActivityDayRecord>,
+  date: string,
+): WebActivityDaySnapshot {
+  const rec = days[date] ?? emptyWebActivityRecord();
+  const hourlyKeys = Array.from({ length: 24 }, (_, i) => Math.max(0, Number(rec.hourlyKeys?.[i]) || 0));
+  const hourlyClicks = Array.from({ length: 24 }, (_, i) => Math.max(0, Number(rec.hourlyClicks?.[i]) || 0));
+  const totalKeys = hourlyKeys.reduce((acc, n) => acc + n, 0);
+  const totalClicks = hourlyClicks.reduce((acc, n) => acc + n, 0);
+  let peakHour = 0;
+  let peakVal = 0;
+  for (let h = 0; h < 24; h++) {
+    if (hourlyKeys[h] > peakVal) {
+      peakVal = hourlyKeys[h];
+      peakHour = h;
+    }
+  }
+  return {
+    date,
+    totalKeys,
+    totalClicks,
+    hourlyKeys,
+    hourlyClicks,
+    peakHour,
+    clockOutAt: typeof rec.clockOutAt === 'string' && rec.clockOutAt ? rec.clockOutAt : null,
+    personalRank: 1,
+    personalRankTotalDays: Math.max(1, Object.keys(days).length),
+    bestKeys: totalKeys,
+    isNewRecord: totalKeys > 0,
+    streakDays: totalKeys > 0 || totalClicks > 0 ? 1 : 0,
+    trackingEnabled: true,
+  };
+}
+
+function formatLocalHhmm(now: Date = new Date()): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
 function currentSecOfDay(now: Date = new Date()): number {
   return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
 }
@@ -233,7 +311,11 @@ function ensureMoyuTicker(): void {
         );
       }
     }
+    const nextTotal = day.workSeconds + day.fishSeconds;
     emitWebEvent('kuro-moyu-state', currentMoyuSnapshot(now), true);
+    if (prevTotal < day.rate.dailyStandardSeconds && nextTotal >= day.rate.dailyStandardSeconds) {
+      emitWebEvent('kuro-moyu-day-complete', buildMoyuDailyReport(day, 0), true);
+    }
   }, 1000);
 }
 
@@ -247,7 +329,7 @@ function isUiOverlayTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      '#context-menu, #santa-hat-bubble, #moyu-prop-tooltip, #moyu-report-modal, #moyu-todo-popover, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
+      '#context-menu, #santa-hat-bubble, #cafe-top-bar, #cafe-hud-canvas, #cafe-latte-studio, #moyu-prop-tooltip, #moyu-report-modal, #moyu-todo-popover, #moyu-wellness-bubble, #moyu-break-pill, #moyu-offwork-banner, #tail-picker-bar, #update-toast, button, input, select, textarea',
     ),
   );
 }
@@ -736,6 +818,36 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
     case 'set_moyu_todo_open':
       return undefined as unknown as T;
 
+    case 'activity_get_day': {
+      const days = loadWebActivityDays();
+      const reqDate =
+        typeof args?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.date.trim())
+          ? args.date.trim()
+          : formatLocalDateISO();
+      return buildWebActivitySnapshot(days, reqDate) as unknown as T;
+    }
+
+    case 'activity_clock_out': {
+      const now = new Date();
+      const today = formatLocalDateISO(now);
+      const days = loadWebActivityDays();
+      const rec = days[today] ?? emptyWebActivityRecord();
+      rec.clockOutAt = formatLocalHhmm(now);
+      days[today] = rec;
+      saveWebActivityDays(days);
+      return buildWebActivitySnapshot(days, today) as unknown as T;
+    }
+
+    case 'activity_clear_clock_out': {
+      const today = formatLocalDateISO();
+      const days = loadWebActivityDays();
+      if (days[today]) {
+        days[today].clockOutAt = null;
+        saveWebActivityDays(days);
+      }
+      return buildWebActivitySnapshot(days, today) as unknown as T;
+    }
+
     case 'get_mcp_config':
       return JSON.stringify(
         {
@@ -749,16 +861,24 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
         2,
       ) as unknown as T;
 
-    case 'get_agent_hooks_config':
+    case 'get_agent_hooks_config': {
+      const port = webSettings.mcpPort || 27420;
       return JSON.stringify(
         {
-          hooks: {
-            moyubox: `http://127.0.0.1:${webSettings.mcpPort || 27420}/hooks`,
+          http_streamable_mcp_url: `http://127.0.0.1:${port}/mcp`,
+          http_hook_url: `http://127.0.0.1:${port}/hook`,
+          workbuddy_hooks: {
+            target_file: '~/.workbuddy/settings.json',
+            codebuddy_target_file: '~/.codebuddy/settings.json',
+          },
+          claude_code_hooks: {
+            target_file: '~/.claude/settings.json',
           },
         },
         null,
         2,
       ) as unknown as T;
+    }
 
     case 'get_obs_url':
       return `${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}/obs.html` as unknown as T;

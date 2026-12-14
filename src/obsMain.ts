@@ -40,6 +40,7 @@ import {
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
+import type { AccessoryStage3D } from './wardrobeAccessories';
 
 type ObsHeadphoneMode = 'auto' | 'on' | 'off';
 type LiveChromaColor = 'blue' | 'green' | 'magenta';
@@ -108,6 +109,7 @@ const liveSwatchButtons = Array.from(
 const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
 
 let engine3d: KuroCatEngine3D | null = null;
+let obsWardrobeAcc3d: AccessoryStage3D | null = null;
 let loading3d: Promise<void> | null = null;
 let lastPadPoints: readonly PadPoint[] = [];
 let active3d = false;
@@ -120,6 +122,24 @@ let tabletActive = false;
 let gamepadActive = false;
 let appliedObsCatId: string | null = null;
 let appliedObsCatSkin: CatSkinConfig | null = null;
+
+function applyObsPlazaAccessories(activeCat: CatSkinConfig | undefined): void {
+  if (!obsWardrobeAcc3d) return;
+  const acc = (activeCat as PlazaCatSkin | undefined)?.accessories ?? null;
+  obsWardrobeAcc3d.apply(
+    acc
+      ? {
+          headTop: acc.headTop ?? null,
+          headTopColor: acc.headTopColor,
+          headTopAccent: acc.headTopAccent,
+          face: acc.face ?? null,
+          neck: acc.neck ?? null,
+          neckColor: acc.neckColor,
+          neckAccent: acc.neckAccent,
+        }
+      : { headTop: null, face: null, neck: null },
+  );
+}
 
 /** Plaza headwear tier for the OBS bubble anchor (the OBS window tracks no crown/santa state). */
 function obsHeadwearTier(cat: CatSkinConfig | null | undefined): AgentBubbleHeadwearTier {
@@ -412,6 +432,7 @@ function setupLiveModeUI(): void {
 
 function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
   if (activeCat?.id === 'dafeiyu') return false;
+  if ((activeCat as PlazaCatSkin | undefined)?.accessories?.headset === true) return true;
   const hm: ObsHeadphoneMode =
     overrideHeadphones ||
     (currentSettings.headphoneMode === 'auto' || currentSettings.headphoneMode === 'on'
@@ -460,7 +481,9 @@ function syncObs3D(
     engine3d.showKeyBubbles = showBubbles;
     engine3d.setRenderStyle('3d');
     if (activeCat && !engine3d.isHandoverActive()) engine3d.setCatSkin(activeCat);
-    engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
+    applyObsPlazaAccessories(activeCat);
+    const hasPlazaNeck = Boolean((activeCat as PlazaCatSkin | undefined)?.accessories?.neck);
+    engine3d.setCollar(activeCat?.id === 'dafeiyu' || hasPlazaNeck ? 'none' : collar);
     engine3d.setNameTag(nameTagCfg);
     engine3d.setHeadphones(computeObsHeadphonesOn(activeCat));
     engine3d.setTabletActive(computeObsTabletOn(activeCat));
@@ -490,9 +513,17 @@ function syncObs3D(
   if (!loading3d && !webglBlocked) {
     loading3d = import('./catEngine3d')
       .then(({ KuroCatEngine3D }) => {
-        engine3d = new KuroCatEngine3D(canvas3d, { embedded: false });
+        const created = new KuroCatEngine3D(canvas3d, { embedded: false });
+        engine3d = created;
         engine3d.setChromaKeyBg(getActiveChromaHex());
         window.addEventListener('resize', () => engine3d?.resize());
+        void import('./wardrobeAccessories')
+          .then((mod) => {
+            if (engine3d !== created || obsWardrobeAcc3d) return;
+            obsWardrobeAcc3d = new mod.AccessoryStage3D(created);
+            applyState();
+          })
+          .catch(() => {});
         applyState();
       })
       .catch(() => {

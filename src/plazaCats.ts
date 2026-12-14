@@ -33,7 +33,20 @@ export function loadImportedPlazaPackages(): PlazaAdoptPackage[] {
     const raw = window.localStorage.getItem(IMPORTED_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as PlazaAdoptPackage[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is PlazaAdoptPackage => {
+      if (!item || typeof item !== 'object') return false;
+      const rec = item as Partial<PlazaAdoptPackage>;
+      return (
+        typeof rec.id === 'string' &&
+        rec.id.trim().length > 0 &&
+        Boolean(rec.skin) &&
+        typeof rec.skin === 'object' &&
+        typeof rec.skin.id === 'string' &&
+        rec.skin.id.trim().length > 0 &&
+        typeof rec.skin.furColor === 'string'
+      );
+    });
   } catch {
     return [];
   }

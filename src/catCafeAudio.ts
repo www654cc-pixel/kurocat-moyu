@@ -22,7 +22,7 @@ export class CatCafeAudio {
   }
 
   public setAmbientMode(mode: CafeAmbientMode): void {
-    if (this.ambientMode === mode) {
+    if (this.ambientMode === mode && (mode === 'off' || this.ambientGain !== null)) {
       this.syncAmbientGain();
       return;
     }
@@ -254,6 +254,7 @@ export class CatCafeAudio {
   }
 
   public stopAll(): void {
+    this.ambientMode = 'off';
     this.teardownAmbientNodes();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});

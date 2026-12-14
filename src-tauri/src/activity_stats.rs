@@ -379,21 +379,63 @@ pub fn is_tracking_enabled() -> bool {
     TRACKING_ENABLED.load(Ordering::Relaxed)
 }
 
-fn is_valid_iso_date(date: &str) -> bool {
+fn is_leap_year(y: i32) -> bool {
+    (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
+}
+
+fn days_in_month(y: i32, m: u32) -> u32 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap_year(y) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn parse_iso_date(date: &str) -> Option<(i32, u32, u32)> {
     let bytes = date.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return false;
+        return None;
     }
-    let Ok(y) = date[0..4].parse::<i32>() else {
-        return false;
-    };
-    let Ok(m) = date[5..7].parse::<u32>() else {
-        return false;
-    };
-    let Ok(d) = date[8..10].parse::<u32>() else {
-        return false;
-    };
-    (2000..=2100).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d)
+    let y = date[0..4].parse::<i32>().ok()?;
+    let m = date[5..7].parse::<u32>().ok()?;
+    let d = date[8..10].parse::<u32>().ok()?;
+    if !(2000..=2100).contains(&y) || !(1..=12).contains(&m) {
+        return None;
+    }
+    let max_d = days_in_month(y, m);
+    if d < 1 || d > max_d {
+        return None;
+    }
+    Some((y, m, d))
+}
+
+fn is_valid_iso_date(date: &str) -> bool {
+    parse_iso_date(date).is_some()
+}
+
+fn prev_iso_date(date: &str) -> Option<String> {
+    let (mut y, mut m, mut d) = parse_iso_date(date)?;
+    if d > 1 {
+        d -= 1;
+    } else if m > 1 {
+        m -= 1;
+        d = days_in_month(y, m);
+    } else {
+        y -= 1;
+        if y < 2000 {
+            return None;
+        }
+        m = 12;
+        d = 31;
+    }
+    Some(format!("{:04}-{:02}-{:02}", y, m, d))
 }
 
 /// Pure numeric keystroke counter hook — never stores key codes or characters.
@@ -501,14 +543,23 @@ fn build_snapshot(data: &ActivityDiskData, date: &str) -> DailyActivitySnapshot 
         .unwrap_or(1);
     let is_new_record = target_keys > 0 && rank == 1;
 
-    // Count active days streak ending at or before target date
+    // Count consecutive calendar active days ending on `date` (or yesterday if `date` has no activity yet)
+    let has_activity = |iso: &str| -> bool {
+        data.days
+            .get(iso)
+            .map(|r| r.total_keys() > 0 || r.total_clicks() > 0)
+            .unwrap_or(false)
+    };
     let mut streak = 0usize;
-    for (d, r) in data.days.iter().rev() {
-        if d.as_str() > date {
-            continue;
-        }
-        if r.total_keys() > 0 || r.total_clicks() > 0 {
+    let mut cursor = if has_activity(date) {
+        Some(date.to_string())
+    } else {
+        prev_iso_date(date).filter(|prev| has_activity(prev.as_str()))
+    };
+    while let Some(cur) = cursor {
+        if has_activity(cur.as_str()) {
             streak += 1;
+            cursor = prev_iso_date(cur.as_str());
         } else {
             break;
         }
@@ -730,5 +781,32 @@ mod tests {
         assert_eq!(loaded.days.get("2026-12-09").unwrap().total_keys(), 1234);
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn iso_date_validation_and_consecutive_streak_handle_gaps_and_leap_years() {
+        assert!(is_valid_iso_date("2024-02-29"));
+        assert!(!is_valid_iso_date("2026-02-29"));
+        assert!(!is_valid_iso_date("2026-04-31"));
+        assert_eq!(prev_iso_date("2024-03-01").as_deref(), Some("2024-02-29"));
+        assert_eq!(prev_iso_date("2026-03-01").as_deref(), Some("2026-02-28"));
+        assert_eq!(prev_iso_date("2026-01-01").as_deref(), Some("2025-12-31"));
+
+        let mut disk = ActivityDiskData::default();
+        let mut active = DayActivityRecord::default();
+        active.hourly_keys[10] = 100;
+
+        // Gap between Jan 1 and Dec 1 should NOT combine into streak 2
+        disk.days.insert("2026-01-01".to_string(), active.clone());
+        disk.days.insert("2026-12-01".to_string(), active.clone());
+        assert_eq!(build_snapshot(&disk, "2026-12-01").streak_days, 1);
+
+        // Consecutive days Nov 30 + Dec 1 => streak 2, and still 2 on Dec 2 morning before typing
+        disk.days.insert("2026-11-30".to_string(), active.clone());
+        assert_eq!(build_snapshot(&disk, "2026-12-01").streak_days, 2);
+        assert_eq!(build_snapshot(&disk, "2026-12-02").streak_days, 2);
+
+        // Two days without activity resets streak to 0
+        assert_eq!(build_snapshot(&disk, "2026-12-03").streak_days, 0);
     }
 }

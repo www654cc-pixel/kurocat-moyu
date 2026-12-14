@@ -9,13 +9,23 @@
 export function isOpaqueSessionId(raw: string): boolean {
   const s = raw.trim();
   if (!s) return true;
-  if (/^dsh:/i.test(s)) return true;
+  if (/^(dsh|opencode):/i.test(s)) return true;
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return true;
   if (/^[0-9a-f_-]{14,}$/i.test(s)) return true;
   // `<prefix><4+ hex>` optionally followed by more `-`/`_` separated hex groups, so a hyphenated
   // UUID tail such as ZCode's `session_id` ("sess_814b715b-056c-4548-95b8-7a8442952a48") is a
   // machine id too instead of being shown verbatim as the bubble label.
-  if (/^(sess|session|thread|conv|turn|task|t)[_-]?[0-9a-f]{4,}(?:[-_][0-9a-f]+)*$/i.test(s)) return true;
+  if (/^(ses|sess|session|thread|conv|turn|task|chat|traj|trajectory|wb|cb|ag|ws|req|run|t)[_-]?[0-9a-f]{4,}(?:[-_][0-9a-f]+)*$/i.test(s)) {
+    return true;
+  }
+  // Alphanumeric/ULID/base64url machine IDs from OpenCode, WorkBuddy, CodeBuddy, Windsurf, Cursor, etc.
+  // Require at least one digit in the tail so human labels like "thread-pool" or "turn-table" stay verbatim.
+  if (/^(ses|sess|session|thread|conv|turn|chat|wb|cb|ag|ws|req|run)[_-](?=[a-z0-9_-]*\d)[a-z0-9_-]{6,}$/i.test(s)) {
+    return true;
+  }
+  if (/^(traj|trajectory)[_-]\d[a-z0-9_-]*$/i.test(s)) {
+    return true;
+  }
   return false;
 }
 
@@ -143,6 +153,7 @@ export const AGENT_STATUS_TEXT_KEYS: Readonly<Record<string, string>> = {
   '继续处理中…': 'agent.status.continuing',
   '整理结果中…': 'agent.status.summarizing',
   '思考中…': 'agent.status.thinking',
+  '思考写代码中…': 'agent.status.thinking_coding',
   '思考准备中…': 'agent.status.preparing',
   '思考分析中…': 'agent.status.analyzing',
   '重试中…': 'agent.status.retrying',

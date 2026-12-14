@@ -41,15 +41,19 @@ pub(crate) fn cursor_config(exe: &str) -> Value {
     })
 }
 
-pub(crate) fn antigravity_config(exe: &str) -> Value {
+pub(crate) fn shell_hook_command(exe: &str, source: &str) -> String {
     let invocation = if cfg!(windows) {
-        format!("\"{exe}\"") // Antigravity uses cmd.exe on Windows.
+        format!("\"{}\"", exe.replace('"', ""))
     } else {
         sh_path(exe)
     };
+    format!("{invocation} --hook --source {source}")
+}
+
+pub(crate) fn antigravity_config(exe: &str) -> Value {
     let handler = json!({
         "type": "command",
-        "command": format!("{invocation} --hook --source Antigravity"),
+        "command": shell_hook_command(exe, "Antigravity"),
         "timeout": 3
     });
     json!({
@@ -972,5 +976,21 @@ mod tests {
         assert_eq!(fs::read(&agy_path).unwrap(), raw);
 
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn shell_hook_command_quotes_paths_safely() {
+        let cmd = shell_hook_command("/Applications/MoyuBox $1/O'Neil/MoyuBox", "WorkBuddy");
+        if cfg!(windows) {
+            assert_eq!(
+                cmd,
+                "\"/Applications/MoyuBox $1/O'Neil/MoyuBox\" --hook --source WorkBuddy"
+            );
+        } else {
+            assert_eq!(
+                cmd,
+                "'/Applications/MoyuBox $1/O'\\''Neil/MoyuBox' --hook --source WorkBuddy"
+            );
+        }
     }
 }

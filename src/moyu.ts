@@ -47,7 +47,11 @@ import {
 import {
   computeOffWorkCountdown,
   computePaydayCountdown,
+  createInitialOffWorkRitualState,
+  markOffWorkCelebrated,
   nextPiggyScreenMode,
+  stepOffWorkRitualState,
+  type OffWorkRitualState,
 } from './moyuCountdown';
 import {
   createInitialWellnessState,
@@ -82,6 +86,8 @@ export interface MoyuHost {
   isSuppressed: () => boolean;
   onShowToast?: (text: string) => void;
   onWin7OverlayChange?: () => void;
+  /** Called whenever floating overlay visibility (wellness prompt / off-work banner / break pill) changes. */
+  onOverlayLayoutChange?: () => void;
   /** Open the control panel on the salary form (used by clicking the unset piggy bank). */
   openSalarySettings?: () => void;
 }
@@ -239,10 +245,9 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
 
   // Wellness & Off-Work runtime state
   let wellnessState: WellnessState = createInitialWellnessState(formatLocalDateISO());
-  let preOffWorkNotifiedDate = '';
-  let offWorkCelebratedDate = readCelebratedDate();
+  let offWorkRitualState: OffWorkRitualState = createInitialOffWorkRitualState(readCelebratedDate());
   let offWorkBannerOpen = false;
-  let prevWasOffWork: boolean | null = null;
+  let pendingDayCompleteReport: MoyuDailyReport | null = null;
 
   // Today Todo state
   let todoStore: MoyuTodoStore = loadTodoStoreFromStorage(
@@ -290,6 +295,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   const renderWellnessOverlays = (): void => {
     const concealed = Boolean(currentSnap?.bossConcealed) || host.isSuppressed();
     const cfg = currentWellnessConfig();
+    const prevVisibleKey = `${isWellnessPromptVisible() ? 1 : 0}${isBreakPillVisible() ? 1 : 0}${isOffWorkBannerVisible() ? 1 : 0}`;
 
     if (wellnessBubbleEl) {
       const showPrompt = !concealed && !isReportOpen() && wellnessState.phase === 'prompting';
@@ -323,6 +329,11 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       if (showOffwork && offworkTextEl) {
         offworkTextEl.textContent = t('moyu.offwork_celebrate_text');
       }
+    }
+
+    const nextVisibleKey = `${isWellnessPromptVisible() ? 1 : 0}${isBreakPillVisible() ? 1 : 0}${isOffWorkBannerVisible() ? 1 : 0}`;
+    if (nextVisibleKey !== prevVisibleKey) {
+      host.onOverlayLayoutChange?.();
     }
   };
 
@@ -759,9 +770,14 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
         lunchEndMinute: snap.settings.lunchEndMinute,
       });
       const payday = computePaydayCountdown(now, snap.settings.paydayDay);
+      const isZhLocale = getActiveLocale().toLowerCase().startsWith('zh');
       const offLabel = offwork.isOffWork
         ? t('moyu.countdown_offwork_done')
-        : t('moyu.countdown_offwork_short', { time: offwork.formattedCompact });
+        : offwork.phase === 'before_work'
+          ? isZhLocale
+            ? `距上班 ${offwork.formattedCompact}`
+            : `Shift in ${offwork.formattedCompact}`
+          : t('moyu.countdown_offwork_short', { time: offwork.formattedCompact });
       const paydayLabel = payday.isPaydayToday
         ? t('moyu.countdown_payday_today')
         : t('moyu.countdown_payday_short', { days: payday.daysLeft });
@@ -1043,11 +1059,16 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
             const total = snap?.totalKeys ?? 0;
             const punched = snap?.clockOutAt ?? null;
             if (total <= 0 && !punched) return;
-            const keysText = total.toLocaleString(getActiveLocale() || undefined);
-            const hour = String(snap?.peakHour ?? 0);
-            keysEl.textContent = punched
-              ? t('moyu.report_keys_value_punched', { keys: keysText, hour, time: punched })
-              : t('moyu.report_keys_value', { keys: keysText, hour });
+            if (total <= 0 && punched) {
+              const isZhLocale = getActiveLocale().toLowerCase().startsWith('zh');
+              keysEl.textContent = isZhLocale ? `打卡 ${punched}` : `Clocked out ${punched}`;
+            } else {
+              const keysText = total.toLocaleString(getActiveLocale() || undefined);
+              const hour = String(snap?.peakHour ?? 0);
+              keysEl.textContent = punched
+                ? t('moyu.report_keys_value_punched', { keys: keysText, hour, time: punched })
+                : t('moyu.report_keys_value', { keys: keysText, hour });
+            }
             keysRowEl.classList.remove('hidden');
           })
           .catch(() => {});
@@ -1178,10 +1199,19 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       }
     }
 
+    // Dismiss any pending off-work banner once the user opens a receipt so closing
+    // the receipt modal never re-pops a stale "open today's receipt" banner.
+    offWorkBannerOpen = false;
+
     try {
       const dates = await invoke<string[]>('list_moyu_history_dates');
       const fallbackDate = presetReport?.date ?? currentSnap?.date ?? formatLocalDateISO();
-      const list = dates.length > 0 ? dates : [fallbackDate];
+      const dateSet = new Set<string>(
+        Array.isArray(dates) ? dates.filter((d) => typeof d === 'string' && d.trim().length > 0) : [],
+      );
+      if (fallbackDate) dateSet.add(fallbackDate);
+      if (presetReport?.date) dateSet.add(presetReport.date);
+      const list = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
 
       if (dateSelectEl) {
         dateSelectEl.innerHTML = '';
@@ -1202,7 +1232,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
           presetReport,
         ];
       }
-      const anchor = dateSelectEl?.value || fallbackDate;
+      const anchor = presetReport?.date || dateSelectEl?.value || fallbackDate;
       await refreshPeriodView(initialPeriod, anchor);
     } catch {
       if (presetReport) {
@@ -1234,6 +1264,7 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     milestoneFlashText = null;
     hoveredProp = null;
     offWorkBannerOpen = false;
+    pendingDayCompleteReport = null;
     tooltipEl?.classList.add('hidden');
     if (modalEl) modalEl.classList.add('boss-concealed', 'hidden');
     closeTodoPopover(true);
@@ -1456,9 +1487,15 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
     e.stopPropagation();
     offWorkBannerOpen = false;
     renderWellnessOverlays();
-    // Punch out on the receipt moment: records the clock-out time into today's activity record.
-    void invoke('activity_clock_out').catch(() => {});
-    void openReportModal(undefined, 'day');
+    // Punch out first so the receipt modal immediately reflects today's recorded clock-out time.
+    void (async () => {
+      try {
+        await invoke('activity_clock_out');
+      } catch {
+        // Ignore if activity tracking backend is unavailable
+      }
+      await openReportModal(undefined, 'day');
+    })();
   });
 
   btnOffworkCloseEl?.addEventListener('click', (e) => {
@@ -1476,6 +1513,10 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   btnDismissEl?.addEventListener('click', (e) => {
     e.stopPropagation();
     closeReportModal();
+  });
+
+  modalEl?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
   });
 
   modalEl?.addEventListener('mousedown', (e) => {
@@ -1625,29 +1666,51 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
       lunchEndMinute: s.lunchEndMinute,
     });
 
-    if (s.offWorkCelebrationEnabled && !host.isSuppressed()) {
-      if (offwork.isPreOffWork && preOffWorkNotifiedDate !== todayIso) {
-        preOffWorkNotifiedDate = todayIso;
-        host.onShowToast?.(t('moyu.offwork_pre_toast'));
-      }
-      // Celebrate on transition into off-work (not retroactively if user opens app at 10pm)
-      if (
-        prevWasOffWork === false &&
-        offwork.isOffWork &&
-        offWorkCelebratedDate !== todayIso
-      ) {
-        offWorkCelebratedDate = todayIso;
-        writeCelebratedDate(todayIso);
-        offWorkBannerOpen = true;
+    const triggerDayCompleteCheckout = (report: MoyuDailyReport, dateIso: string): void => {
+      pendingDayCompleteReport = null;
+      offWorkBannerOpen = false;
+      offWorkRitualState = markOffWorkCelebrated(offWorkRitualState, dateIso);
+      writeCelebratedDate(dateIso);
+      if (currentSnap?.settings.offWorkCelebrationEnabled !== false) {
         host.getActiveEngine()?.triggerMoyuCelebrateFx();
-        if (s.sfxEnabled) {
-          catAudio.playMoyuMilestone();
-        }
-        renderWellnessOverlays();
-        syncHudBounds();
       }
+      void openReportModal(report, 'day');
+    };
+
+    if (pendingDayCompleteReport && !host.isSuppressed()) {
+      triggerDayCompleteCheckout(pendingDayCompleteReport, todayIso);
     }
-    prevWasOffWork = offwork.isOffWork;
+
+    const prevCelebratedDate = offWorkRitualState.celebratedDate;
+    const ritualRes = stepOffWorkRitualState(offWorkRitualState, {
+      todayIso,
+      workEndMinute: s.workEndMinute,
+      offwork,
+      enabled: Boolean(s.offWorkCelebrationEnabled),
+      suppressed: host.isSuppressed(),
+    });
+    offWorkRitualState = ritualRes.next;
+
+    if (ritualRes.shouldPersistCelebratedDate) {
+      writeCelebratedDate(todayIso);
+    } else if (prevCelebratedDate === todayIso && offWorkRitualState.celebratedDate === '') {
+      // User moved workEndMinute into the future; clear persisted celebration so the new time triggers.
+      writeCelebratedDate('');
+    }
+
+    if (ritualRes.showPreOffWorkToast) {
+      host.onShowToast?.(t('moyu.offwork_pre_toast'));
+    }
+
+    if (ritualRes.triggerOffWorkCelebrate && !isReportOpen()) {
+      offWorkBannerOpen = true;
+      host.getActiveEngine()?.triggerMoyuCelebrateFx();
+      if (s.sfxEnabled) {
+        catAudio.playMoyuMilestone();
+      }
+      renderWellnessOverlays();
+      syncHudBounds();
+    }
 
     // 2. Wellness reminder & break countdown tick (#4)
     const wellnessRes = tickWellnessState(wellnessState, currentWellnessConfig(), {
@@ -1741,9 +1804,28 @@ export async function initMoyuController(host: MoyuHost): Promise<MoyuController
   });
 
   await listen<MoyuDailyReport>('kuro-moyu-day-complete', (ev) => {
-    if (!ev.payload || currentSnap?.bossConcealed) return;
-    host.getActiveEngine()?.triggerMoyuCelebrateFx();
-    void openReportModal(ev.payload, 'day');
+    const report = ev.payload;
+    if (!report || currentSnap?.bossConcealed) return;
+    if (
+      currentSnap &&
+      currentSnap.settings.annualSalaryCents <= 0 &&
+      report.dailySalaryCents <= 0
+    ) {
+      return;
+    }
+    if (host.isSuppressed()) {
+      pendingDayCompleteReport = report;
+      return;
+    }
+    const todayIso = report.date || formatLocalDateISO();
+    pendingDayCompleteReport = null;
+    offWorkBannerOpen = false;
+    offWorkRitualState = markOffWorkCelebrated(offWorkRitualState, todayIso);
+    writeCelebratedDate(todayIso);
+    if (currentSnap?.settings.offWorkCelebrationEnabled !== false) {
+      host.getActiveEngine()?.triggerMoyuCelebrateFx();
+    }
+    void openReportModal(report, 'day');
   });
 
   await listen<{ period?: MoyuReportPeriod } | undefined>('kuro-moyu-open-report', (ev) => {

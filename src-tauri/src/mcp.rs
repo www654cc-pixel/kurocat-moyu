@@ -848,7 +848,15 @@ fn parse_hook_payload_inner(
         .unwrap_or("");
     let err_str = raw
         .get("error")
-        .and_then(|v| v.as_str())
+        .and_then(|e| e.as_str().or_else(|| e.get("message").and_then(|m| m.as_str())))
+        .or_else(|| raw.get("error_message").and_then(|v| v.as_str()))
+        .or_else(|| raw.get("errorMessage").and_then(|v| v.as_str()))
+        .or_else(|| {
+            raw.get("tool_response")
+                .or_else(|| raw.get("toolResponse"))
+                .and_then(|tr| tr.get("error"))
+                .and_then(|e| e.as_str().or_else(|| e.get("message").and_then(|m| m.as_str())))
+        })
         .or_else(|| {
             raw.get("data")
                 .and_then(|d| d.get("error"))
@@ -856,6 +864,15 @@ fn parse_hook_payload_inner(
         })
         .unwrap_or("")
         .trim();
+    let has_tool_error = !err_str.is_empty()
+        || raw.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false)
+        || raw.get("isError").and_then(|v| v.as_bool()).unwrap_or(false)
+        || raw
+            .get("tool_response")
+            .or_else(|| raw.get("toolResponse"))
+            .and_then(|tr| tr.get("is_error").or_else(|| tr.get("isError")))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
     let term_reason = raw
         .get("terminationReason")
         .or_else(|| raw.get("termination_reason"))
@@ -977,7 +994,11 @@ fn parse_hook_payload_inner(
         "pretooluse" | "posttooluse" | "postinvocation" | "beforeshellexecution"
         | "afterfileedit" | "subagentstart" | "tool/call" | "pre_mcp_tool_use"
         | "post_mcp_tool_use" | "beforetool" | "aftertool" => {
-            if !err_str.is_empty() {
+            let is_post_tool = matches!(
+                ev_lower.as_str(),
+                "posttooluse" | "postinvocation" | "afterfileedit" | "post_mcp_tool_use" | "aftertool"
+            );
+            if has_tool_error {
                 return Some(AgentCompanionEvent {
                     kind: "status".to_string(),
                     status: Some("error".to_string()),
@@ -994,6 +1015,24 @@ fn parse_hook_payload_inner(
             });
             }
             if is_user_question_tool(tool_name) {
+                if is_post_tool {
+                    // User just finished answering AskUserQuestion / ExitPlanMode — resume thinking
+                    // instead of falsely re-triggering the waiting chime.
+                    return Some(AgentCompanionEvent {
+                        kind: "status".to_string(),
+                        status: Some("thinking".to_string()),
+                        action: None,
+                        source: Some(source),
+                        session,
+                        text: override_text.or_else(|| Some("继续处理中…".to_string())),
+                        tool: clean_short_text(tool_name, 36),
+                        auto_type: Some(false),
+                        sound: Some(false),
+                        ttl_ms: Some(explicit_ttl.unwrap_or(180_000)),
+                        ts,
+                        ..Default::default()
+                    });
+                }
                 return Some(AgentCompanionEvent {
                     kind: "status".to_string(),
                     status: Some("waiting".to_string()),
@@ -1026,7 +1065,7 @@ fn parse_hook_payload_inner(
             })
         }
         "tool/result" => {
-            if !err_str.is_empty() {
+            if has_tool_error {
                 return Some(AgentCompanionEvent {
                     kind: "status".to_string(),
                     status: Some("error".to_string()),
@@ -1200,7 +1239,7 @@ fn parse_hook_payload_inner(
             if term_reason.eq_ignore_ascii_case("ERROR")
                 || term_reason.eq_ignore_ascii_case("failed")
                 || term_reason.eq_ignore_ascii_case("max-tokens")
-                || !err_str.is_empty()
+                || has_tool_error
             {
                 return Some(AgentCompanionEvent {
                     kind: "status".to_string(),
@@ -1707,7 +1746,14 @@ function describeTool(toolName) {{
 
 function isQuestionTool(toolName) {{
   const t = String(toolName || '').toLowerCase();
-  return t.includes('ask') || t.includes('question') || t.includes('confirm');
+  return t.includes('ask_user')
+    || t.includes('askuser')
+    || t.includes('user_question')
+    || t.includes('request_user_input')
+    || t.includes('exit_plan_mode')
+    || t === 'ask_question'
+    || t === 'question'
+    || t.includes('confirm');
 }}
 
 function postHook(payload) {{
@@ -1806,6 +1852,7 @@ function createBridge() {{
           break;
         case 'permission.asked':
         case 'permission.updated':
+          busySessions.add(sid);
           post(sid, 'waiting', '等你确认权限', {{ sound: true }});
           break;
       }}
@@ -2908,6 +2955,30 @@ fn read_http_body<R: BufRead>(
     Ok(buf)
 }
 
+fn percent_decode_query_component(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn sanitize_direct_agent_event(mut ev: AgentCompanionEvent) -> Option<AgentCompanionEvent> {
     let kind_norm = ev.kind.trim().to_ascii_lowercase();
     if !matches!(kind_norm.as_str(), "status" | "action" | "bubble") {
@@ -2916,11 +2987,18 @@ fn sanitize_direct_agent_event(mut ev: AgentCompanionEvent) -> Option<AgentCompa
     ev.kind = kind_norm;
     ev.status = ev.status.as_deref().and_then(normalize_status).map(str::to_string);
     ev.action = ev.action.as_deref().and_then(normalize_action).map(str::to_string);
+    if ev.kind == "status" && ev.status.is_none() {
+        return None;
+    }
+    if ev.kind == "action" && ev.action.is_none() {
+        return None;
+    }
     ev.source = ev.source.as_deref().and_then(|s| clean_short_text(s, 28));
     ev.session = ev.session.as_deref().and_then(|s| clean_short_text(s, 48));
     ev.text = ev.text.as_deref().and_then(|s| clean_short_text(s, 72));
     ev.tool = ev.tool.as_deref().and_then(|s| clean_short_text(s, 36));
     ev.ttl_ms = ev.ttl_ms.map(|v| v.clamp(1_000, 300_000));
+    sanitize_usage_fields(&mut ev);
     if ev.ts == 0 {
         ev.ts = now_epoch_ms();
     }
@@ -3123,22 +3201,38 @@ fn handle_http_conn(
         let mut source_q: Option<String> = None;
         let mut session_q: Option<String> = None;
         let mut event_q: Option<String> = None;
+        let mut text_q: Option<String> = None;
         for pair in query.split('&') {
             if let Some((k, v)) = pair.split_once('=') {
-                if k == "source" && !v.is_empty() {
-                    source_q = Some(v.to_string());
-                } else if k == "session" && !v.is_empty() {
-                    session_q = Some(v.to_string());
-                } else if (k == "event" || k == "status") && !v.is_empty() {
-                    event_q = Some(v.to_string());
+                if v.is_empty() {
+                    continue;
+                }
+                let decoded = percent_decode_query_component(v);
+                if decoded.trim().is_empty() {
+                    continue;
+                }
+                if k == "source" {
+                    source_q = Some(decoded);
+                } else if k == "session" {
+                    session_q = Some(decoded);
+                } else if k == "event" || k == "status" {
+                    event_q = Some(decoded);
+                } else if k == "text" || k == "message" {
+                    text_q = Some(decoded);
                 }
             }
         }
 
         let dispatched = if path == "/agent/event" {
             if let Ok(mut ev) = serde_json::from_value::<AgentCompanionEvent>(parsed.clone()) {
+                if ev.source.is_none() {
+                    ev.source = source_q.clone();
+                }
                 if ev.session.is_none() {
                     ev.session = session_q.clone();
+                }
+                if ev.text.is_none() {
+                    ev.text = text_q.clone();
                 }
                 attach_usage_from_raw(&mut ev, &parsed);
                 sanitize_direct_agent_event(ev).map(|clean| {
@@ -3151,7 +3245,7 @@ fn handle_http_conn(
                     source_q.as_deref(),
                     session_q.as_deref(),
                     event_q.as_deref(),
-                    None,
+                    text_q.as_deref(),
                 )
                 .map(|ev| {
                     on_agent_event(ev.clone());
@@ -3164,7 +3258,7 @@ fn handle_http_conn(
                 source_q.as_deref(),
                 session_q.as_deref(),
                 event_q.as_deref(),
-                None,
+                text_q.as_deref(),
             )
             .map(|ev| {
                 on_agent_event(ev.clone());
@@ -3664,6 +3758,44 @@ mod tests {
         assert!(oc_js.contains("setup,"));
         assert!(oc_js.contains("server,"));
         assert!(oc_js.contains("session.execution.succeeded"));
+        // Ensure OpenCode's 'task' subagent tool is NOT misclassified as a question tool
+        assert!(!oc_js.contains("t.includes('ask')"));
+
+        // WorkBuddy / Claude Code PostToolUse on AskUserQuestion must resume thinking, NOT re-trigger waiting chime
+        let wb_ask_pre = json!({
+            "hook_event_name": "PreToolUse",
+            "tool_name": "AskUserQuestion",
+            "transcript_path": "/home/u/.workbuddy/session.jsonl"
+        });
+        let ev_ask_pre = parse_hook_payload(&wb_ask_pre, Some("WorkBuddy"), None, None).unwrap();
+        assert_eq!(ev_ask_pre.status.as_deref(), Some("waiting"));
+        assert_eq!(ev_ask_pre.sound, Some(true));
+
+        let wb_ask_post = json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "AskUserQuestion",
+            "transcript_path": "/home/u/.workbuddy/session.jsonl"
+        });
+        let ev_ask_post = parse_hook_payload(&wb_ask_post, Some("WorkBuddy"), None, None).unwrap();
+        assert_eq!(ev_ask_post.status.as_deref(), Some("thinking"));
+        assert_eq!(ev_ask_post.sound, Some(false));
+        assert_eq!(ev_ask_post.text.as_deref(), Some("继续处理中…"));
+
+        // WorkBuddy / Claude Code PostToolUse with tool_response.is_error must surface as error
+        let wb_tool_err = json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Bash",
+            "tool_response": { "is_error": true, "content": "exit 1" }
+        });
+        let ev_tool_err = parse_hook_payload(&wb_tool_err, Some("WorkBuddy"), None, None).unwrap();
+        assert_eq!(ev_tool_err.status.as_deref(), Some("error"));
+
+        // Percent-decoding query parameters for UTF-8 sources & spaces
+        assert_eq!(
+            percent_decode_query_component("%E8%B1%86%E5%8C%85%E5%B7%A5%E4%BD%9C%E7%89%88"),
+            "豆包工作版"
+        );
+        assert_eq!(percent_decode_query_component("WorkBuddy+Pro%202"), "WorkBuddy Pro 2");
     }
 
     #[test]

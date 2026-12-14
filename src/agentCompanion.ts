@@ -98,75 +98,12 @@ interface SessionGuard {
   doneAt: number;
 }
 
-export type AgentBubbleHeadwearTier = 'none' | 'crown' | 'hat' | 'tall';
-
-export interface AgentBubbleAnchorInput {
-  stageHeight: number;
-  peekEdge: 'none' | 'left' | 'right';
-  is3D: boolean;
-  keyboardLayout: string;
-  headphonesOn: boolean;
-  catBreed: string;
-  /** Top-of-head accessory clearance tier (Golden Crown, Plaza hats, fishing straw hat, tall wizard/chef/halo hats). */
-  headwear?: AgentBubbleHeadwearTier;
-}
-
-export interface AgentBubbleAnchorResult {
-  /** Desired CSS `bottom` distance from the window bottom edge so the lowest bubble hugs right above the pet/hat. */
-  desiredBottomPx: number;
-  /** Space already available inside the un-extended pet stage above the bottom-most bubble anchor (can be negative for tall hats). */
-  builtInHeadroomPx: number;
-}
-
-/**
- * Computes the vertical bottom-anchor for the upward-stacking agent bubble container.
- * - Normal mode: clears ears / Naiwa's tall standing silhouette / headphones / Golden Crown / Plaza hats with comfortable breathing room.
- * - Edge-peek mode (`left` / `right`): hugs just above the peeking head + any active headwear.
- * - When tall headwear reaches near the top of `#pet-stage`, `builtInHeadroomPx` may go negative so the native window
- *   transparently expands upward via `bubble_headroom` while keeping the pet anchored at the same screen bottom (#177).
- */
-export function computeAgentBubbleAnchor(input: AgentBubbleAnchorInput): AgentBubbleAnchorResult {
-  const stageH = Math.max(1, input.stageHeight);
-  const topMargin = 6;
-  const gapAbovePet = Math.max(7, Math.min(12, Math.round(stageH * 0.024)));
-  const isDafeiyu = input.catBreed === 'dafeiyu';
-  const isNaiwa = input.catBreed === 'naiwa';
-  const layout = input.keyboardLayout;
-  const headwear: AgentBubbleHeadwearTier = input.headwear ?? 'none';
-
-  let headTopFrac: number;
-  if (input.peekEdge === 'left' || input.peekEdge === 'right') {
-    headTopFrac = isDafeiyu ? 0.285 : isNaiwa ? 0.235 : 0.268;
-  } else if (isDafeiyu) {
-    headTopFrac = layout === '108' ? 0.195 : layout === '98' ? 0.205 : 0.215;
-  } else if (isNaiwa) {
-    // Standing 3D Naiwa frog reaches noticeably higher than a seated cat
-    headTopFrac = layout === '108' ? 0.166 : layout === '98' ? 0.142 : 0.118;
-  } else if (input.is3D) {
-    if (layout === '108') headTopFrac = input.headphonesOn ? 0.165 : 0.188;
-    else if (layout === '98') headTopFrac = input.headphonesOn ? 0.142 : 0.164;
-    else headTopFrac = input.headphonesOn ? 0.120 : 0.142;
-  } else {
-    if (layout === '108') headTopFrac = input.headphonesOn ? 0.105 : 0.135;
-    else if (layout === '98') headTopFrac = input.headphonesOn ? 0.120 : 0.152;
-    else headTopFrac = input.headphonesOn ? 0.136 : 0.172;
-  }
-
-  // Lift bubble cleanly above Golden Crown / Plaza hats / fishing straw hat so headwear is never obscured
-  if (headwear === 'crown') {
-    headTopFrac -= isNaiwa ? 0.078 : 0.074;
-  } else if (headwear === 'hat') {
-    headTopFrac -= isNaiwa ? 0.098 : 0.092;
-  } else if (headwear === 'tall') {
-    headTopFrac -= isNaiwa ? 0.145 : 0.140;
-  }
-
-  const rawAnchorTopPx = Math.round(stageH * headTopFrac) - gapAbovePet;
-  return {
-    desiredBottomPx: Math.max(0, Math.round(stageH - rawAnchorTopPx)),
-    builtInHeadroomPx: rawAnchorTopPx - topMargin,
-  };
-}
+export {
+  computeAgentBubbleAnchor,
+  type AgentBubbleAnchorInput,
+  type AgentBubbleAnchorResult,
+  type AgentBubbleHeadwearTier,
+} from './monologueBubbleLayout';
 
 export interface AgentCompanionOptions {
   bubbleEl: HTMLDivElement | null;
@@ -286,13 +223,15 @@ export class AgentCompanionController {
     }
 
     const rawStatus = ev.kind === 'status' ? (ev.status || 'idle').toLowerCase() : '';
-    // Drop late-arriving tool working events that race behind Stop / turn-end (#128)
+    // Drop late-arriving tool working events that race behind Stop / turn-end (#128), while allowing
+    // genuinely newer turns (e.g. Cursor/OpenCode without UserPromptSubmit) whose timestamp is >=400ms newer.
     if (
       ev.kind === 'status' &&
       rawStatus === 'working' &&
       Boolean(ev.tool) &&
       guard.doneAt > 0 &&
-      nowPerf - guard.doneAt < 1500
+      nowPerf - guard.doneAt < 1500 &&
+      (evTs === 0 || guard.lastTs === 0 || evTs - guard.lastTs < 400)
     ) {
       return;
     }
@@ -303,7 +242,11 @@ export class AgentCompanionController {
     const typingBlocked = Boolean(this.isTypingBlocked?.());
     const target = this.privacyPaused || typingBlocked ? null : this.getTarget();
     const is3d = this.is3DTarget();
-    const ttl = Math.max(1200, Math.min(300_000, ev.ttlMs ?? 6500));
+    const clampTtl = (raw: number | undefined, fallback: number): number => {
+      const n = typeof raw === 'number' && Number.isFinite(raw) ? raw : fallback;
+      return Math.max(1200, Math.min(300_000, n));
+    };
+    const ttl = clampTtl(ev.ttlMs, 6500);
     const meta = formatAgentUsageMeta(ev, resolveCacheHitLabel());
 
     if (ev.kind === 'action' && ev.action) {
@@ -357,7 +300,7 @@ export class AgentCompanionController {
           'working',
           'working',
           wantAutoType,
-          ev.ttlMs ?? 180_000,
+          clampTtl(ev.ttlMs, 180_000),
         );
         break;
       }
@@ -377,7 +320,7 @@ export class AgentCompanionController {
           'thinking',
           'thinking',
           wantAutoType,
-          ev.ttlMs ?? 180_000,
+          clampTtl(ev.ttlMs, 180_000),
         );
         break;
       }
@@ -392,7 +335,7 @@ export class AgentCompanionController {
           'waiting',
           'waiting',
           false,
-          ev.ttlMs ?? 180_000,
+          clampTtl(ev.ttlMs, 180_000),
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('waiting');
@@ -414,7 +357,7 @@ export class AgentCompanionController {
           'done',
           'done',
           false,
-          ev.ttlMs ?? 6_500,
+          clampTtl(ev.ttlMs, 6_500),
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('done');
@@ -431,7 +374,7 @@ export class AgentCompanionController {
           'error',
           'error',
           false,
-          ev.ttlMs ?? 8_500,
+          clampTtl(ev.ttlMs, 8_500),
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('error');
@@ -441,7 +384,7 @@ export class AgentCompanionController {
       default: {
         guard.doneAt = nowPerf;
         if (ev.text) {
-          this.showBubble(sessionKey, displayLabel, ev.text, meta, 'info', 'idle', false, ev.ttlMs ?? 3_200);
+          this.showBubble(sessionKey, displayLabel, ev.text, meta, 'info', 'idle', false, clampTtl(ev.ttlMs, 3_200));
         } else {
           this.hideBubble(sessionKey);
         }

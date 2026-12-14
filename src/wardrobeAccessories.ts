@@ -1313,8 +1313,8 @@ export class AccessoryStage3D {
       const ht = getSlotTransform(lo, 'headset');
       this.applyGroupPivotTransform(this.customHeadsetGroup, 0, 0.24, 0.22, ht, 0.40, 0.38);
       this.buildCustomSlotPlane(this.customHeadsetGroup, customHeadset, 0, 0.24, 0.22, 0.62, 24);
-    } else {
-      this.engine.setHeadphones(Boolean(lo.headset));
+    } else if (typeof lo.headset === 'boolean') {
+      this.engine.setHeadphones(lo.headset);
     }
 
     // 2) HeadTop hat / clip (custom uploaded OR community Plaza accessory OR built-in 3D)
@@ -1358,10 +1358,13 @@ export class AccessoryStage3D {
     }
 
     // 4) Neckwear (custom uploaded OR community Plaza accessory OR built-in 3D, GPU-synced via syncNeckTransform)
-    this.engine.setCollar('none');
     if (allowSlot('neck')) {
       const customNeck = lo.customSlotAccessories?.neck;
       const communityNeck = lo.communitySlotAccessories?.neck;
+      const hasCustomOrPlazaNeck = Boolean(customNeck?.dataUrl || communityNeck?.spec || lo.neck);
+      if (hasCustomOrPlazaNeck) {
+        this.engine.setCollar('none');
+      }
       if (customNeck?.dataUrl) {
         const { r: cr } = this.getCollarMetrics();
         this.buildCustomSlotPlane(this.neckGroup, customNeck, 0, -0.02, (cr + 0.06) * Z_SCALE_3D, 0.36, 24);

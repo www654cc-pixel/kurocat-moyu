@@ -328,7 +328,10 @@ export class LatteArtStudioOverlay {
   private foamBtn!: HTMLButtonElement;
   private cocoaBtn!: HTMLButtonElement;
 
+  private autoBtn!: HTMLButtonElement;
   private readonly canvasSize = 360;
+  private activePointerId: number | null = null;
+  private readonly hostCleanup: Array<() => void> = [];
 
   constructor(
     private readonly hostEl: HTMLElement,
@@ -339,6 +342,16 @@ export class LatteArtStudioOverlay {
 
   public isOpen(): boolean {
     return this.open;
+  }
+
+  public dispose(): void {
+    this.close(true);
+    for (const off of this.hostCleanup) {
+      off();
+    }
+    this.hostCleanup.length = 0;
+    this.hostEl.innerHTML = '';
+    this.hostEl.classList.add('hidden');
   }
 
   private buildDom(): void {
@@ -428,6 +441,7 @@ export class LatteArtStudioOverlay {
       ev.stopPropagation();
       this.stampSignatureTemplate();
     });
+    this.autoBtn = autoBtn;
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
@@ -453,8 +467,30 @@ export class LatteArtStudioOverlay {
     card.append(head, cupWrap, hint, tools);
     this.hostEl.appendChild(card);
 
-    // Prevent clicks inside card from propagating to desktop canvas
-    card.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    // Block all mouse/pointer/context events from leaking through the modal overlay to the desktop stage
+    const swallow = (ev: Event) => ev.stopPropagation();
+    const swallowContext = (ev: Event) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    const onHostPointerDown = (ev: PointerEvent) => {
+      ev.stopPropagation();
+      if (this.open && ev.target === this.hostEl && ev.button === 0) {
+        this.close(false);
+      }
+    };
+    for (const evtName of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick'] as const) {
+      card.addEventListener(evtName, swallow);
+    }
+    card.addEventListener('contextmenu', swallowContext);
+    this.hostEl.addEventListener('mousedown', swallow);
+    this.hostEl.addEventListener('contextmenu', swallowContext);
+    this.hostEl.addEventListener('pointerdown', onHostPointerDown);
+    this.hostCleanup.push(
+      () => this.hostEl.removeEventListener('mousedown', swallow),
+      () => this.hostEl.removeEventListener('contextmenu', swallowContext),
+      () => this.hostEl.removeEventListener('pointerdown', onHostPointerDown),
+    );
 
     // Smooth pointer drawing handlers on the zoomed-in coffee cup
     const getCanvasPt = (ev: PointerEvent) => {
@@ -464,11 +500,37 @@ export class LatteArtStudioOverlay {
       return { x, y };
     };
 
+    const finishStroke = (pointerId?: number) => {
+      if (!this.drawing) return;
+      if (pointerId !== undefined && this.activePointerId !== null && pointerId !== this.activePointerId) {
+        return;
+      }
+      const pid = this.activePointerId;
+      this.drawing = false;
+      this.lastPt = null;
+      this.activePointerId = null;
+      if (pid !== null) {
+        try {
+          if (canvas.hasPointerCapture?.(pid)) {
+            canvas.releasePointerCapture(pid);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     canvas.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || !this.open) return;
+      ev.preventDefault();
       ev.stopPropagation();
-      canvas.setPointerCapture(ev.pointerId);
       this.drawing = true;
+      this.activePointerId = ev.pointerId;
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        // Synthetic / unsupported pointer capture should never block drawing
+      }
       const pt = getCanvasPt(ev);
       this.lastPt = pt;
       this.paintSegment(pt, pt);
@@ -477,6 +539,12 @@ export class LatteArtStudioOverlay {
 
     canvas.addEventListener('pointermove', (ev) => {
       if (!this.drawing || !this.open || !this.lastPt) return;
+      if (this.activePointerId !== null && ev.pointerId !== this.activePointerId) return;
+      // If pointer button was released outside the window without firing pointerup
+      if ((ev.buttons & 1) === 0 && ev.pointerType === 'mouse') {
+        finishStroke(ev.pointerId);
+        return;
+      }
       ev.stopPropagation();
       const pt = getCanvasPt(ev);
       this.paintSegment(this.lastPt, pt);
@@ -485,17 +553,14 @@ export class LatteArtStudioOverlay {
     });
 
     const endDraw = (ev: PointerEvent) => {
-      if (!this.drawing) return;
-      this.drawing = false;
-      this.lastPt = null;
-      try {
-        canvas.releasePointerCapture(ev.pointerId);
-      } catch {
-        // ignore
-      }
+      finishStroke(ev.pointerId);
     };
+    const onWindowBlur = () => finishStroke();
     canvas.addEventListener('pointerup', endDraw);
     canvas.addEventListener('pointercancel', endDraw);
+    canvas.addEventListener('lostpointercapture', endDraw);
+    window.addEventListener('blur', onWindowBlur);
+    this.hostCleanup.push(() => window.removeEventListener('blur', onWindowBlur));
   }
 
   private setBrush(mode: BrushMode): void {
@@ -508,11 +573,13 @@ export class LatteArtStudioOverlay {
     this.currentDrink = drink;
     this.open = true;
     this.drawing = false;
+    this.activePointerId = null;
     this.hasUserStrokes = false;
     this.lastPt = null;
     this.setBrush('foam');
     this.userCtx.clearRect(0, 0, this.canvasSize, this.canvasSize);
 
+    this.autoBtn.classList.toggle('hidden', !drink.latteArt);
     this.titleEl.textContent = `🎨 ${drink.emoji} ${drink.zhName} · ${drink.latteArtZh || '自由拉花'}`;
     this.hintEl.textContent = '按住杯面画奶泡 / 雕花，画完点「出杯」直接印到 3D 杯子上！';
 
@@ -524,6 +591,8 @@ export class LatteArtStudioOverlay {
     if (!this.open) return;
     this.open = false;
     this.drawing = false;
+    this.lastPt = null;
+    this.activePointerId = null;
     this.hostEl.classList.add('hidden');
     if (!silent) {
       this.callbacks.onCancel();
@@ -552,6 +621,26 @@ export class LatteArtStudioOverlay {
     const r = this.canvasSize * 0.46;
     const cx = this.canvasSize * 0.5;
     const cy = this.canvasSize * 0.5;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const isDot = dist < 0.5;
+
+    const strokeOrDot = (color: string, width: number, composite: GlobalCompositeOperation) => {
+      ctx.globalCompositeOperation = composite;
+      if (isDot) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, width * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    };
+
     // Clip cleanly inside circular cup surface
     ctx.save();
     ctx.beginPath();
@@ -561,29 +650,13 @@ export class LatteArtStudioOverlay {
     ctx.lineJoin = 'round';
 
     if (this.brush === 'foam') {
-      // Soft outer creamy crema halo
-      ctx.strokeStyle = 'rgba(255, 245, 228, 0.34)';
-      ctx.lineWidth = 28;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-
-      // Velvety silky milk foam core
-      ctx.strokeStyle = dr.foamHex || '#fffaf0';
-      ctx.lineWidth = 17;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      // Crisp velvety milk foam core on top
+      strokeOrDot(dr.foamHex || '#fffaf0', 17, 'source-over');
+      // Soft outer creamy crema halo painted BEHIND strokes so overlapping segments never smear/bead over foam or cocoa!
+      strokeOrDot('rgba(255, 245, 228, 0.34)', 27, 'destination-over');
     } else {
       // Crisp dark espresso / chocolate carving needle
-      ctx.strokeStyle = '#3b1d0d';
-      ctx.lineWidth = 7.5;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      strokeOrDot('#3b1d0d', 7.5, 'source-over');
     }
     ctx.restore();
 
@@ -673,6 +746,8 @@ export class LatteArtStudioOverlay {
     const drew = this.hasUserStrokes;
     this.open = false;
     this.drawing = false;
+    this.lastPt = null;
+    this.activePointerId = null;
     this.hostEl.classList.add('hidden');
     this.callbacks.onComplete(out, drew);
   }

@@ -808,6 +808,23 @@ fn is_valid_date_str(date: &str) -> bool {
         && NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
 }
 
+/// Validates PNG receipt export tags:
+/// - Daily: `YYYY-MM-DD`
+/// - Weekly: `week-YYYY-MM-DD`
+/// - Monthly: `month-YYYY-MM`
+fn is_valid_report_export_tag(tag: &str) -> bool {
+    if is_valid_date_str(tag) {
+        return true;
+    }
+    if let Some(week_start) = tag.strip_prefix("week-") {
+        return is_valid_date_str(week_start);
+    }
+    if let Some(month_key) = tag.strip_prefix("month-") {
+        return month_key.len() == 7 && is_valid_date_str(&format!("{month_key}-01"));
+    }
+    false
+}
+
 fn day_path(date: &str) -> Option<PathBuf> {
     if !is_valid_date_str(date) {
         return None;
@@ -1090,11 +1107,13 @@ fn start_moyu_ticker(app: &AppHandle) {
                 let need_periodic_flush =
                     last_flush.elapsed() >= Duration::from_secs(DISK_FLUSH_INTERVAL_SECS)
                         && snap.in_paid_window;
-                let flush_day = if outcome.day_completed || need_periodic_flush {
-                    Some(guard.day.clone())
-                } else {
-                    None
-                };
+                let exited_paid_window = prev_in_paid && !snap.in_paid_window;
+                let flush_day =
+                    if outcome.day_completed || need_periodic_flush || exited_paid_window {
+                        Some(guard.day.clone())
+                    } else {
+                        None
+                    };
                 (outcome, snap, flush_day)
             };
 
@@ -1415,8 +1434,11 @@ pub fn trigger_wellness_break_from_menu(app: AppHandle, action: Option<String>) 
 
 #[tauri::command]
 pub fn save_moyu_report_png(date: String, png_base64: String) -> Result<String, String> {
-    if !is_valid_date_str(&date) {
-        return Err("Invalid date format (expected YYYY-MM-DD)".to_string());
+    if !is_valid_report_export_tag(&date) {
+        return Err(
+            "Invalid export date tag (expected YYYY-MM-DD, week-YYYY-MM-DD, or month-YYYY-MM)"
+                .to_string(),
+        );
     }
     let bytes = decode_base64(&png_base64)?;
     if bytes.len() > 12 * 1024 * 1024 {
@@ -1458,6 +1480,23 @@ mod tests {
         assert_eq!(amt.work_earned_cents, 150_000);
         assert_eq!(amt.earned_total_cents, 200_000);
         assert_eq!(amt.work_earned_cents + amt.fish_earned_cents, amt.daily_salary_cents);
+    }
+
+    #[test]
+    fn report_export_tag_accepts_day_week_month_and_rejects_traversal() {
+        assert!(is_valid_report_export_tag("2026-12-13"));
+        assert!(is_valid_report_export_tag("week-2026-12-07"));
+        assert!(is_valid_report_export_tag("month-2026-12"));
+        assert!(is_valid_report_export_tag("month-2024-02"));
+
+        assert!(!is_valid_report_export_tag(""));
+        assert!(!is_valid_report_export_tag("2026-02-30"));
+        assert!(!is_valid_report_export_tag("week-2026-02-30"));
+        assert!(!is_valid_report_export_tag("month-2026-13"));
+        assert!(!is_valid_report_export_tag("month-2026-00"));
+        assert!(!is_valid_report_export_tag("month-2026-12-01"));
+        assert!(!is_valid_report_export_tag("../2026-12-13"));
+        assert!(!is_valid_report_export_tag("week-../evil"));
     }
 
     #[test]

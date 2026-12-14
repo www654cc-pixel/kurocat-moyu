@@ -16,6 +16,7 @@ export interface DesktopCafeCallbacks {
   isSoundMuted(): boolean;
   getSoundVolume(): number;
   isPrivacyActive(): boolean;
+  hasCustomHeadAccessory?(): boolean;
   onSnapshotChange?(snap: CafeRuntimeSnapshot): void;
 }
 
@@ -38,6 +39,7 @@ export class DesktopCafeController {
   private active = false;
   private disposed = false;
   private menuOpen = false;
+  private lastPopoverKey = '';
 
   private statusFillEl: HTMLSpanElement | null = null;
   private statusTextEl: HTMLSpanElement | null = null;
@@ -81,6 +83,7 @@ export class DesktopCafeController {
   ) {
     this.controller = new CatCafeController3D(engine3d, hudCanvas);
     this.controller.isPrivacyActive = () => this.callbacks.isPrivacyActive();
+    this.controller.hasCustomHeadAccessory = () => this.callbacks.hasCustomHeadAccessory?.() ?? false;
     this.controller.onSnapshot = (snap) => {
       this.renderToolbar(snap);
       this.callbacks.onSnapshotChange?.(snap);
@@ -127,6 +130,14 @@ export class DesktopCafeController {
 
   public getSnapshot(): CafeRuntimeSnapshot {
     return this.controller.getSnapshot();
+  }
+
+  public isLatteStudioOpen(): boolean {
+    return Boolean(this.latteStudio?.isOpen());
+  }
+
+  public closeLatteStudio(): void {
+    this.latteStudio?.close(false);
   }
 
   private openInteractiveLatteStudio(drink: CafeDrinkSpec): void {
@@ -179,6 +190,7 @@ export class DesktopCafeController {
     this.hudCanvas.removeEventListener('pointerdown', this.onHudPointerDown);
     this.hudCanvas.removeEventListener('pointermove', this.onHudPointerMove);
     this.hudCanvas.removeEventListener('pointerleave', this.onHudPointerLeave);
+    this.latteStudio?.dispose();
     this.topBarEl.innerHTML = '';
     this.controller.dispose();
   }
@@ -187,7 +199,7 @@ export class DesktopCafeController {
     this.menuOpen = open;
     if (this.menuPopoverEl) {
       this.menuPopoverEl.classList.toggle('hidden', !open);
-      if (open) this.renderDrinkPopover();
+      if (open) this.renderDrinkPopover(true);
     }
   }
 
@@ -196,11 +208,15 @@ export class DesktopCafeController {
 
     const popover = document.createElement('div');
     popover.className = 'kc-cafe-popover hidden';
+    popover.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    popover.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.menuPopoverEl = popover;
     this.topBarEl.appendChild(popover);
 
     const bar = document.createElement('div');
     bar.className = 'kc-cafe-topbar-inner';
+    bar.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    bar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
     // 1) Drag Handle
     const dragBtn = document.createElement('button');
@@ -240,7 +256,7 @@ export class DesktopCafeController {
     latteBtn.textContent = '🎨 拉花';
     latteBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      if (this.controller.canInterveneLatteArt()) {
+      if (this.controller.prepareLatteArtIntervention()) {
         this.openInteractiveLatteStudio(this.controller.getSnapshot().currentDrink);
       }
     });
@@ -286,9 +302,19 @@ export class DesktopCafeController {
     this.topBarEl.appendChild(bar);
   }
 
-  private renderDrinkPopover(): void {
+  private getPopoverStateKey(): string {
+    const p = this.controller.persisted;
+    const counts = CAFE_DRINKS.map((d) => Number(p.drinkCounts[d.id] || 0)).join(',');
+    return `${p.selectedDrinkId}|${counts}`;
+  }
+
+  private renderDrinkPopover(force = false): void {
     const pop = this.menuPopoverEl;
     if (!pop) return;
+    const key = this.getPopoverStateKey();
+    if (!force && key === this.lastPopoverKey && pop.childElementCount > 0) return;
+    this.lastPopoverKey = key;
+
     const p = this.controller.persisted;
     const unlocked = Object.keys(p.drinkCounts).length;
 
@@ -304,7 +330,7 @@ export class DesktopCafeController {
     autoBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.controller.setSelectedDrink('auto');
-      this.renderDrinkPopover();
+      this.renderDrinkPopover(true);
     });
     head.appendChild(autoBtn);
     pop.appendChild(head);
@@ -357,8 +383,10 @@ export class DesktopCafeController {
       }
     }
     if (this.latteBtnEl) {
-      const showLatteBtn = snap.phase === 'frothing' && Boolean(snap.currentDrink.latteArt);
+      const showLatteBtn = this.controller.canInterveneLatteArt();
+      const isFrothing = snap.phase === 'frothing';
       this.latteBtnEl.classList.toggle('hidden', !showLatteBtn);
+      this.latteBtnEl.classList.toggle('is-frothing', showLatteBtn && isFrothing);
     }
     if (this.cupsBtnEl) {
       this.cupsBtnEl.textContent = `☕ ${snap.todayCups}杯`;
@@ -370,7 +398,7 @@ export class DesktopCafeController {
       this.ambientBtnEl.classList.toggle('is-on', snap.ambientMode !== 'off');
     }
     if (this.menuOpen) {
-      this.renderDrinkPopover();
+      this.renderDrinkPopover(false);
     }
   }
 }

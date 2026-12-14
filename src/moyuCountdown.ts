@@ -163,3 +163,156 @@ export function computePaydayCountdown(now: Date, paydayDayRaw: number): PaydayC
     nextPaydayIso,
   };
 }
+
+export interface OffWorkRitualState {
+  prevWasOffWork: boolean | null;
+  lastWorkEndMinute: number | null;
+  lastDateIso: string;
+  preOffWorkNotifiedDate: string;
+  celebratedDate: string;
+}
+
+export interface OffWorkRitualStepResult {
+  next: OffWorkRitualState;
+  showPreOffWorkToast: boolean;
+  triggerOffWorkCelebrate: boolean;
+  shouldPersistCelebratedDate: boolean;
+}
+
+export function createInitialOffWorkRitualState(celebratedDate = ''): OffWorkRitualState {
+  return {
+    prevWasOffWork: null,
+    lastWorkEndMinute: null,
+    lastDateIso: '',
+    preOffWorkNotifiedDate: '',
+    celebratedDate,
+  };
+}
+
+export function markOffWorkCelebrated(
+  state: OffWorkRitualState,
+  todayIso: string,
+): OffWorkRitualState {
+  return {
+    ...state,
+    celebratedDate: todayIso,
+  };
+}
+
+/**
+ * Advances the daily off-work ritual state machine by one tick:
+ * - Never triggers retroactively on first tick after launch (e.g. opening app at 22:00).
+ * - Never fires falsely when user edits `workEndMinute` in settings; if moved forward
+ *   into the future (`!isOffWork`), resets today's celebrated/pre-notice flags so the
+ *   rescheduled clock-out time still triggers normally.
+ * - Preserves pending `false -> true` transitions while `suppressed` is true (e.g. during
+ *   password privacy guard or pause) so off-work celebration is never permanently swallowed.
+ */
+export function stepOffWorkRitualState(
+  state: OffWorkRitualState,
+  params: {
+    todayIso: string;
+    workEndMinute: number;
+    offwork: Pick<OffWorkCountdown, 'isPreOffWork' | 'isOffWork'>;
+    enabled: boolean;
+    suppressed: boolean;
+  },
+): OffWorkRitualStepResult {
+  const { todayIso, workEndMinute, offwork, enabled, suppressed } = params;
+
+  // Date rollover or first observation -> establish baseline without retroactive trigger
+  if (state.prevWasOffWork === null || state.lastDateIso !== todayIso) {
+    const next: OffWorkRitualState = {
+      ...state,
+      prevWasOffWork: offwork.isOffWork,
+      lastWorkEndMinute: workEndMinute,
+      lastDateIso: todayIso,
+    };
+    return {
+      next,
+      showPreOffWorkToast: false,
+      triggerOffWorkCelebrate: false,
+      shouldPersistCelebratedDate: false,
+    };
+  }
+
+  // User changed workEndMinute in settings -> re-baseline without falsely triggering mid-edit
+  if (state.lastWorkEndMinute !== null && state.lastWorkEndMinute !== workEndMinute) {
+    const next: OffWorkRitualState = {
+      ...state,
+      prevWasOffWork: offwork.isOffWork,
+      lastWorkEndMinute: workEndMinute,
+      celebratedDate: !offwork.isOffWork && state.celebratedDate === todayIso ? '' : state.celebratedDate,
+      preOffWorkNotifiedDate:
+        !offwork.isPreOffWork && !offwork.isOffWork && state.preOffWorkNotifiedDate === todayIso
+          ? ''
+          : state.preOffWorkNotifiedDate,
+    };
+    return {
+      next,
+      showPreOffWorkToast: false,
+      triggerOffWorkCelebrate: false,
+      shouldPersistCelebratedDate: false,
+    };
+  }
+
+  if (!enabled) {
+    return {
+      next: {
+        ...state,
+        prevWasOffWork: offwork.isOffWork,
+        lastWorkEndMinute: workEndMinute,
+      },
+      showPreOffWorkToast: false,
+      triggerOffWorkCelebrate: false,
+      shouldPersistCelebratedDate: false,
+    };
+  }
+
+  // While suppressed (privacy guard / paused), hold `prevWasOffWork = false` if off-work arrived
+  // so the celebration fires cleanly as soon as suppression ends.
+  if (suppressed) {
+    const heldPrev = state.prevWasOffWork === false && offwork.isOffWork ? false : offwork.isOffWork;
+    return {
+      next: {
+        ...state,
+        prevWasOffWork: heldPrev,
+        lastWorkEndMinute: workEndMinute,
+      },
+      showPreOffWorkToast: false,
+      triggerOffWorkCelebrate: false,
+      shouldPersistCelebratedDate: false,
+    };
+  }
+
+  let preOffWorkNotifiedDate = state.preOffWorkNotifiedDate;
+  let celebratedDate = state.celebratedDate;
+  let showPreOffWorkToast = false;
+  let triggerOffWorkCelebrate = false;
+  let shouldPersistCelebratedDate = false;
+
+  if (offwork.isPreOffWork && preOffWorkNotifiedDate !== todayIso) {
+    preOffWorkNotifiedDate = todayIso;
+    showPreOffWorkToast = true;
+  }
+
+  if (state.prevWasOffWork === false && offwork.isOffWork && celebratedDate !== todayIso) {
+    celebratedDate = todayIso;
+    triggerOffWorkCelebrate = true;
+    shouldPersistCelebratedDate = true;
+  }
+
+  return {
+    next: {
+      prevWasOffWork: offwork.isOffWork,
+      lastWorkEndMinute: workEndMinute,
+      lastDateIso: todayIso,
+      preOffWorkNotifiedDate,
+      celebratedDate,
+    },
+    showPreOffWorkToast,
+    triggerOffWorkCelebrate,
+    shouldPersistCelebratedDate,
+  };
+}
+

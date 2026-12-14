@@ -26,6 +26,12 @@ test('agent companion label: ids that were already opaque stay opaque', () => {
   for (const id of [
     '',
     'dsh:abc123',
+    'opencode:default',
+    'opencode:ses_3a91c8f0',
+    'ses_01JXYZ9aBcDe',
+    'wb_9k2mPqR8xL',
+    'cb_8a7b6c5d4e',
+    'traj-42',
     '8f4c2d1e-7b3a-4c5d-9e6f-1a2b3c4d5e6f',
     'sess_abc123',
     'task-1234',
@@ -37,6 +43,9 @@ test('agent companion label: ids that were already opaque stay opaque', () => {
     assert.equal(isOpaqueSessionId(id), true, id);
     assert.equal(labelFor(id, 'Cursor'), 'Cursor', id);
   }
+  assert.equal(labelFor('opencode:ses_3a91c8f0', 'OpenCode'), 'OpenCode');
+  assert.equal(labelFor('wb_9k2mPqR8xL', 'WorkBuddy'), 'WorkBuddy');
+  assert.equal(labelFor('traj-42', 'Windsurf'), 'Windsurf');
 });
 
 test('agent companion label: custom session names are still shown verbatim', () => {
@@ -157,6 +166,7 @@ test('agent status text: zh-CN catalog reproduces the wire strings', () => {
 test('agent status text: built-in Chinese texts are translated, custom texts pass through', () => {
   const en = translatorFor('en-US');
   assert.equal(localizeAgentStatusText('写代码中…', en), 'Writing code…');
+  assert.equal(localizeAgentStatusText('思考写代码中…', en), 'Thinking & coding…');
   assert.equal(localizeAgentStatusText('任务完成！', en), 'Task complete!');
   assert.equal(localizeAgentStatusText('等待你确认操作', en), 'Waiting for your confirmation');
   assert.equal(localizeAgentStatusText('调用 mcp__github__search…', en), 'Calling mcp__github__search…');

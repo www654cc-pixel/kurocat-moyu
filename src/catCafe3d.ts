@@ -516,6 +516,69 @@ function buildBodyHuggingPatch(
   return { geo, restLocal };
 }
 
+export interface LoupeHitArea {
+  cx: number;
+  cy: number;
+  r: number;
+  pill?: { x: number; y: number; w: number; h: number };
+}
+
+export function isPointInLoupeHitArea(
+  px: number,
+  py: number,
+  area: LoupeHitArea | null,
+  circlePad = 14,
+): boolean {
+  if (!area) return false;
+  if (Math.hypot(px - area.cx, py - area.cy) <= area.r + circlePad) return true;
+  if (area.pill) {
+    const p = area.pill;
+    const pad = 4;
+    if (px >= p.x - pad && px <= p.x + p.w + pad && py >= p.y - pad && py <= p.y + p.h + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Universal rounded-rectangle path helper (safe on Safari <15.4 & Chrome <99 without ctx.roundRect). */
+export function traceRoundedRect(
+  ctx: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'closePath'>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): void {
+  const r = Math.max(0, Math.min(radius, w * 0.5, h * 0.5));
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/** Shallow domed latte-art cap conforming smoothly to the microfoam pillow with top-down planar UVs. */
+function createLatteArtDomeGeometry(radius = 0.1235, yScale = 0.22): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.47);
+  geo.scale(1, yScale, 1);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    uv.setXY(i, x / (radius * 2) + 0.5, 0.5 - z / (radius * 2));
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class CatCafeController3D {
   private readonly rig: KuroCat3DRigBridge;
   private readonly hudCtx: CanvasRenderingContext2D;
@@ -600,7 +663,7 @@ export class CatCafeController3D {
   private boostGlow = 0;
   private hoveredSlotIdx = -1;
   private hoveredLatteTarget = false;
-  private loupeHitRect: { cx: number; cy: number; r: number } | null = null;
+  private loupeHitRect: LoupeHitArea | null = null;
 
   // Strictly incremental animation phase accumulators (ZERO `Math.sin(t * dynamicFreq)`)
   private idlePhase = 0;
@@ -633,6 +696,7 @@ export class CatCafeController3D {
   public onSnapshot?: (snap: CafeRuntimeSnapshot) => void;
   public onOpenLatteStudio?: (drink: CafeDrinkSpec) => void;
   public isPrivacyActive: () => boolean = () => false;
+  public hasCustomHeadAccessory: () => boolean = () => false;
 
   constructor(
     private readonly engine3d: KuroCatEngine3D,
@@ -742,11 +806,19 @@ export class CatCafeController3D {
     foamMesh.position.y = 0.205;
 
     const artMat = this.track(
-      new THREE.MeshBasicMaterial({ map: null, transparent: true, opacity: 0, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        map: null,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
     );
-    const artMesh = new THREE.Mesh(this.track(new THREE.CircleGeometry(0.122, 26)), artMat);
-    artMesh.rotation.x = -Math.PI / 2;
-    artMesh.position.y = 0.233;
+    const artMesh = new THREE.Mesh(this.track(createLatteArtDomeGeometry(0.1235, 0.22)), artMat);
+    artMesh.position.y = 0.205 + 0.0028;
+    artMesh.renderOrder = 2;
 
     targetGroup.add(mugOuter, mugBottom, mugInner, mugRim, mugHandle, liquidMesh, foamMesh, artMesh);
     return { liquidMesh, liquidMat, foamMesh, foamMat, artMesh, artMat };
@@ -935,7 +1007,7 @@ export class CatCafeController3D {
       parts.liquidMesh.scale.set(1, 0.96, 1);
       parts.liquidMesh.position.y = 0.036 + 0.175 * 0.96 * 0.5;
       parts.foamMesh.position.y = 0.204;
-      parts.artMesh.position.y = 0.233;
+      parts.artMesh.position.y = 0.204 + 0.0028;
       // Gently tilt served cups 10° toward camera so their cute face & top latte art both sparkle!
       mugSub.rotation.x = 0.14;
       slotGroup.add(mugSub);
@@ -1214,6 +1286,9 @@ export class CatCafeController3D {
     slot.drink = drink;
     slot.customArtCanvas = customCanvas;
     if (!drink) {
+      slot.artMat.map = null;
+      slot.artMat.opacity = 0;
+      slot.artMat.needsUpdate = true;
       slot.group.visible = false;
       slot.artMesh.visible = false;
       return;
@@ -1288,7 +1363,7 @@ export class CatCafeController3D {
 
     this.root.visible = true;
     this.rig.headMount.add(this.beretGroup);
-    this.beretGroup.visible = true;
+    this.beretGroup.visible = !this.isPrivacyActive() && !this.hasCustomHeadAccessory();
     this.apronGroup.visible = true;
 
     this.rig.orbitAzimuthTarget = this.cafeOrbitAz;
@@ -1417,6 +1492,8 @@ export class CatCafeController3D {
         s.customArtTex = null;
       }
     }
+    this.pausedBrew = null;
+    this.loupeHitRect = null;
     this.root.removeFromParent();
     for (const res of this.disposables) {
       try {
@@ -1433,7 +1510,24 @@ export class CatCafeController3D {
   }
 
   public canInterveneLatteArt(): boolean {
-    return this.active && this.phase === 'frothing' && Boolean(this.currentDrink.latteArt);
+    return (
+      this.active &&
+      Boolean(this.currentDrink.latteArt) &&
+      (this.phase === 'grinding' || this.phase === 'pouring' || this.phase === 'frothing')
+    );
+  }
+
+  /** Fast-forwards grinding/pouring cleanly into frothing so the user can jump into Latte Art right away! */
+  public prepareLatteArtIntervention(): boolean {
+    if (!this.canInterveneLatteArt()) return false;
+    if (this.phase === 'grinding' || this.phase === 'pouring') {
+      this.phase = 'frothing';
+      this.phaseTime = 4.0;
+      this.servedBellRung = false;
+      this.syncDrinkColors();
+      this.emitSnapshot(true);
+    }
+    return true;
   }
 
   public setInteractiveLattePaused(paused: boolean): void {
@@ -1462,7 +1556,9 @@ export class CatCafeController3D {
     this.phase = 'serving';
     this.phaseTime = 0;
     this.servedBellRung = false;
-    this.servingTargetSlot = this.findFirstEmptyTraySlot();
+    const emptySlot = this.findFirstEmptyTraySlot();
+    // If all 3 tray slots were already full (e.g., opened studio directly), replace slot 0 so the custom mug never vanishes.
+    this.servingTargetSlot = emptySlot >= 0 ? emptySlot : 0;
     this.audio.playPetPurr();
     this.spawnGlyph('🎨', new THREE.Vector3(BREW_MUG_POS.x, 1.05, BREW_MUG_POS.z), 22);
     this.spawnGlyph('✨', new THREE.Vector3(BREW_MUG_POS.x + 0.16, 1.15, BREW_MUG_POS.z), 18);
@@ -1474,8 +1570,14 @@ export class CatCafeController3D {
   }
 
   private clearActiveCustomArt(): void {
-    if (this.activeCustomArtTex) {
-      this.activeCustomArtTex.dispose();
+    const prevTex = this.activeCustomArtTex;
+    if (prevTex) {
+      if (this.latteArtMat.map === prevTex) {
+        this.latteArtMat.map = null;
+        this.latteArtMat.opacity = 0;
+        this.latteArtMat.needsUpdate = true;
+      }
+      prevTex.dispose();
       this.activeCustomArtTex = null;
     }
     this.activeCustomArtCanvas = null;
@@ -1484,9 +1586,22 @@ export class CatCafeController3D {
   public setSelectedDrink(id: CafeDrinkId | 'auto'): void {
     this.persisted.selectedDrinkId = id;
     if (id !== 'auto') {
-      this.currentDrink = getCafeDrinkSpec(id);
-      this.clearActiveCustomArt();
-      this.syncDrinkColors();
+      const nextDrink = getCafeDrinkSpec(id);
+      if (this.phase === 'serving') {
+        // Let the current cup finish sliding onto the tray intact; next cup uses the selected drink.
+      } else if (this.phase === 'sipping') {
+        if (this.pausedBrew) {
+          this.pausedBrew.drink = nextDrink;
+          this.pausedBrew.customArtCanvas = null;
+        }
+        this.currentDrink = nextDrink;
+        this.clearActiveCustomArt();
+        this.syncDrinkColors();
+      } else {
+        this.currentDrink = nextDrink;
+        this.clearActiveCustomArt();
+        this.syncDrinkColors();
+      }
     }
     saveCafeState(this.persisted);
     this.emitSnapshot(true);
@@ -1551,15 +1666,14 @@ export class CatCafeController3D {
   }
 
   private hitTestLatteTarget(normX: number, normY: number): boolean {
-    if (!this.canInterveneLatteArt()) return false;
+    if (!this.active || this.phase !== 'frothing' || !this.currentDrink.latteArt) return false;
     const rect = this.hudCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
     const px = normX * rect.width;
     const py = normY * rect.height;
-    // 1) Check circular latte-art loupe badge if visible
-    if (this.loupeHitRect) {
-      const dl = Math.hypot(px - this.loupeHitRect.cx, py - this.loupeHitRect.cy);
-      if (dl <= this.loupeHitRect.r + 18) return true;
+    // 1) Check circular latte-art loupe badge AND its caption pill beneath it
+    if (isPointInLoupeHitArea(px, py, this.loupeHitRect, 14)) {
+      return true;
     }
     // 2) Check center brewing mug itself
     this.tmpProj.set(BREW_MUG_POS.x, BREW_MUG_POS.y + 0.14, BREW_MUG_POS.z).project(this.rig.camera);
@@ -1672,7 +1786,6 @@ export class CatCafeController3D {
 
     // 2) Second priority: clicking the center mug or latte-art loupe during frothing on a 5-latte-art drink opens Zoomed Latte Studio!
     if (this.hitTestLatteTarget(normX, normY) && this.onOpenLatteStudio) {
-      this.interactiveLattePaused = true;
       this.onOpenLatteStudio(this.currentDrink);
       return;
     }
@@ -1804,7 +1917,7 @@ export class CatCafeController3D {
     this.rig.desk.deskGroup.visible = false;
     this.rig.desk.deskGroup.position.y = -2.0;
     this.root.visible = true;
-    this.beretGroup.visible = !privacy;
+    this.beretGroup.visible = !privacy && !this.hasCustomHeadAccessory();
     this.apronGroup.visible = true;
 
     this.rig.orbitAzimuthTarget = this.cafeOrbitAz;
@@ -1926,7 +2039,16 @@ export class CatCafeController3D {
           const pb = this.pausedBrew;
           this.pausedBrew = null;
           this.currentDrink = pb.drink;
-          this.activeCustomArtCanvas = pb.customArtCanvas;
+          this.clearActiveCustomArt();
+          if (pb.customArtCanvas) {
+            this.activeCustomArtCanvas = pb.customArtCanvas;
+            const maxAniso = this.rig.renderer?.capabilities?.getMaxAnisotropy?.() ?? 8;
+            const tex = new THREE.CanvasTexture(pb.customArtCanvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = Math.max(1, Math.min(16, maxAniso));
+            tex.needsUpdate = true;
+            this.activeCustomArtTex = tex;
+          }
           this.syncDrinkColors();
           this.phase = pb.phase;
           this.phaseTime = pb.phaseTime;
@@ -2025,7 +2147,7 @@ export class CatCafeController3D {
             : 0;
     this.latteArtMat.opacity = artAlpha;
     this.latteArtMesh.visible = artAlpha > 0.02;
-    this.latteArtMesh.position.y = topY + 0.026;
+    this.latteArtMesh.position.y = this.mugFoamMesh.position.y + 0.0028;
 
     // Position & Proud Latte-Art Tilt / Slide-to-Right-Tray during Serving!
     if (this.phase === 'serving') {
@@ -2208,7 +2330,7 @@ export class CatCafeController3D {
       this.sipLiquidMesh.position.y = 0.036 + 0.175 * Math.max(0.08, sipFill) * 0.5;
       this.sipFoamMesh.position.y = sipTopY - 0.002;
       this.sipFoamMesh.visible = sipFill > 0.15;
-      this.sipArtMesh.position.y = sipTopY + 0.026;
+      this.sipArtMesh.position.y = this.sipFoamMesh.position.y + 0.0028;
       if (this.sipArtMesh.visible) {
         this.sipArtMat.opacity = mix(1.0, 0.18, smoothstep(0.22, 0.80, sipU));
       }
@@ -2541,11 +2663,14 @@ export class CatCafeController3D {
       const ch = 20;
       const cx = clamp(lx - cw * 0.5, 8, rect.width - cw - 8);
       const cy = ly + drawR + 7;
+      if (this.loupeHitRect && this.phase === 'frothing') {
+        this.loupeHitRect.pill = { x: cx, y: cy, w: cw, h: ch };
+      }
       ctx.fillStyle = this.phase === 'frothing' ? 'rgba(217, 119, 6, 0.94)' : 'rgba(34, 22, 14, 0.92)';
       ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(cx, cy, cw, ch, 10);
+      traceRoundedRect(ctx, cx, cy, cw, ch, 10);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fffdf8';
@@ -2560,6 +2685,7 @@ export class CatCafeController3D {
       this.hoveredSlotIdx >= 0 &&
       this.hoveredSlotIdx < this.servedSlots.length &&
       this.phase !== 'sipping' &&
+      this.phase !== 'serving' &&
       !this.interactiveLattePaused
     ) {
       const slot = this.servedSlots[this.hoveredSlotIdx];
@@ -2572,7 +2698,7 @@ export class CatCafeController3D {
         ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
         const tw = ctx.measureText(label).width;
         const hasArt = Boolean(slot.drink.latteArt || slot.customArtCanvas);
-        const bw = tw + (hasArt ? 42 : 18);
+        const bw = Math.min(rect.width - 16, tw + (hasArt ? 42 : 18));
         const bh = hasArt ? 30 : 24;
         const bx = clamp(sx - bw * 0.5, 8, rect.width - bw - 8);
         const by = clamp(sy - bh - 6, 40, rect.height - 90);
@@ -2580,7 +2706,7 @@ export class CatCafeController3D {
         ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, bh * 0.5);
+        traceRoundedRect(ctx, bx, by, bw, bh, bh * 0.5);
         ctx.fill();
         ctx.stroke();
 
@@ -2607,12 +2733,12 @@ export class CatCafeController3D {
           ctx.fillStyle = '#fff7e8';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(label, bx + 31, by + bh * 0.5 + 0.5);
+          ctx.fillText(label, bx + 31, by + bh * 0.5 + 0.5, Math.max(20, bw - 39));
         } else {
           ctx.fillStyle = '#fff7e8';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          ctx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5, Math.max(20, bw - 14));
         }
         ctx.restore();
       }
@@ -2634,13 +2760,13 @@ export class CatCafeController3D {
       ctx.strokeStyle = 'rgba(245, 184, 108, 0.85)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 13.5);
+      traceRoundedRect(ctx, bx, by, bw, bh, 13.5);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fff6e6';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(this.servedBannerText, rect.width * 0.5, by + bh * 0.5 + 0.5);
+      ctx.fillText(this.servedBannerText, rect.width * 0.5, by + bh * 0.5 + 0.5, Math.max(20, bw - 16));
       ctx.restore();
     }
   }

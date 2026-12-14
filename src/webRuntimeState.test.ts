@@ -27,6 +27,7 @@ import {
   buildDefaultDownloadPackages,
   detectVisitorPlatform,
 } from './websiteData';
+import { invoke } from './tauriBridge';
 
 test('mergeWebSettings clamps scale, opacity, volume, and migrates removed dafeiyu breed', () => {
   const base = createDefaultWebSettings(false);
@@ -268,3 +269,31 @@ test('normalizeMoyuSettings preserves valid prop styles and falls back to classi
   assert.equal(fallback.todoStandStyle, 'classic');
   assert.equal(fallback.propTodoStand, true);
 });
+
+test('web fallback get_agent_hooks_config exposes /hook (singular) and WorkBuddy/CodeBuddy targets', async () => {
+  const raw = await invoke<string>('get_agent_hooks_config');
+  const parsed = JSON.parse(raw) as {
+    http_streamable_mcp_url: string;
+    http_hook_url: string;
+    workbuddy_hooks: { target_file: string; codebuddy_target_file: string };
+  };
+  assert.ok(parsed.http_hook_url.endsWith('/hook'), `expected /hook, got ${parsed.http_hook_url}`);
+  assert.ok(!parsed.http_hook_url.endsWith('/hooks'));
+  assert.ok(parsed.http_streamable_mcp_url.endsWith('/mcp'));
+  assert.equal(parsed.workbuddy_hooks.target_file, '~/.workbuddy/settings.json');
+  assert.equal(parsed.workbuddy_hooks.codebuddy_target_file, '~/.codebuddy/settings.json');
+});
+
+test('web fallback activity_clock_out returns formatted HH:MM and activity_get_day reads valid snapshot', async () => {
+  const punched = await invoke<{ date: string; clockOutAt: string | null; totalKeys: number }>(
+    'activity_clock_out',
+  );
+  assert.match(punched.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(punched.clockOutAt ?? '', /^\d{2}:\d{2}$/);
+
+  const queried = await invoke<{ date: string; clockOutAt: string | null }>('activity_get_day', {
+    date: punched.date,
+  });
+  assert.equal(queried.date, punched.date);
+});
+

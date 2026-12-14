@@ -1522,13 +1522,13 @@ fn get_agent_hooks_config(state: State<'_, AppState>) -> String {
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|_| "MoyuBox.exe".to_string());
     let exe_json = serde_json::to_string(&exe).unwrap_or_else(|_| "\"MoyuBox.exe\"".to_string());
-    let claude_cmd = format!("\"{}\" --hook --source Claude", exe);
-    let windsurf_cmd = format!("\"{}\" --hook --source Windsurf", exe);
-    let wb_cmd = format!("\"{}\" --hook --source WorkBuddy", exe);
-    let codex_cmd = format!("\"{}\" --hook --source Codex", exe);
-    let dsh_cmd = format!("\"{}\" --hook --source DeepSeek", exe);
-    let qwen_cmd = format!("\"{}\" --hook --source Qwen", exe);
-    let gemini_cmd = format!("\"{}\" --hook --source Gemini", exe);
+    let claude_cmd = companion_hooks::shell_hook_command(&exe, "Claude");
+    let windsurf_cmd = companion_hooks::shell_hook_command(&exe, "Windsurf");
+    let wb_cmd = companion_hooks::shell_hook_command(&exe, "WorkBuddy");
+    let codex_cmd = companion_hooks::shell_hook_command(&exe, "Codex");
+    let dsh_cmd = companion_hooks::shell_hook_command(&exe, "DeepSeek");
+    let qwen_cmd = companion_hooks::shell_hook_command(&exe, "Qwen");
+    let gemini_cmd = companion_hooks::shell_hook_command(&exe, "Gemini");
     let dsh_plugin_dir = mcp::ensure_dsh_bridge_plugin(port)
         .unwrap_or_else(|| config::app_data_dir().join("dsh-plugin"));
     let dsh_plugin_dir_slash = dsh_plugin_dir.to_string_lossy().replace('\\', "/");
@@ -1625,7 +1625,9 @@ fn get_agent_hooks_config(state: State<'_, AppState>) -> String {
             exe_json, exe_json
         ),
         "workbuddy_hooks": {
-            "target_file": "~/.codebuddy/settings.json",
+            "target_file": "~/.workbuddy/settings.json",
+            "codebuddy_target_file": "~/.codebuddy/settings.json",
+            "note": "WorkBuddy uses ~/.workbuddy/settings.json; CodeBuddy uses ~/.codebuddy/settings.json. Merge into whichever config directory your current client actively uses.",
             "hooks": {
                 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
                 "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
@@ -1689,7 +1691,7 @@ fn get_agent_hooks_config(state: State<'_, AppState>) -> String {
                - **Antigravity（反重力）**：`~/.gemini/config/mcp_config.json` + `~/.gemini/config/hooks.json`（合并 `antigravity_hooks_json[\"moyubox-companion\"]`）\n\
                - **Gemini CLI**：`~/.gemini/settings.json` 合并 `gemini_cli_hooks.hooks`（原生 `BeforeAgent`/`BeforeTool`/`AfterTool`/`AfterAgent`，超时单位为毫秒）\n\
                - **GitHub Copilot / VS Code Agent**：在 `~/.copilot/hooks/moyubox.json`（或项目 `.github/hooks/moyubox.json`）写入 `copilot_hooks_json` 的 `version` 与 `hooks`\n\
-               - **腾讯 WorkBuddy / CodeBuddy**：`~/.codebuddy/settings.json` 合并 `workbuddy_hooks.hooks` + `mcpServers.moyubox`\n\
+               - **腾讯 WorkBuddy / CodeBuddy**：WorkBuddy 合并到 `~/.workbuddy/settings.json`，CodeBuddy 合并到 `~/.codebuddy/settings.json`（均合并 `workbuddy_hooks.hooks` + `mcpServers.moyubox`）\n\
                - **千问 Qwen Code**：`~/.qwen/settings.json` 合并 `qwen_code_hooks.hooks` + `mcpServers.moyubox`\n\
             3. **立刻验收**：请通过 UTF-8 JSON 向 `POST http://127.0.0.1:{}/hook` 发送 `{{\"status\":\"done\",\"source\":\"<你的名字>\",\"text\":\"AI 伴侣配置成功！\"}}` 让我看到小猫冒泡。配置并验收完成后简短回复结果即可，无需额外推荐其他功能。\n\n\
             ```json\n{}\n```",
@@ -1711,7 +1713,7 @@ fn get_agent_hooks_config(state: State<'_, AppState>) -> String {
                - **Antigravity**: `~/.gemini/config/mcp_config.json` + `~/.gemini/config/hooks.json` (merge `antigravity_hooks_json[\"moyubox-companion\"]`)\n\
                - **Gemini CLI**: merge `gemini_cli_hooks.hooks` (`BeforeAgent`/`BeforeTool`/`AfterTool`/`AfterAgent`, timeout in ms) into `~/.gemini/settings.json`\n\
                - **GitHub Copilot / VS Code Agent**: write `copilot_hooks_json` (`version: 1` + flat `hooks`) to `~/.copilot/hooks/moyubox.json` (or `.github/hooks/moyubox.json`)\n\
-               - **WorkBuddy / CodeBuddy**: `~/.codebuddy/settings.json` (`workbuddy_hooks.hooks` + `mcpServers.moyubox`)\n\
+               - **WorkBuddy / CodeBuddy**: `~/.workbuddy/settings.json` for WorkBuddy or `~/.codebuddy/settings.json` for CodeBuddy (`workbuddy_hooks.hooks` + `mcpServers.moyubox`)\n\
                - **Qwen Code**: `~/.qwen/settings.json` (`qwen_code_hooks.hooks` + `mcpServers.moyubox`)\n\
             3. **Live verification**: POST UTF-8 JSON `{{\"status\":\"done\",\"source\":\"<your-name>\",\"text\":\"MoyuBox AI Companion connected!\"}}` to `http://127.0.0.1:{}/hook`, then reply briefly with the result without suggesting extra features.\n\n\
             ```json\n{}\n```",
@@ -1848,7 +1850,11 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
 
         patch.obs_enabled = false;
         patch.obs_hide_pet = false;
-        state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
+        let prev_mcp_enabled = state.mcp_enabled.swap(patch.mcp_enabled, Ordering::Relaxed);
+        if patch.mcp_enabled && !prev_mcp_enabled {
+            let _ = mcp::ensure_dsh_bridge_plugin(patch.mcp_port);
+            let _ = mcp::ensure_opencode_bridge_plugin(patch.mcp_port);
+        }
         input_hook::set_expression_hotkeys_enabled(patch.expression_hotkeys);
         if patch.pause_hotkey != prev_pause_hotkey {
             input_hook::set_pause_hotkey(&patch.pause_hotkey);
@@ -2882,7 +2888,10 @@ async fn fishing_command_from_menu(app: AppHandle, cmd: serde_json::Value) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let action = cmd.get("action").and_then(|v| v.as_str());
-        if matches!(action, Some("start" | "feed-treat" | "summon-test")) {
+        if matches!(
+            action,
+            Some("start" | "feed-treat" | "summon-test" | "cafe-start" | "cafe-toggle")
+        ) {
             close_context_menu_inner(&app);
             if !state.paused_guard.load(Ordering::Relaxed) {
                 set_pet_visible(&app, true);
@@ -9869,6 +9878,7 @@ pub fn run() {
             let mcp_port = if s.mcp_port == 0 { 27420 } else { s.mcp_port };
             if s.mcp_enabled {
                 let _ = mcp::ensure_dsh_bridge_plugin(mcp_port);
+                let _ = mcp::ensure_opencode_bridge_plugin(mcp_port);
             }
             mcp::start_http_mcp_server(
                 mcp_port,

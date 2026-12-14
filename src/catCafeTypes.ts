@@ -261,6 +261,31 @@ export function loadCafeState(): CafePersistedState {
       const v = rawTray[idx];
       return typeof v === 'string' && CAFE_DRINKS.some((d) => d.id === v) ? (v as CafeDrinkId) : null;
     });
+    const validDrinkIds = new Set<string>(CAFE_DRINKS.map((d) => d.id));
+    const drinkCounts: Partial<Record<CafeDrinkId, number>> = {};
+    if (parsed.drinkCounts && typeof parsed.drinkCounts === 'object') {
+      for (const [k, rawCount] of Object.entries(parsed.drinkCounts)) {
+        if (!validDrinkIds.has(k)) continue;
+        const count = Math.floor(Number(rawCount));
+        if (Number.isFinite(count) && count > 0) {
+          drinkCounts[k as CafeDrinkId] = count;
+        }
+      }
+    }
+    const todayLog: Array<{ drinkId: CafeDrinkId; time: string }> = [];
+    if (sameDay && Array.isArray(parsed.todayLog)) {
+      for (const entry of parsed.todayLog) {
+        if (todayLog.length >= 24) break;
+        if (!entry || typeof entry !== 'object') continue;
+        const rec = entry as { drinkId?: unknown; time?: unknown };
+        if (typeof rec.drinkId === 'string' && validDrinkIds.has(rec.drinkId)) {
+          todayLog.push({
+            drinkId: rec.drinkId as CafeDrinkId,
+            time: typeof rec.time === 'string' ? rec.time.slice(0, 16) : '',
+          });
+        }
+      }
+    }
     return {
       todayDate: today,
       todayCups: sameDay ? Math.max(0, Math.floor(Number(parsed.todayCups) || 0)) : 0,
@@ -268,8 +293,8 @@ export function loadCafeState(): CafePersistedState {
       typingBoostKeys: sameDay ? Math.max(0, Math.floor(Number(parsed.typingBoostKeys) || 0)) : 0,
       selectedDrinkId: selected,
       ambientMode: ambient,
-      drinkCounts: parsed.drinkCounts && typeof parsed.drinkCounts === 'object' ? { ...parsed.drinkCounts } : {},
-      todayLog: sameDay && Array.isArray(parsed.todayLog) ? parsed.todayLog.slice(0, 24) : [],
+      drinkCounts,
+      todayLog,
       traySlots,
     };
   } catch {

@@ -6911,7 +6911,9 @@ export class KuroCatEngine3D {
     ];
   }
 
-  public getMonologueHeadAnchor(): MonologueHeadAnchor | null {
+  public getMonologueHeadAnchor(
+    headwear: 'none' | 'crown' | 'hat' | 'tall' = 'none',
+  ): MonologueHeadAnchor | null {
     if (this.disposed) return null;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 16 || rect.height < 16) return null;
@@ -6924,12 +6926,37 @@ export class KuroCatEngine3D {
         y: (-this.tmpV1.y * 0.5 + 0.5) * rect.height,
       };
     };
-    const headsetExtraY = this.headsetGroup.visible ? 0.08 : 0;
-    const headsetExtraX = this.headsetGroup.visible ? 0.07 : 0;
-    const topLocalY = (this.isCapybara ? 0.72 : this.isCaodiniu ? 0.64 : 0.60) + headsetExtraY;
-    const sideLocalX = (this.isCapybara ? 0.54 : this.isCaodiniu ? 0.66 : 0.62) + headsetExtraX;
+    const isDaFeiYu = this.currentSkin?.id === 'dafeiyu';
+    const headsetExtraY = this.headsetGroup.visible ? 0.10 : 0;
+    const headsetExtraX = this.headsetGroup.visible ? 0.08 : 0;
+    const baseTopY = isDaFeiYu
+      ? 0.60
+      : this.isCapybara
+        ? 0.78
+        : this.isCaodiniu
+          ? 0.70
+          : 0.62;
+    let topLocalY = baseTopY + headsetExtraY;
+
+    // Account for visible 3D crowns, Santa hat, and Plaza hats mounted on headMount
+    if (this.crownGroup?.visible || headwear === 'crown') {
+      topLocalY = Math.max(topLocalY, 0.84);
+    }
+    if (this.santaHat3d?.root.visible || headwear === 'hat') {
+      topLocalY = Math.max(topLocalY, 0.92);
+    }
+    if (headwear === 'tall') {
+      topLocalY = Math.max(topLocalY, 1.14);
+    }
+
+    const brimExtraX = headwear === 'tall' ? 0.04 : headwear === 'hat' ? 0.03 : 0;
+    const sideLocalX =
+      (isDaFeiYu ? 0.60 : this.isCapybara ? 0.56 : this.isCaodiniu ? 0.68 : 0.64) +
+      Math.max(headsetExtraX, brimExtraX);
     const center = proj(0, 0.08, 0.16);
     const top = proj(0, topLocalY, 0.10);
+    const faceTop = proj(0, this.isCapybara ? 0.34 : 0.36, 0.42);
+    const faceBottom = proj(0, -0.34, 0.42);
     const cheek = proj(0, 0.22, 0.16);
     const left = proj(-sideLocalX, 0.16, 0.12);
     const right = proj(sideLocalX, 0.16, 0.12);
@@ -6941,6 +6968,8 @@ export class KuroCatEngine3D {
       cheekY: cheek.y,
       leftX: minX,
       rightX: maxX,
+      faceTopY: faceTop.y,
+      faceBottomY: faceBottom.y,
     };
   }
 

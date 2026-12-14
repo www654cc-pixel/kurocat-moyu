@@ -116,7 +116,7 @@ export async function renderMoyuReceiptPngDataUrl(
   const isMultiDay = summary.period !== 'day';
 
   const logicalW = 360;
-  const logicalH = isMultiDay ? 635 : 580;
+  const logicalH = isMultiDay ? 680 : 600;
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * 2;
   canvas.height = logicalH * 2;
@@ -228,23 +228,23 @@ export async function renderMoyuReceiptPngDataUrl(
 
   const workW = Math.round(barW * workFrac);
   const fishW = Math.round(barW * fishFrac);
-  if (workW > 0) {
-    ctx.fillStyle = '#88bf37';
+  const workDrawW = workW > 0 ? Math.min(barW, Math.max(4, workW)) : 0;
+  const fishDrawW =
+    fishW > 0 ? Math.min(Math.max(0, barW - workDrawW), Math.max(4, fishW)) : 0;
+  if (workDrawW > 0 || fishDrawW > 0) {
+    ctx.save();
     ctx.beginPath();
-    ctx.roundRect(barX, barY, Math.max(4, workW), barH, fishW > 0 ? [4.5, 0, 0, 4.5] : 4.5);
-    ctx.fill();
-  }
-  if (fishW > 0) {
-    ctx.fillStyle = '#df9c1e';
-    ctx.beginPath();
-    ctx.roundRect(
-      barX + workW,
-      barY,
-      Math.max(4, fishW),
-      barH,
-      workW > 0 ? [0, 4.5, 4.5, 0] : 4.5,
-    );
-    ctx.fill();
+    ctx.roundRect(barX, barY, barW, barH, 4.5);
+    ctx.clip();
+    if (workDrawW > 0) {
+      ctx.fillStyle = '#88bf37';
+      ctx.fillRect(barX, barY, workDrawW, barH);
+    }
+    if (fishDrawW > 0) {
+      ctx.fillStyle = '#df9c1e';
+      ctx.fillRect(barX + workDrawW, barY, fishDrawW, barH);
+    }
+    ctx.restore();
   }
 
   // Price anchor fun equivalence callout strip
@@ -350,7 +350,7 @@ export async function renderMoyuReceiptPngDataUrl(
       const chartH = 26;
       const maxCents = Math.max(1, ...pts.map((p) => p.earnedTotalCents));
       const gap = 5;
-      const barColW = Math.max(10, Math.floor((innerW - gap * (pts.length - 1)) / pts.length));
+      const barColW = Math.min(34, Math.max(10, Math.floor((innerW - gap * (pts.length - 1)) / pts.length)));
       const startX = innerX + Math.floor((innerW - (barColW * pts.length + gap * (pts.length - 1))) * 0.5);
       pts.forEach((pt, idx) => {
         const bx = startX + idx * (barColW + gap);
@@ -374,7 +374,7 @@ export async function renderMoyuReceiptPngDataUrl(
       });
       rowY = chartTop + chartH + 14;
     }
-  } else if (summary.unloggedSeconds > 0) {
+  } else if (summary.unloggedSeconds > 60) {
     rowY += stepY;
     drawReceiptLine(
       ctx,

@@ -15,7 +15,11 @@ import {
   type AgentBubbleHeadwearTier,
   type AgentCompanionEvent,
 } from './agentCompanion';
-import { computeMonologueBubbleLayout } from './monologueBubbleLayout';
+import {
+  computeMonologueBubbleLayout,
+  computeTopOverlayPlacement,
+  type MonologueHeadAnchor,
+} from './monologueBubbleLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import type { AccessoryStage3D } from './wardrobeAccessories';
@@ -285,6 +289,25 @@ let baseCatList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
 let catList: PlazaCatSkin[] = withPlazaCats(baseCatList);
 let wardrobeAcc3d: AccessoryStage3D | null = null;
 
+/** Check whether the active Plaza cat wears a custom 3D neck accessory (which supersedes the native collar). */
+function hasActivePlazaNeckAccessory(): boolean {
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  return Boolean((activeCat as PlazaCatSkin | undefined)?.accessories?.neck);
+}
+
+/** Check whether the active cat has a custom head-top accessory (Santa hat, Plaza hat, or fishing crown). */
+function hasCustomHeadAccessoryForOverlay(includeCrown: boolean): boolean {
+  if (isSantaHatActive()) return true;
+  if (includeCrown && fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown) return true;
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  return Boolean((activeCat as PlazaCatSkin | undefined)?.accessories?.headTop);
+}
+
+function hasActivePlazaHeadset(): boolean {
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  return (activeCat as PlazaCatSkin | undefined)?.accessories?.headset === true;
+}
+
 /** Apply the active cat's plaza accessories (witch hat / glasses / bow tie …) to the 3D stage. */
 function applyPlazaAccessories(): void {
   if (!wardrobeAcc3d) return;
@@ -300,9 +323,8 @@ function applyPlazaAccessories(): void {
           neck: acc.neck ?? null,
           neckColor: acc.neckColor,
           neckAccent: acc.neckAccent,
-          headset: false,
         }
-      : { headTop: null, face: null, neck: null, headset: false },
+      : { headTop: null, face: null, neck: null },
   );
 }
 
@@ -651,7 +673,7 @@ function buildFishingCallbacks(): DesktopFishingCallbacks {
       requestFishingWindowDrag?.();
     },
     hasCustomHeadAccessory() {
-      return isSantaHatActive();
+      return hasCustomHeadAccessoryForOverlay(false);
     },
     isSoundMuted() {
       return Boolean(settings.soundMuted);
@@ -1068,10 +1090,8 @@ function broadcastCafeState(): void {
   } catch {
     // ignore storage errors
   }
-  if (isTauriRuntime) {
-    const todayCups = cafeController?.getSnapshot().todayCups ?? 0;
-    void emit('kuro-cafe-state', { active: cafeModeActive, todayCups }).catch(() => {});
-  }
+  const todayCups = cafeController?.getSnapshot().todayCups ?? 0;
+  void emit('kuro-cafe-state', { active: cafeModeActive, todayCups }).catch(() => {});
 }
 
 function disposeCafeController(): void {
@@ -1115,6 +1135,24 @@ function stopCafeDesktop(): void {
   moyuController?.syncEngineProps();
   agentCompanion.syncExternalActivityState();
   syncSantaHatBubbleUI();
+  syncPetMonologueSuppression();
+}
+
+let lastLatteStudioEscCloseAt = 0;
+
+function handleCafeEscapeKey(): void {
+  if (!cafeModeActive) return;
+  const now = performance.now();
+  if (cafeController?.isLatteStudioOpen()) {
+    lastLatteStudioEscCloseAt = now;
+    cafeController.closeLatteStudio();
+    return;
+  }
+  // Ignore duplicate Escape from the parallel input path (DOM keydown vs global kuro-input)
+  if (now - lastLatteStudioEscCloseAt < 250) {
+    return;
+  }
+  stopCafeDesktop();
 }
 
 async function ensureCafeController(): Promise<DesktopCafeController | null> {
@@ -1138,6 +1176,7 @@ async function ensureCafeController(): Promise<DesktopCafeController | null> {
           isSoundMuted: () => Boolean(settings.soundMuted),
           getSoundVolume: () => normalizeVolume(settings.soundVolume),
           isPrivacyActive: () => privacyActive,
+          hasCustomHeadAccessory: () => hasCustomHeadAccessoryForOverlay(true),
           onSnapshotChange: () => {
             if (cafeModeActive) broadcastCafeState();
           },
@@ -1202,6 +1241,7 @@ async function startCafeDesktop(): Promise<void> {
   moyuController?.syncEngineProps();
   agentCompanion.syncExternalActivityState();
   syncSantaHatBubbleUI();
+  syncPetMonologueSuppression();
 }
 
 // ---- Rest-time knitting & wearable Santa Hat (v5.2.0) ----
@@ -1399,6 +1439,9 @@ function getPetStageWidth(): number {
   return Math.max(1, raw);
 }
 
+const moyuWellnessBubbleEl = document.getElementById('moyu-wellness-bubble') as HTMLDivElement | null;
+const moyuOffworkBannerEl = document.getElementById('moyu-offwork-banner') as HTMLDivElement | null;
+
 function applyAgentBubbleStackPosition(): {
   neededHeadroomLog: number;
   neededHorizLog: number;
@@ -1410,6 +1453,8 @@ function applyAgentBubbleStackPosition(): {
 
   const stageH = getPetStageHeight();
   const stageW = getPetStageWidth();
+  const headwear = getActiveBubbleHeadwearTier();
+  const liveHeadAnchor = active3d && engine3d ? engine3d.getMonologueHeadAnchor(headwear) : null;
   const anchor = computeAgentBubbleAnchor({
     stageHeight: stageH,
     peekEdge: peek,
@@ -1417,8 +1462,14 @@ function applyAgentBubbleStackPosition(): {
     keyboardLayout: settings.keyboardLayout,
     headphonesOn: shouldWearHeadphonesNow(),
     catBreed: settings.catBreed,
-    headwear: getActiveBubbleHeadwearTier(),
+    headwear,
+    projectedHeadTopY: liveHeadAnchor?.topY ?? null,
   });
+
+  const faceTopYInStagePx =
+    liveHeadAnchor && typeof liveHeadAnchor.faceTopY === 'number' && Number.isFinite(liveHeadAnchor.faceTopY)
+      ? liveHeadAnchor.faceTopY
+      : Math.round(stageH * 0.24);
 
   const visible =
     !agentBubbleEl.classList.contains('hidden') && agentCompanion.getActiveSessionCount() > 0;
@@ -1441,6 +1492,10 @@ function applyAgentBubbleStackPosition(): {
     ? Math.min(anchor.desiredBottomPx, maxSafeBottom)
     : anchor.desiredBottomPx;
   agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${finalBottom}px`);
+
+  // Shared vertical stack cursors so stacked popups never collide with each other or the pet's face.
+  let topStackBottomCursor = visible ? finalBottom + stackH + 6 : anchor.desiredBottomPx;
+  let bottomDockCursor = 10;
 
   let santaNeededHeadroom = 0;
   let santaNeededHoriz = 0;
@@ -1468,18 +1523,75 @@ function applyAgentBubbleStackPosition(): {
       santaHatBubbleEl.style.setProperty('--santa-bubble-bottom', `${santaLayout.bottomPx}px`);
       santaNeededHeadroom = santaLayout.neededHeadroomLog;
       santaNeededHoriz = santaLayout.neededHorizLog;
+      topStackBottomCursor = Math.max(topStackBottomCursor, santaLayout.bottomPx + santaH + 6);
       moyuController?.syncHudBounds();
     } else {
       santaHatBubbleEl.dataset.stacked = '';
     }
   }
 
+  let extraNeededHeadroom = 0;
+  let extraNeededHoriz = 0;
+  let anyExtraOverlayVisible = false;
+
+  const placeFloatingOverlay = (
+    el: HTMLElement | null,
+    cssBottomVar: string,
+    minWidthLog: number,
+  ): void => {
+    if (!el || el.classList.contains('hidden')) {
+      if (el) {
+        delete el.dataset.dock;
+      }
+      return;
+    }
+    anyExtraOverlayVisible = true;
+    const h = el.offsetHeight;
+    const placement = computeTopOverlayPlacement({
+      stageHeight: stageH,
+      windowHeight: window.innerHeight,
+      appliedHeadroomPx: appliedBubbleHeadroomLog,
+      desiredBottomPx: topStackBottomCursor,
+      overlayHeight: h,
+      faceTopYInStagePx,
+      topMargin,
+      canExpandHeadroom: isTauriRuntime,
+    });
+    el.dataset.dock = placement.dock;
+    if (placement.dock === 'bottom') {
+      el.style.setProperty(cssBottomVar, `${bottomDockCursor}px`);
+      bottomDockCursor += h + 6;
+    } else {
+      el.style.setProperty(cssBottomVar, `${placement.bottomPx}px`);
+      topStackBottomCursor = Math.max(topStackBottomCursor, placement.bottomPx + h + 6);
+    }
+    extraNeededHeadroom = Math.max(extraNeededHeadroom, placement.neededHeadroomLog);
+    if (!handoverActive && minWidthLog > 0) {
+      extraNeededHoriz = Math.max(extraNeededHoriz, Math.max(0, Math.ceil(minWidthLog - stageW)));
+    }
+  };
+
+  placeFloatingOverlay(moyuOffworkBannerEl, '--offwork-banner-bottom', 236);
+  placeFloatingOverlay(moyuWellnessBubbleEl, '--wellness-bubble-bottom', 280);
+  placeFloatingOverlay(updateToastEl, '--update-toast-bottom', 248);
+
   syncPetMonologueSuppression();
-  positionPetMonologueBubble();
+  const monologueReq = positionPetMonologueBubble(liveHeadAnchor, headwear);
+
   return {
-    neededHeadroomLog: Math.max(agentNeededHeadroom, santaNeededHeadroom),
-    neededHorizLog: Math.max(agentNeededHoriz, santaNeededHoriz),
-    visible: visible || santaVisible,
+    neededHeadroomLog: Math.max(
+      agentNeededHeadroom,
+      santaNeededHeadroom,
+      extraNeededHeadroom,
+      monologueReq.neededHeadroomPx,
+    ),
+    neededHorizLog: Math.max(
+      agentNeededHoriz,
+      santaNeededHoriz,
+      extraNeededHoriz,
+      monologueReq.neededHorizPx,
+    ),
+    visible: visible || santaVisible || anyExtraOverlayVisible || monologueReq.visible,
   };
 }
 
@@ -1806,6 +1918,7 @@ function cancelPending3dDispose(): void {
 
 function shouldWearHeadphonesNow(): boolean {
   if (settings.catBreed === 'dafeiyu') return false;
+  if (hasActivePlazaHeadset()) return true;
   const hm: HeadphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
       ? settings.headphoneMode
@@ -1865,11 +1978,14 @@ function syncEngine3DState(): void {
 
   engine3d.showKeyBubbles = settings.showKeyBubbles;
   engine3d.setRenderStyle('3d');
+  if (cafeModeActive && isNonCatBreedId(settings.catBreed)) {
+    stopCafeDesktop();
+  }
   if (activeCat && !engine3d.isHandoverActive()) {
     engine3d.setCatSkin(activeCat);
   }
   applyPlazaAccessories();
-  engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
+  engine3d.setCollar(activeCat?.id === 'dafeiyu' || hasActivePlazaNeckAccessory() ? 'none' : collar);
   engine3d.setNameTag(
     buildNameTagConfigForCat({
       catId: activeCat?.id ?? settings.catBreed,
@@ -1923,6 +2039,7 @@ function hidePetMonologueBubble(immediate = false): void {
     moyuDreamBubbleEl.classList.add('hidden');
     delete moyuDreamBubbleEl.dataset.mood;
     delete moyuDreamBubbleEl.dataset.scenario;
+    delete moyuDreamBubbleEl.dataset.placement;
     return;
   }
   moyuDreamBubbleEl.classList.remove('show');
@@ -1934,24 +2051,42 @@ function hidePetMonologueBubble(immediate = false): void {
     moyuDreamBubbleEl.classList.add('hidden');
     delete moyuDreamBubbleEl.dataset.mood;
     delete moyuDreamBubbleEl.dataset.scenario;
+    delete moyuDreamBubbleEl.dataset.placement;
+    scheduleAgentBubbleLayout(false);
   }, 220);
 }
 
-function positionPetMonologueBubble(): void {
-  if (!moyuDreamBubbleEl || moyuDreamBubbleEl.classList.contains('hidden')) return;
+function positionPetMonologueBubble(
+  precomputedHeadAnchor?: MonologueHeadAnchor | null,
+  precomputedHeadwear?: AgentBubbleHeadwearTier,
+): { neededHeadroomPx: number; neededHorizPx: number; visible: boolean } {
+  if (!moyuDreamBubbleEl || moyuDreamBubbleEl.classList.contains('hidden')) {
+    return { neededHeadroomPx: 0, neededHorizPx: 0, visible: false };
+  }
   const stageW = getPetStageWidth();
   const stageH = getPetStageHeight();
-  const headAnchor = active3d && engine3d ? engine3d.getMonologueHeadAnchor() : null;
+  const headwear = precomputedHeadwear ?? getActiveBubbleHeadwearTier();
+  const headAnchor =
+    precomputedHeadAnchor !== undefined
+      ? precomputedHeadAnchor
+      : active3d && engine3d
+        ? engine3d.getMonologueHeadAnchor(headwear)
+        : null;
 
-  // Pass 1: apply responsive density & maxWidth so the bubble measures its real wrapped size.
+  // Pass 1: apply responsive density, placement & maxWidth so the bubble measures its real wrapped size.
   const pre = computeMonologueBubbleLayout({
     stageWidth: stageW,
     stageHeight: stageH,
     peekEdge: currentPeekEdge,
     headAnchor,
+    headroomTopPx: appliedBubbleHeadroomLog,
+    headroomLeftPx: appliedBubbleLeftLog,
+    headroomRightPx: appliedBubbleRightLog,
+    canExpandHeadroom: isTauriRuntime,
   });
   moyuDreamBubbleEl.dataset.density = pre.density;
   moyuDreamBubbleEl.dataset.side = pre.side;
+  moyuDreamBubbleEl.dataset.placement = pre.placement;
   moyuDreamBubbleEl.dataset.peek = currentPeekEdge === 'right' ? 'right' : 'none';
   moyuDreamBubbleEl.style.setProperty('--mb-max-w', `${pre.maxWidthPx}px`);
 
@@ -1965,14 +2100,24 @@ function positionPetMonologueBubble(): void {
     headAnchor,
     bubbleWidth: measuredW > 0 ? measuredW : undefined,
     bubbleHeight: measuredH > 0 ? measuredH : undefined,
+    headroomTopPx: appliedBubbleHeadroomLog,
+    headroomLeftPx: appliedBubbleLeftLog,
+    headroomRightPx: appliedBubbleRightLog,
+    canExpandHeadroom: isTauriRuntime,
   });
 
   moyuDreamBubbleEl.dataset.density = layout.density;
   moyuDreamBubbleEl.dataset.side = layout.side;
+  moyuDreamBubbleEl.dataset.placement = layout.placement;
   moyuDreamBubbleEl.style.setProperty('--mb-max-w', `${layout.maxWidthPx}px`);
   moyuDreamBubbleEl.style.setProperty('--mb-left', `${layout.leftPx}px`);
   moyuDreamBubbleEl.style.setProperty('--mb-top', `${layout.topPx}px`);
   moyuDreamBubbleEl.style.setProperty('--mb-tail-left', `${layout.tailOffsetPx}px`);
+  return {
+    neededHeadroomPx: layout.neededHeadroomPx,
+    neededHorizPx: layout.neededHorizPx,
+    visible: true,
+  };
 }
 
 function shouldSuppressPetMonologue(): boolean {
@@ -1981,15 +2126,18 @@ function shouldSuppressPetMonologue(): boolean {
       !agentBubbleEl.classList.contains('hidden') &&
       agentCompanion.getActiveSessionCount() > 0,
   );
+  const updateToastVisible = Boolean(updateToastEl && !updateToastEl.classList.contains('hidden'));
   return Boolean(
     privacyActive ||
       treatModeActive ||
       tailPickerOpen ||
       fishingSnapshot.active ||
+      cafeModeActive ||
       moyuController?.isBossConcealed() ||
       moyuController?.hasInteractiveOverlay() ||
       isSantaHatBubbleVisible() ||
-      agentVisible,
+      agentVisible ||
+      updateToastVisible,
   );
 }
 
@@ -2006,6 +2154,7 @@ function setPetMonologueBubble(payload: PetMonologuePayload | null): void {
   if (!moyuDreamBubbleEl) return;
   if (payload && !shouldSuppressPetMonologue()) {
     clearMonologueHideTimer();
+    const wasHidden = moyuDreamBubbleEl.classList.contains('hidden');
     moyuDreamBubbleEl.dataset.mood = payload.mood;
     moyuDreamBubbleEl.dataset.scenario = payload.scenario;
     if (moyuBubbleIconEl && moyuBubbleTextEl) {
@@ -2014,10 +2163,19 @@ function setPetMonologueBubble(payload: PetMonologuePayload | null): void {
     } else {
       moyuDreamBubbleEl.textContent = `${payload.icon} ${payload.text}`;
     }
+    if (wasHidden) {
+      // Snap directly to the final safe coordinates before animating opacity/scale so the bubble
+      // never slides across the pet's face from a stale previous position.
+      moyuDreamBubbleEl.classList.add('no-pos-transition');
+    }
     moyuDreamBubbleEl.classList.remove('hidden', 'leaving', 'show');
     positionPetMonologueBubble();
     void moyuDreamBubbleEl.offsetWidth;
+    if (wasHidden) {
+      moyuDreamBubbleEl.classList.remove('no-pos-transition');
+    }
     moyuDreamBubbleEl.classList.add('show');
+    scheduleAgentBubbleLayout(true);
   } else {
     hidePetMonologueBubble(false);
   }
@@ -2973,7 +3131,9 @@ function hideUpdateToast(restorePendingUpdate = false): void {
   }
   if (!updateToastEl.classList.contains('hidden')) {
     updateToastEl.classList.add('hidden');
+    delete updateToastEl.dataset.dock;
     syncTopBannerCaptureState();
+    scheduleAgentBubbleLayout(false);
     syncWin7OverlayFn?.(false);
   }
 }
@@ -3007,7 +3167,11 @@ function showUpdateToast(
   btnToastOpenEl.classList.toggle('hidden', !options.showOpen);
   updateToastEl.classList.remove('hidden');
   syncTopBannerCaptureState();
-  requestAnimationFrame(() => syncWin7OverlayFn?.(false));
+  scheduleAgentBubbleLayout(true);
+  requestAnimationFrame(() => {
+    scheduleAgentBubbleLayout(true);
+    syncWin7OverlayFn?.(false);
+  });
 
   if (options.autoHideMs && options.autoHideMs > 0) {
     toastAutoHideTimer = window.setTimeout(() => {
@@ -3655,7 +3819,9 @@ async function bootstrap(): Promise<void> {
         }
         if (cafeModeActive) {
           if (p.vk === 27 && document.hasFocus()) {
-            stopCafeDesktop();
+            if (!p.repeat) {
+              handleCafeEscapeKey();
+            }
           } else if (!p.repeat && !isModifierVk(p.vk) && !privacyActive) {
             cafeController?.onTypingActivity();
           }
@@ -3815,6 +3981,9 @@ async function bootstrap(): Promise<void> {
       if (treatModeActive) {
         cleanupTreatModeDesktop(true);
       }
+      if (cafeController?.isLatteStudioOpen()) {
+        cafeController.closeLatteStudio();
+      }
     }
     engine3d?.setPrivacyMode(privacyActive);
     agentCompanion.setPrivacyMode(privacyActive);
@@ -3828,6 +3997,9 @@ async function bootstrap(): Promise<void> {
     syncKeyboardHoverCursor(false);
     if (treatModeActive) {
       cleanupTreatModeDesktop(true);
+    }
+    if (cafeController?.isLatteStudioOpen()) {
+      cafeController.closeLatteStudio();
     }
     if (tailPickerOpen) {
       closeTailPicker();
@@ -4298,8 +4470,8 @@ async function bootstrap(): Promise<void> {
       setAllPeekEdge('none');
       scheduleAgentBubbleLayout();
     }
-    const isFishingDrag = fishingSnapshot.active;
-    if (!isFishingDrag) {
+    const isSceneOwnedDrag = fishingSnapshot.active || cafeModeActive;
+    if (!isSceneOwnedDrag) {
       if (active3d && engine3d) engine3d.setDragging(true);
       if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
     }
@@ -4341,7 +4513,7 @@ async function bootstrap(): Promise<void> {
       lastDragGlobalX = null;
       lastDragGlobalY = null;
       canvas3d.classList.remove('pet-dragging');
-      if (!isFishingDrag) {
+      if (!isSceneOwnedDrag) {
         engine3d?.setDragging(false);
         engine3d?.onMouseUp('left');
         syncPetInteractionToLive({ kind: 'drag', active: false });
@@ -4349,8 +4521,8 @@ async function bootstrap(): Promise<void> {
       if (usedFallbackDrag) {
         void invoke('set_dragging', { dragging: false });
       }
-      if (isFishingDrag || fishingSnapshot.active) {
-        // Fishing owns the window: no Edge-Peek snap-back, just park and save.
+      if (isSceneOwnedDrag || fishingSnapshot.active || cafeModeActive) {
+        // Fishing / Cat Café owns the window: no Edge-Peek snap-back, just park and save.
         setAllPeekEdge('none');
         scheduleAgentBubbleLayout();
         void invoke('save_window_pos').catch(() => {});
@@ -4376,7 +4548,7 @@ async function bootstrap(): Promise<void> {
   const handleCanvasMouseDown = async (e: MouseEvent) => {
     if (e.button !== 0) return;
     closeContextMenu();
-    if (fishingSnapshot.active) return;
+    if (fishingSnapshot.active || cafeModeActive) return;
     if (treatModeActive) {
       e.preventDefault();
       e.stopPropagation();
@@ -4682,8 +4854,9 @@ async function bootstrap(): Promise<void> {
     openContextMenu(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
-  // The fishing HUD canvas covers the pet canvas while fishing: keep the context menu reachable.
+  // The fishing / café HUD canvases cover the pet canvas while active: keep the context menu reachable.
   fishingHudCanvasEl?.addEventListener('contextmenu', handleCanvasContextMenu);
+  cafeHudCanvasEl?.addEventListener('contextmenu', handleCanvasContextMenu);
   const handleCanvasDblClick = () => {
     if (currentPeekEdge !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
       setAllPeekEdge('none');
@@ -4722,7 +4895,11 @@ async function bootstrap(): Promise<void> {
       !nameTagComposing &&
       document.activeElement !== nameTagInputEl
     ) {
-      if (treatModeActive) {
+      if (cafeModeActive) {
+        if (!e.repeat) {
+          handleCafeEscapeKey();
+        }
+      } else if (treatModeActive) {
         cleanupTreatModeDesktop(true);
       } else {
         closeContextMenu();
@@ -5138,6 +5315,7 @@ async function bootstrap(): Promise<void> {
       tailPickerOpen ||
       privacyActive ||
       fishingSnapshot.active ||
+      cafeModeActive ||
       currentPeekEdge !== 'none' ||
       currentPeekPreviewEdge !== 'none',
     onShowToast: (text) => {
@@ -5148,6 +5326,11 @@ async function bootstrap(): Promise<void> {
       syncHoverFadeOpacity();
       syncPetMonologueSuppression();
     },
+    onOverlayLayoutChange: () => {
+      syncPetMonologueSuppression();
+      scheduleAgentBubbleLayout(true);
+      moyuController?.syncHudBounds();
+    },
     openSalarySettings: () => {
       // Panel window opens on the "moyu" tab with the salary field focused.
       void invoke('open_context_menu_on_tab', { tab: 'moyu' }).catch(() => {
@@ -5157,6 +5340,10 @@ async function bootstrap(): Promise<void> {
     },
   });
   syncSantaHatBubbleUI();
+
+  if (!isTauriRuntime && new URLSearchParams(window.location.search).get('cafe') === '1') {
+    void startCafeDesktop();
+  }
 }
 
 void bootstrap();

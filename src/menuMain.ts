@@ -1131,9 +1131,12 @@ function renderMoyuCountdownAndAnchor(): void {
   });
   const payday = computePaydayCountdown(now, s.paydayDay ?? 15);
   if (moyuMenuOffworkEl) {
+    const isZhLocale = getActiveLocale().toLowerCase().startsWith('zh');
     moyuMenuOffworkEl.textContent = offwork.isOffWork
       ? `🎉 ${t('moyu.countdown_offwork_done')}`
-      : `🕒 ${t('moyu.countdown_offwork_short', { time: offwork.formattedFull })}`;
+      : offwork.phase === 'before_work'
+        ? `🌅 ${isZhLocale ? `距上班 ${offwork.formattedFull}` : `Shift in ${offwork.formattedFull}`}`
+        : `🕒 ${t('moyu.countdown_offwork_short', { time: offwork.formattedFull })}`;
   }
   if (moyuMenuPaydayEl) {
     moyuMenuPaydayEl.textContent = payday.isPaydayToday
@@ -2266,6 +2269,9 @@ async function copyText(text: string): Promise<void> {
 async function copyMcpConfig(): Promise<void> {
   const hint = document.getElementById('mcp-copy-hint');
   try {
+    if (!settings.mcpEnabled) {
+      await applySettingsPatch({ mcpEnabled: true });
+    }
     const jsonText = await invoke<string>('get_mcp_config');
     await copyText(jsonText);
     if (hint) {
@@ -2284,6 +2290,9 @@ async function copyMcpConfig(): Promise<void> {
 async function copyAgentHooksConfig(): Promise<void> {
   const hint = document.getElementById('hooks-copy-hint');
   try {
+    if (!settings.mcpEnabled) {
+      await applySettingsPatch({ mcpEnabled: true });
+    }
     const jsonText = await invoke<string>('get_agent_hooks_config');
     await copyText(jsonText);
     if (hint) {
@@ -3159,7 +3168,7 @@ async function bootstrap(): Promise<void> {
       settings.treatFedCount = Math.max(0, Math.floor(Number(qFed)));
     }
     // Populate all 9 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
-    catList = [
+    baseCatList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'calico', name: '三花猫', emoji: '🌸', furColor: '#fbf7f0', accentColor: '#ff7eb3', builtin: true },
@@ -3171,7 +3180,7 @@ async function bootstrap(): Promise<void> {
     ];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
-      catList.push({
+      baseCatList.push({
         ...DEFAULT_BUILTIN_CATS[0],
         id: `custom-pet-${i}`,
         name: `定制萌宠 ${i}`,
@@ -3181,6 +3190,7 @@ async function bootstrap(): Promise<void> {
         builtin: false,
       });
     }
+    catList = withPlazaCats(baseCatList);
   }
   await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
   if (inTauri) {
@@ -3993,7 +4003,13 @@ async function bootstrap(): Promise<void> {
         pauseHotkeyStatus = hkStatus;
       }
       if (Array.isArray(latestCats) && latestCats.length > 0) {
-        catList = latestCats;
+        baseCatList = latestCats;
+        catList = withPlazaCats(baseCatList);
+      }
+      try {
+        cafeActive = localStorage.getItem(CAFE_ACTIVE_STORAGE_KEY) === '1';
+      } catch {
+        // ignore storage errors
       }
       if (cachedUpd) {
         cachedUpdateInfo = cachedUpd;
