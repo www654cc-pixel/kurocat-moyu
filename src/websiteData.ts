@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.8',
-  releaseDate: '2026-12-11',
+  version: '1.2.9',
+  releaseDate: '2026-12-14',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -161,9 +161,22 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.9',
+    date: '2026.12.14',
+    label: '最新版本',
+    items: [
+      '小猫碎碎念气泡全面重排：自动避开眼睛、鼻子与帽子，窗口太窄时优雅移到头顶正上方悬浮，怎么摆都不挡脸',
+      '新增 AI 状态「思考写代码中…」：AI 伙伴进入写代码阶段时小猫同步浮出新状态气泡，九种语言支持',
+      '猫咪咖啡馆拉花升级：3D 拉花改为立体穹顶奶泡造型，制作过程可一键快进直接开始画拉花',
+      '下班与发薪倒计时更精准：上班前显示「距上班」倒计时，下班庆祝仪式状态机重构，健康提醒与下班横幅自动避开小猫头部',
+      'AI 连接修复包：WorkBuddy 与 CodeBuddy 配置路径分离（~/.workbuddy 与 ~/.codebuddy），回答 AI 提问后不再误响等待提示音，OpenCode 子代理不再被误判为提问，UTF-8 参数正确解析',
+      '摸鱼统计日期校验收紧：严格按日历校验 ISO 日期，杜绝非法日期污染统计',
+    ],
+  },
+  {
     version: 'v1.2.8',
     date: '2026.12.11',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '新增「猫咪咖啡馆」：钓鱼面板一键把桌面变成咖啡馆场景，小猫在店里营业，你的键鼠操作让店里热闹起来，按 Esc 或再点菜单即可退出，音量跟随系统设置实时变化',
       '9 只新伙伴进驻猫咪衣橱：星夜小巫师、贝雷帽学霸布偶、异瞳天使白猫、发芽奶牛小咪等自带女巫帽、贝雷帽、围巾等专属饰品，直接挑选即可换装',

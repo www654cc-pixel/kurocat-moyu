@@ -213,7 +213,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '1.2.8';
+let appVersion = '1.2.9';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();

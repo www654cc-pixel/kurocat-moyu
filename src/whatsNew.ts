@@ -194,6 +194,30 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.9': {
+    version: '1.2.9',
+    date: '2026.12.14',
+    headline: '气泡不挡脸，AI 状态更懂你',
+    summary: '自言自语气泡智能避开小猫的脸蛋和帽子；AI 伙伴写代码时浮出「思考写代码中」新状态；咖啡馆拉花可一键直达。',
+    quickAction: { tab: 'looks', label: '给小猫试新帽子' },
+    highlights: [
+      {
+        category: 'improve',
+        title: '气泡再也不挡脸',
+        detail: '碎碎念气泡自动避开眼睛、鼻子和帽子；窗口太窄时优雅地移到头顶正上方，怎么摆都不挡小猫的脸。',
+      },
+      {
+        category: 'new',
+        title: 'AI 新状态：思考写代码中',
+        detail: 'AI 伙伴进入写代码阶段时，小猫同步浮出「思考写代码中…」状态气泡，九种语言支持。',
+      },
+      {
+        category: 'improve',
+        title: '拉花直达与连接修复',
+        detail: '咖啡馆拉花升级立体奶泡并支持一键快进直达拉花；修复 WorkBuddy/CodeBuddy 配置路径与答题后误响提示音等 AI 连接问题。',
+      },
+    ],
+  },
   '1.2.8': {
     version: '1.2.8',
     date: '2026.12.11',
@@ -337,6 +361,30 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.9': {
+    version: '1.2.9',
+    date: '2026.12.14',
+    headline: 'Bubbles Off the Face, Smarter AI Status',
+    summary: 'Monologue bubbles now dodge your cat\u2019s face and hats, a new \u201Cthinking & coding\u201D status appears while AI companions work, and caf\u00E9 latte art is one tap away.',
+    quickAction: { tab: 'looks', label: 'Try a New Hat' },
+    highlights: [
+      {
+        category: 'improve',
+        title: 'Bubbles No Longer Cover the Face',
+        detail: 'Monologue bubbles automatically avoid eyes, nose and hats \u2014 and float centered above the head when windows are tight.',
+      },
+      {
+        category: 'new',
+        title: 'New AI Status: Thinking & Coding',
+        detail: 'When an AI companion starts coding, your cat floats a \u201CThinking & coding\u2026\u201D status bubble. Nine locales supported.',
+      },
+      {
+        category: 'improve',
+        title: 'Latte Art & Connection Fixes',
+        detail: 'Caf\u00E9 latte art gets 3D domed foam with one-tap fast-forward; WorkBuddy/CodeBuddy config paths and false waiting chimes are fixed.',
+      },
+    ],
+  },
   '1.2.8': {
     version: '1.2.8',
     date: '2026.12.11',
@@ -510,7 +558,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.8';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.9';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 
