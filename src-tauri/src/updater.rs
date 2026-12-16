@@ -1773,6 +1773,41 @@ fn extract_stable_codesign_requirement(app_bundle: &Path) -> Option<String> {
     None
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn format_inline_codesign_requirement(req: &str) -> String {
+    let trimmed = req.trim();
+    if trimmed.starts_with('=') {
+        trimmed.to_string()
+    } else {
+        format!("={}", trimmed)
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn format_macos_download_progress(
+    version: &str,
+    downloaded: u64,
+    expected_size: Option<u64>,
+) -> String {
+    match expected_size {
+        Some(total) if total > 0 && downloaded > 0 => {
+            let clamped = downloaded.min(total);
+            let pct = ((clamped as u128) * 100 / (total as u128)) as u64;
+            let dl_mb = clamped as f64 / (1024.0 * 1024.0);
+            let tot_mb = total as f64 / (1024.0 * 1024.0);
+            format!(
+                "正在下载 macOS v{}... {}% ({:.1}/{:.1} MB)",
+                version, pct, dl_mb, tot_mb
+            )
+        }
+        _ if downloaded > 0 => {
+            let dl_mb = downloaded as f64 / (1024.0 * 1024.0);
+            format!("正在下载 macOS v{}... {:.1} MB", version, dl_mb)
+        }
+        _ => format!("正在下载 macOS v{}...", version),
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn verify_macos_bundle_signature(new_app: &Path, current_app: &Path) -> Result<(), String> {
     use std::process::Command;
@@ -1790,13 +1825,14 @@ fn verify_macos_bundle_signature(new_app: &Path, current_app: &Path) -> Result<(
     }
 
     if let Some(req) = extract_stable_codesign_requirement(current_app) {
+        let inline_req = format_inline_codesign_requirement(&req);
         let req_check = Command::new("/usr/bin/codesign")
             .args([
                 "--verify",
                 "--strict",
                 "--all-architectures",
                 "-R",
-                &req,
+                &inline_req,
                 new_app_str,
             ])
             .output()
@@ -1840,6 +1876,31 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let app_bundle = find_current_macos_app_bundle()
         .unwrap_or_else(|| PathBuf::from("/Applications/MoyuBox.app"));
 
+    if app_bundle.to_string_lossy().contains("/AppTranslocation/") {
+        return Err(
+            "当前正在临时隔离目录运行，请先将 MoyuBox.app 拖入「应用程序」后再升级".to_string(),
+        );
+    }
+    if let Some(parent) = app_bundle.parent() {
+        let probe_path = parent.join(format!(".moyubox-update-probe-{}", unique_temp_token()));
+        match std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&probe_path)
+        {
+            Ok(file) => {
+                drop(file);
+                let _ = std::fs::remove_file(&probe_path);
+            }
+            Err(_) => {
+                return Err(
+                    "无法写入当前应用所在目录，请确认已将 MoyuBox.app 移至「应用程序」或前往下载页手动覆盖安装"
+                        .to_string(),
+                );
+            }
+        }
+    }
+
     emit_progress(
         app,
         "downloading",
@@ -1852,8 +1913,38 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let _ = std::fs::set_permissions(&temp_dir, std::fs::Permissions::from_mode(0o700));
     let archive_path = temp_dir.join("MoyuBox-update.app.tar.gz");
 
+    let download_done = std::sync::Arc::new(AtomicBool::new(false));
+    let done_flag = download_done.clone();
+    let app_prog = app.clone();
+    let info_prog = info.clone();
+    let ver_prog = info.latest_version.clone();
+    let expected_size = info.asset_size;
+    let watch_path = archive_path.clone();
+
+    let monitor_handle = std::thread::spawn(move || {
+        let mut last_bytes: u64 = 0;
+        let mut ticks_since_emit: u32 = 0;
+        while !done_flag.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if done_flag.load(Ordering::SeqCst) {
+                break;
+            }
+            ticks_since_emit = ticks_since_emit.saturating_add(1);
+            if ticks_since_emit < 4 {
+                continue;
+            }
+            ticks_since_emit = 0;
+            let downloaded = std::fs::metadata(&watch_path).map(|m| m.len()).unwrap_or(0);
+            if downloaded > last_bytes {
+                last_bytes = downloaded;
+                let msg = format_macos_download_progress(&ver_prog, downloaded, expected_size);
+                emit_progress(&app_prog, "downloading", msg, Some(info_prog.clone()));
+            }
+        }
+    });
+
     let max_bytes = max_download_size_bytes(info.asset_size);
-    if let Err(err) = curl_fetch_to_file(
+    let fetch_res = curl_fetch_to_file(
         url,
         UrlPurpose::AssetDownload,
         None,
@@ -1861,7 +1952,11 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         "240",
         &archive_path,
         max_bytes,
-    ) {
+    );
+    download_done.store(true, Ordering::SeqCst);
+    let _ = monitor_handle.join();
+
+    if let Err(err) = fetch_res {
         let _ = std::fs::remove_dir_all(&temp_dir);
         return Err(err);
     }
@@ -1979,9 +2074,15 @@ for i in $(seq 1 40); do
   sleep 0.2
 done
 sleep 0.25
-rm -rf "${dst}.bak"
-if [ -d "$dst" ]; then mv "$dst" "${dst}.bak"; fi
-if mv "$src" "$dst"; then
+rm -rf "${dst}.bak" 2>/dev/null || true
+if [ -d "$dst" ]; then
+  if ! mv "$dst" "${dst}.bak"; then
+    rm -rf "$tmp"
+    /usr/bin/open -- "$url"
+    exit 1
+  fi
+fi
+if [ ! -e "$dst" ] && mv "$src" "$dst"; then
   rm -rf "${dst}.bak" "$tmp"
   /usr/bin/xattr -dr com.apple.quarantine "$dst" 2>/dev/null || true
   REQ=$(/usr/bin/codesign -d -r- "$dst" 2>&1 || true)
@@ -1992,9 +2093,10 @@ if mv "$src" "$dst"; then
   fi
   /usr/bin/open -n "$dst" --args --wait-pid "$pid"
 else
-  if [ -d "${dst}.bak" ]; then mv "${dst}.bak" "$dst"; fi
+  if [ -d "${dst}.bak" ] && [ ! -e "$dst" ]; then mv "${dst}.bak" "$dst"; fi
   rm -rf "$tmp"
   /usr/bin/open -- "$url"
+  exit 1
 fi
 "#;
 
@@ -2005,6 +2107,9 @@ fi
         .arg(&new_app)
         .arg(&temp_dir)
         .arg(&info.release_url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| {
             let _ = std::fs::remove_dir_all(&temp_dir);
@@ -2036,7 +2141,13 @@ pub fn perform_update_install(app: &AppHandle, requested: UpdateInfo) -> Result<
         {
             cached
         }
-        _ => check_latest_update()?,
+        _ => match check_latest_update() {
+            Ok(info) => info,
+            Err(err) => {
+                emit_progress(app, "error", err.clone(), None);
+                return Err(err);
+            }
+        },
     };
 
     if !authoritative.has_update {
@@ -2051,31 +2162,38 @@ pub fn perform_update_install(app: &AppHandle, requested: UpdateInfo) -> Result<
 
     save_pending_whats_new(&authoritative);
 
-    #[cfg(windows)]
-    {
-        return install_windows_update(app, &authoritative);
-    }
+    let res: Result<(), String> = (|| {
+        #[cfg(windows)]
+        {
+            return install_windows_update(app, &authoritative);
+        }
 
-    #[cfg(target_os = "macos")]
-    {
-        return install_macos_update(app, &authoritative);
-    }
+        #[cfg(target_os = "macos")]
+        {
+            return install_macos_update(app, &authoritative);
+        }
 
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let target_url = authoritative
-            .download_url
-            .as_deref()
-            .unwrap_or(&authoritative.release_url);
-        open_url_in_browser(target_url)?;
-        emit_progress(
-            app,
-            "up_to_date",
-            format!("已在浏览器打开 v{} 安装包下载页", authoritative.latest_version),
-            Some(authoritative),
-        );
-        Ok(())
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        {
+            let target_url = authoritative
+                .download_url
+                .as_deref()
+                .unwrap_or(&authoritative.release_url);
+            open_url_in_browser(target_url)?;
+            emit_progress(
+                app,
+                "up_to_date",
+                format!("已在浏览器打开 v{} 安装包下载页", authoritative.latest_version),
+                Some(authoritative.clone()),
+            );
+            Ok(())
+        }
+    })();
+
+    if let Err(ref err) = res {
+        emit_progress(app, "error", err.clone(), Some(authoritative));
     }
+    res
 }
 
 fn next_background_check_interval_secs(rng: &mut u64) -> u64 {
@@ -2447,6 +2565,38 @@ mod tests {
         assert_eq!(
             sanitize_url_for_log("https://objects.githubusercontent.com/pkg.exe?X-Amz-Signature=topsecret"),
             "https://objects.githubusercontent.com/pkg.exe"
+        );
+    }
+
+    #[test]
+    fn inline_codesign_requirement_prefixes_equals_once() {
+        let raw = r#"identifier "com.moyubox.desktop" and certificate leaf = H"410b4efb20f100a8d0a9f0e66d20b852ce2e8431""#;
+        let prefixed = format_inline_codesign_requirement(raw);
+        assert!(prefixed.starts_with('='));
+        assert_eq!(prefixed, format!("={}", raw));
+        assert_eq!(
+            format_inline_codesign_requirement(&format!("  {}  ", prefixed)),
+            prefixed
+        );
+    }
+
+    #[test]
+    fn macos_download_progress_formats_percentage_and_fallback() {
+        assert_eq!(
+            format_macos_download_progress("1.2.10", 0, Some(10_485_760)),
+            "正在下载 macOS v1.2.10..."
+        );
+        assert_eq!(
+            format_macos_download_progress("1.2.10", 5_242_880, Some(10_485_760)),
+            "正在下载 macOS v1.2.10... 50% (5.0/10.0 MB)"
+        );
+        assert_eq!(
+            format_macos_download_progress("1.2.10", 12_582_912, Some(10_485_760)),
+            "正在下载 macOS v1.2.10... 100% (10.0/10.0 MB)"
+        );
+        assert_eq!(
+            format_macos_download_progress("1.2.10", 2_097_152, None),
+            "正在下载 macOS v1.2.10... 2.0 MB"
         );
     }
 }

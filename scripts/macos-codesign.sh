@@ -143,12 +143,15 @@ sign_with_p12() {
     die "csreq failed to compile designated requirement"
 
   echo "Signing $app with certificate SHA-1 $fingerprint (via rcodesign ${RCODESIGN_VERSION}, keychain-free)"
-  "$rcodesign_bin" sign \
-    --p12-file "$WORK_DIR/signing.p12" \
-    --p12-password-file "$WORK_DIR/signing.password" \
-    --code-requirements-file "$WORK_DIR/dr.csreq" \
-    --timestamp-url none \
-    "$app" "$WORK_DIR/signed.app"
+  (
+    umask 022
+    "$rcodesign_bin" sign \
+      --p12-file "$WORK_DIR/signing.p12" \
+      --p12-password-file "$WORK_DIR/signing.password" \
+      --code-requirements-file "$WORK_DIR/dr.csreq" \
+      --timestamp-url none \
+      "$app" "$WORK_DIR/signed.app"
+  )
   rm -rf "$app"
   mv "$WORK_DIR/signed.app" "$app"
 }

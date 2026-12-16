@@ -213,7 +213,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '1.2.9';
+let appVersion = '1.2.10';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -3223,7 +3223,7 @@ function handleUpdateProgressEvent(ev: UpdateProgressEvent, fromManual = false):
       setUpdateHint('⚠', 'error');
       showUpdateToast(`⚠ ${ev.message}`, {
         showOpen: true,
-        autoHideMs: 5200,
+        autoHideMs: 8000,
         kind: 'transient',
       });
       break;

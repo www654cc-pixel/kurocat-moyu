@@ -194,6 +194,29 @@ function isChineseLocale(locale: string): boolean {
 }
 
 const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.10': {
+    version: '1.2.10',
+    date: '2026.12.16',
+    headline: '修复 macOS 应用内自动更新',
+    summary: '修复签名校验规则导致的 macOS 自动更新失败，加入实时下载进度百分比与明确的失败提示，从此一键升级不再卡住。',
+    highlights: [
+      {
+        category: 'fix',
+        title: '修复签名校验中止升级',
+        detail: '补全 macOS codesign -R 规则表达式前缀，解决 v1.2.8 起应用内升级校验必败的问题；从 v1.2.10 起可正常一键自动升级。',
+      },
+      {
+        category: 'new',
+        title: '实时下载进度与失败提示',
+        detail: 'macOS 下载更新包时实时显示百分比与已下载体积，失败时不再卡在「正在下载/校验」状态，自动弹出原因与手动下载入口。',
+      },
+      {
+        category: 'improve',
+        title: '换包与权限安全加固',
+        detail: '升级前提前检查隔离目录与写入权限并修正 .app 包权限；已在 v1.2.8/v1.2.9 的用户本次手动覆盖安装一次后即可持续自动更新。',
+      },
+    ],
+  },
   '1.2.9': {
     version: '1.2.9',
     date: '2026.12.14',
@@ -361,6 +384,29 @@ const CURATED_ZH: Record<string, Omit<WhatsNewRelease, 'source'>> = {
 };
 
 const CURATED_EN: Record<string, Omit<WhatsNewRelease, 'source'>> = {
+  '1.2.10': {
+    version: '1.2.10',
+    date: '2026.12.16',
+    headline: 'Fixed macOS In-App Auto-Updater',
+    summary: 'Fixed the codesign rule bug that blocked macOS in-app updates, and added live download progress plus clear error feedback.',
+    highlights: [
+      {
+        category: 'fix',
+        title: 'Fixed Signature Requirement Check',
+        detail: 'Added the missing "=" prefix to codesign -R inline requirements so macOS in-app auto-updates succeed from v1.2.10 onward.',
+      },
+      {
+        category: 'new',
+        title: 'Live Download Progress & Clear Errors',
+        detail: 'macOS update downloads now show live percentage and MB progress, and failures broadcast to the pet toast with a download-page fallback.',
+      },
+      {
+        category: 'improve',
+        title: 'Swap & Bundle Permission Hardening',
+        detail: 'Pre-checks App Translocation and directory writability before downloading, and packages .app bundles with standard 0755 permissions.',
+      },
+    ],
+  },
   '1.2.9': {
     version: '1.2.9',
     date: '2026.12.14',
@@ -558,7 +604,7 @@ export function resolveWhatsNewData(
   locale: string,
   pendingNotes?: PendingWhatsNewPayload | null,
 ): ResolvedWhatsNewData {
-  const cleanVer = normalizeVersion(currentVersion) || '1.2.9';
+  const cleanVer = normalizeVersion(currentVersion) || '1.2.10';
   const zh = isChineseLocale(locale);
   const curatedMap = zh ? CURATED_ZH : CURATED_EN;
 

@@ -299,7 +299,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '1.2.9';
+let currentAppVersion = '1.2.10';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -2361,7 +2361,8 @@ async function triggerManualUpdateCheck(): Promise<void> {
       closeMenu();
       try {
         await invoke('install_update', { info: cachedUpdateInfo });
-      } catch {
+      } catch (err) {
+        console.error('Failed to install update:', err);
         updateBusy = false;
         renderFooterUpdateState();
       }

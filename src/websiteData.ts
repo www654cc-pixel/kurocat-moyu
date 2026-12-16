@@ -32,8 +32,8 @@ export interface ShowcaseCat {
  * Place your packaged installers in `public/downloads/` or replace the URLs below before deploying.
  */
 export const SITE_RELEASE_CONFIG = {
-  version: '1.2.9',
-  releaseDate: '2026-12-14',
+  version: '1.2.10',
+  releaseDate: '2026-12-16',
   downloads: {
     macosDmg: './downloads/MoyuBox-macOS.dmg',
     windowsSetup: './downloads/MoyuBox-Windows-Setup.exe',
@@ -161,9 +161,20 @@ export function detectVisitorPlatform(userAgent: string, platformHint = ''): Pla
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: 'v1.2.10',
+    date: '2026.12.16',
+    label: '最新版本',
+    items: [
+      '修复 macOS 应用内自动更新签名校验失败的问题（补全 codesign -R 规则表达式前缀），从 v1.2.10 起可正常一键自动升级重启',
+      '新增 macOS 更新包下载实时进度百分比与体积显示，告别下载期间长时间静止等待',
+      '修复菜单触发升级失败时错误被静默吞掉、气泡卡在「正在下载/正在校验」状态的问题，失败时自动展示原因与手动下载入口',
+      '加固 macOS 换包脚本与签名打包权限：提前检测隔离目录/无写权限场景并修正 .app 包目录权限（注：已在 v1.2.8/v1.2.9 的 macOS 用户需本次手动下载 DMG 覆盖安装一次，原有权限与数据完整保留）',
+    ],
+  },
+  {
     version: 'v1.2.9',
     date: '2026.12.14',
-    label: '最新版本',
+    label: '历史版本',
     items: [
       '小猫碎碎念气泡全面重排：自动避开眼睛、鼻子与帽子，窗口太窄时优雅移到头顶正上方悬浮，怎么摆都不挡脸',
       '新增 AI 状态「思考写代码中…」：AI 伙伴进入写代码阶段时小猫同步浮出新状态气泡，九种语言支持',

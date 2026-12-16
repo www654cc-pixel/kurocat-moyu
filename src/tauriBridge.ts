@@ -490,7 +490,7 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
       return BUILTIN_WEB_CATS.map((c) => ({ ...c })) as unknown as T;
 
     case 'get_app_version':
-      return '1.2.9' as unknown as T;
+      return '1.2.10' as unknown as T;
 
     case 'get_resolved_locale': {
       const loc =
@@ -522,8 +522,8 @@ async function webInvoke<T>(cmd: string, args?: Record<string, unknown>): Promis
 
     case 'check_for_update':
       return {
-        currentVersion: '1.2.9',
-        latestVersion: '1.2.9',
+        currentVersion: '1.2.10',
+        latestVersion: '1.2.10',
         hasUpdate: false,
         releaseUrl: 'https://moyu.wangchangyu.cn/',
         assetName: null,
